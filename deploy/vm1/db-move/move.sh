@@ -9,6 +9,8 @@
 #   move.sh report target                     the same for the data host (backup.sh, the restore drill)
 #   move.sh check REPORT                      the verify report of the data host against a saved report
 #   move.sh dump             < supabase-url | ...    the restore stream, to a pipe only
+#   move.sh schema           < supabase-url > file   the public schema the restore creates and its pin, no row
+#   SRC_FROM=data-host move.sh pin                   a database's schema pin (CME's check of a schema file)
 #   ... | move.sh load                        a restore stream into the data host
 #   move.sh backup | ...                      the data host's stream in one snapshot, its report inside (backup.sh)
 #   ... | move.sh drill                       restore a backup stream into a throwaway data host, then check it
@@ -26,6 +28,8 @@
 # AUDIT_CHAIN=required (the default) fails the report when the source has no audit_log chain;
 # AUDIT_CHAIN=checksum accepts audit_log's row checksum in its place (README.md, "Audit chain").
 # SNAPSHOT=<exported snapshot id> makes every source read, pg_dump included, see that one snapshot.
+# RESTORE_SCHEMA_PIN (required by preflight and move): the schema pin at the top of the reviewed schema file
+# (`schema`); a source whose public schema has another pin is refused (README.md, What the restore runs).
 # PG_BIN: the directory of pg_dump and psql, when they are not on PATH.
 #
 # Nothing here writes a file of data: the dump goes from pg_dump's stdout to psql's stdin. The report holds
@@ -474,9 +478,311 @@ stream() {
   catalog_sql | q_src | { grep '^seqname|' || true; } | while IFS='|' read -r _ _ qual; do
     printf "select format('select pg_catalog.setval(%%L, %%s, %%s);', %s, s.last_value, s.is_called::text) from %s s;\n" "$(lit "$qual")" "$qual"
   done | q_src
+  # The move: pg_dump printed part of its DDL from the live catalog (catalog_unchanged), so a schema
+  # change during the dump ends the stream here, without its commit.
+  [ "$RECHECK_BEFORE_COMMIT" != 1 ] || catalog_unchanged
   echo "commit;"
 }
-load() { dst "$(tool_path psql)" -X -q -v ON_ERROR_STOP=1 -P pager=off >/dev/null; }
+RECHECK_BEFORE_COMMIT=''
+load() { guard_stream | dst "$(tool_path psql)" -X -q -v ON_ERROR_STOP=1 -P pager=off >/dev/null; }
+
+# ---- what the restore runs as the data host's superuser (README.md, "What the restore runs") -------------
+# The stream is SQL made from the source, and the data host's superuser runs it. pg_dump makes it from the
+# catalog, so it holds no statement of the source's choosing; what does run is source code the load
+# evaluates: a CHECK constraint (a table's or a domain's) per row, an index's expression or predicate, a
+# generated column, an extended statistic's expression at ANALYZE, a materialized view's query, a type's
+# own input function. restore_guard_sql lists every such thing that could do more than compute a value:
+#   - a load-time expression that calls a function or operator that is not IMMUTABLE, or not built in
+#     (pg_catalog) or an extension's. Every built-in that reaches outside the database (lo_export,
+#     pg_read_file, set_config, ...) is VOLATILE. Production's 99 such expressions call 14 functions, all
+#     IMMUTABLE built-ins (2026-11-30);
+#   - a function in public in a language other than sql or plpgsql (a C function is a library load);
+#   - an index operator class, or a base or range type, that is neither built in nor an extension's;
+#   - a materialized view (its query runs at the restore's refresh), a foreign table (file_fdw reads a
+#     program's output), or a partitioned table or a partition (COPY into a partition evaluates the
+#     partition key's expression on every row);
+#   - an extension in public outside RESTORE_EXTENSIONS: the stream creates each one as the superuser.
+# Production has none of them (2026-11-30). Default expressions are not on the list: the dump's COPY names
+# every column, so no default runs. Triggers and rules are made after the data, and policies do not apply
+# to a superuser. Code the superuser runs after the load (check()'s audit_log_verify, roles.sql's
+# postgrest_exposure, every trigger and SECURITY DEFINER function) is held to the reviewed schema by the pin.
+#
+# The schema pin: one sha256 over what public defines (functions, constraints, indexes, triggers, rules,
+# views, policies, columns, types, extensions), as the source's own server prints it. `schema` prints it at
+# the top of the file CME reviews; preflight, and the move again inside its snapshot, refuse a source whose
+# pin is not RESTORE_SCHEMA_PIN. So the data host loads and later runs only what was reviewed: an object
+# outside it, or a function body changed after it, stops the move. Grants and owners are not in it (the
+# verify report compares grants; the restore sets no owner).
+RESTORE_SCHEMA_PIN=${RESTORE_SCHEMA_PIN:-}
+[[ -z "$RESTORE_SCHEMA_PIN" || "$RESTORE_SCHEMA_PIN" =~ ^[0-9a-f]{64}$ ]] || die "RESTORE_SCHEMA_PIN is not a sha256 (64 hex digits)"
+RESTORE_EXTENSIONS=${RESTORE_EXTENSIONS:-vector}
+[[ "$RESTORE_EXTENSIONS" =~ ^[a-z0-9_]+( [a-z0-9_]+)*$ ]] || die "RESTORE_EXTENSIONS is not a list of extension names"
+restore_guard_sql() {
+  local exts
+  # shellcheck disable=SC2086 # a word list
+  exts=$(printf "'%s'," $RESTORE_EXTENSIONS); exts=${exts%,}
+  # pg_catalog alone on the search path, so every name below prints schema-qualified.
+  cat <<SQL
+set local search_path = pg_catalog;
+with ext as (select d.classid, d.objid from pg_catalog.pg_depend d where d.deptype = 'e'),
+trees as (
+  select format('constraint %I on %s', c.conname,
+                coalesce(nullif(c.conrelid, 0)::regclass::text, c.contypid::regtype::text)) what, c.conbin::text tree
+    from pg_catalog.pg_constraint c where c.connamespace = 'public'::regnamespace and c.conbin is not null
+  union all
+  select format('index %s', i.indexrelid::regclass), concat(i.indexprs::text, ' ', i.indpred::text)
+    from pg_catalog.pg_index i join pg_catalog.pg_class c on c.oid = i.indexrelid
+   where c.relnamespace = 'public'::regnamespace and (i.indexprs is not null or i.indpred is not null)
+  union all
+  select format('generated column %s.%I', d.adrelid::regclass, a.attname), d.adbin::text
+    from pg_catalog.pg_attrdef d
+    join pg_catalog.pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum
+    join pg_catalog.pg_class c on c.oid = d.adrelid
+   where c.relnamespace = 'public'::regnamespace and a.attgenerated <> ''
+  union all
+  select format('statistics %I', s.stxname), s.stxexprs::text
+    from pg_catalog.pg_statistic_ext s where s.stxnamespace = 'public'::regnamespace and s.stxexprs is not null
+),
+-- Every function a stored expression calls, read from its node tree: FuncExpr :funcid, an operator's
+-- :opno (its function is pg_operator.oprcode), a row comparison's :opnos list.
+ids as (
+  select t.what, m[1] kind, m[2]::oid id
+    from trees t, pg_catalog.regexp_matches(t.tree, ':(funcid|opfuncid|opno|aggfnoid|winfnoid) ([0-9]+)', 'g') m
+  union all
+  select t.what, 'opno', o::oid
+    from trees t, pg_catalog.regexp_matches(t.tree, ':opnos \(o ([0-9 ]+)\)', 'g') m,
+         pg_catalog.unnest(pg_catalog.string_to_array(m[1], ' ')) o
+),
+fns as (
+  select distinct i.what, case when i.kind = 'opno' then o.oprcode::oid else i.id end fn
+    from ids i left join pg_catalog.pg_operator o on i.kind = 'opno' and o.oid = i.id
+   where i.id <> 0
+)
+select f.what || ' calls ' || coalesce(p.oid::regprocedure::text, 'function ' || f.fn::text)
+       || case when p.oid is null then ' (not found)'
+               when p.provolatile <> 'i' then ' (not IMMUTABLE)' else ' (neither built in nor an extension''s)' end
+  from fns f left join pg_catalog.pg_proc p on p.oid = f.fn
+ where p.oid is null or p.provolatile <> 'i'
+    or (p.pronamespace <> 'pg_catalog'::regnamespace and ('pg_catalog.pg_proc'::regclass, p.oid) not in (select * from ext))
+union all
+select 'function ' || p.oid::regprocedure::text || ' is written in ' || l.lanname
+  from pg_catalog.pg_proc p join pg_catalog.pg_language l on l.oid = p.prolang
+ where p.pronamespace = 'public'::regnamespace and l.lanname not in ('sql', 'plpgsql')
+   and ('pg_catalog.pg_proc'::regclass, p.oid) not in (select * from ext)
+union all
+select format('index %s uses operator class %I.%I', i.indexrelid::regclass, oc.opcnamespace::regnamespace, oc.opcname)
+  from pg_catalog.pg_index i join pg_catalog.pg_class c on c.oid = i.indexrelid,
+       pg_catalog.unnest(i.indclass::oid[]) k join pg_catalog.pg_opclass oc on oc.oid = k
+ where c.relnamespace = 'public'::regnamespace and oc.opcnamespace <> 'pg_catalog'::regnamespace
+   and ('pg_catalog.pg_opclass'::regclass, oc.oid) not in (select * from ext)
+union all
+select 'type ' || t.oid::regtype::text || ' is a ' || case t.typtype when 'b' then 'base' else 'range' end
+       || ' type with its own functions'
+  from pg_catalog.pg_type t
+ where t.typnamespace = 'public'::regnamespace and t.typtype in ('b', 'r', 'm')
+   and t.typinput <> 'pg_catalog.array_in'::regproc and ('pg_catalog.pg_type'::regclass, t.oid) not in (select * from ext)
+union all
+select case when c.relkind = 'm' then 'materialized view ' when c.relkind = 'f' then 'foreign table '
+            when c.relkind = 'p' then 'partitioned table ' else 'partition ' end || c.oid::regclass::text
+  from pg_catalog.pg_class c
+ where c.relnamespace = 'public'::regnamespace and (c.relkind in ('m', 'f', 'p') or c.relispartition)
+   and ('pg_catalog.pg_class'::regclass, c.oid) not in (select * from ext)
+union all
+select 'extension ' || e.extname || ' (the restore creates only: ${RESTORE_EXTENSIONS})'
+  from pg_catalog.pg_extension e
+ where e.extnamespace = 'public'::regnamespace and e.extname not in ($exts)
+order by 1;
+SQL
+}
+
+restore_guard() {
+  local out
+  out=$(restore_guard_sql | q_src) || die "cannot read the source's catalog for the restore guard"
+  [ -z "$out" ] || die "the source has what the restore would run as the data host's superuser (README.md, What the restore runs): $(paste -sd ';' - <<< "$out" | sed 's/;/; /g')"
+}
+
+schema_pin_sql() {
+  cat <<'SQL'
+set local search_path = pg_catalog;
+with ext as (select d.classid, d.objid from pg_catalog.pg_depend d where d.deptype = 'e'),
+rel as (
+  select c.oid, c.relkind from pg_catalog.pg_class c
+   where c.relnamespace = 'public'::regnamespace and ('pg_catalog.pg_class'::regclass, c.oid) not in (select * from ext)
+),
+d(k, v) as (
+  select 'function', case when p.prokind in ('f', 'p') then pg_catalog.pg_get_functiondef(p.oid)
+                          else format('%s kind=%s', p.oid::regprocedure, p.prokind) end
+    from pg_catalog.pg_proc p
+   where p.pronamespace = 'public'::regnamespace and ('pg_catalog.pg_proc'::regclass, p.oid) not in (select * from ext)
+  union all
+  select 'relation', format('%s %s %s %s %s', r.oid::regclass, r.relkind, c.relrowsecurity, c.relforcerowsecurity,
+                            c.reloptions)
+    from rel r join pg_catalog.pg_class c on c.oid = r.oid where r.relkind in ('r', 'p', 'v', 'm', 'f', 'S', 'c')
+  union all
+  -- The column's position among the live ones, not attnum: a restored copy has no dropped columns' gaps.
+  select 'column', format('%s %s %I %s %s %s %s %s', a.attrelid::regclass,
+                          row_number() over (partition by a.attrelid order by a.attnum), a.attname,
+                          pg_catalog.format_type(a.atttypid, a.atttypmod), a.attnotnull, a.attgenerated, a.attidentity,
+                          pg_catalog.pg_get_expr(ad.adbin, ad.adrelid))
+    from rel r join pg_catalog.pg_attribute a on a.attrelid = r.oid and a.attnum > 0 and not a.attisdropped
+    left join pg_catalog.pg_attrdef ad on ad.adrelid = a.attrelid and ad.adnum = a.attnum
+   where r.relkind in ('r', 'p', 'v', 'm', 'f', 'c')
+  union all
+  select 'sequence', format('%s %s %s %s %s %s %s %s', s.seqrelid::regclass, s.seqtypid::regtype, s.seqstart,
+                            s.seqincrement, s.seqmax, s.seqmin, s.seqcache, s.seqcycle)
+    from rel r join pg_catalog.pg_sequence s on s.seqrelid = r.oid
+  union all
+  select 'statistics', pg_catalog.pg_get_statisticsobjdef(s.oid)
+    from pg_catalog.pg_statistic_ext s where s.stxnamespace = 'public'::regnamespace
+  union all
+  select 'operator', format('%s %s', o.oid::regoperator, o.oprcode::regprocedure)
+    from pg_catalog.pg_operator o
+   where o.oprnamespace = 'public'::regnamespace and ('pg_catalog.pg_operator'::regclass, o.oid) not in (select * from ext)
+  union all
+  select 'collation', format('%s %s %s', c.oid::regcollation, c.collprovider, c.collisdeterministic)
+    from pg_catalog.pg_collation c where c.collnamespace = 'public'::regnamespace
+  union all
+  select 'text search', format('configuration %s', c.oid::regconfig)
+    from pg_catalog.pg_ts_config c where c.cfgnamespace = 'public'::regnamespace
+  union all
+  select 'text search', format('dictionary %s', d.oid::regdictionary)
+    from pg_catalog.pg_ts_dict d where d.dictnamespace = 'public'::regnamespace
+  union all
+  select 'constraint', format('%s %I %s', coalesce(nullif(c.conrelid, 0)::regclass::text, c.contypid::regtype::text),
+                              c.conname, pg_catalog.pg_get_constraintdef(c.oid))
+    from pg_catalog.pg_constraint c where c.connamespace = 'public'::regnamespace
+  union all
+  select 'index', pg_catalog.pg_get_indexdef(i.indexrelid)
+    from rel r join pg_catalog.pg_index i on i.indexrelid = r.oid
+  union all
+  select 'trigger', format('%s enabled=%s', pg_catalog.pg_get_triggerdef(t.oid), t.tgenabled)
+    from rel r join pg_catalog.pg_trigger t on t.tgrelid = r.oid where not t.tgisinternal
+  union all
+  select 'rule', pg_catalog.pg_get_ruledef(w.oid)
+    from rel r join pg_catalog.pg_rewrite w on w.ev_class = r.oid where w.rulename <> '_RETURN'
+  union all
+  select 'view', r.oid::regclass::text || ' ' || pg_catalog.pg_get_viewdef(r.oid) from rel r where r.relkind in ('v', 'm')
+  union all
+  select 'policy', format('%s %I %s %s %s %s %s', p.polrelid::regclass, p.polname, p.polcmd, p.polpermissive,
+           (select string_agg(x, ',' order by x collate "C")
+              from (select case g when 0 then 'public' else pg_catalog.pg_get_userbyid(g)::text end x
+                      from pg_catalog.unnest(p.polroles) g) s),
+           pg_catalog.pg_get_expr(p.polqual, p.polrelid), pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid))
+    from rel r join pg_catalog.pg_policy p on p.polrelid = r.oid
+  union all
+  select 'type', format('%s %s %s %s %s', t.oid::regtype, t.typtype, pg_catalog.format_type(t.typbasetype, t.typtypmod),
+                        t.typnotnull, t.typdefault)
+    from pg_catalog.pg_type t
+   where t.typnamespace = 'public'::regnamespace and t.typinput <> 'pg_catalog.array_in'::regproc
+     and (t.typrelid = 0 or t.typrelid in (select oid from rel where relkind = 'c'))
+     and ('pg_catalog.pg_type'::regclass, t.oid) not in (select * from ext)
+  union all
+  select 'enum', format('%s %s %s', e.enumtypid::regtype, e.enumsortorder, e.enumlabel)
+    from pg_catalog.pg_enum e join pg_catalog.pg_type t on t.oid = e.enumtypid
+   where t.typnamespace = 'public'::regnamespace
+  union all
+  select 'extension', e.extname from pg_catalog.pg_extension e where e.extnamespace = 'public'::regnamespace
+)
+select pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(
+         coalesce(string_agg(k || ' ' || coalesce(v, ''), E'\n' order by k collate "C", v collate "C"), ''), 'UTF8')), 'hex')
+  from d;
+SQL
+}
+schema_pin() { schema_pin_sql | q_src; }
+
+# The pg_get_*def functions read the live catalog, not an exported snapshot, and pg_dump prints indexes,
+# constraints, triggers and policies through them too. So inside a snapshot, the pin (and pg_dump's DDL) is
+# the snapshot's only if no catalog row in public changed since the snapshot was taken. Every change gives
+# the row a new xmin (VACUUM and ANALYZE update pg_class in place and keep it), so a mark of every row's
+# xmin, read under the snapshot and again live after the reads, is equal exactly when nothing changed.
+catalog_mark_sql() {
+  cat <<'SQL'
+set local search_path = pg_catalog;
+select pg_catalog.md5(coalesce(string_agg(x, ',' order by x collate "C"), '')) from (
+  select format('proc %s %s', p.oid, p.xmin) from pg_catalog.pg_proc p where p.pronamespace = 'public'::regnamespace
+  union all select format('class %s %s', c.oid, c.xmin) from pg_catalog.pg_class c where c.relnamespace = 'public'::regnamespace
+  union all select format('att %s %s %s', a.attrelid, a.attnum, a.xmin) from pg_catalog.pg_attribute a
+    join pg_catalog.pg_class c on c.oid = a.attrelid where c.relnamespace = 'public'::regnamespace
+  union all select format('def %s %s', d.oid, d.xmin) from pg_catalog.pg_attrdef d
+    join pg_catalog.pg_class c on c.oid = d.adrelid where c.relnamespace = 'public'::regnamespace
+  union all select format('con %s %s', c.oid, c.xmin) from pg_catalog.pg_constraint c where c.connamespace = 'public'::regnamespace
+  union all select format('idx %s %s', i.indexrelid, i.xmin) from pg_catalog.pg_index i
+    join pg_catalog.pg_class c on c.oid = i.indexrelid where c.relnamespace = 'public'::regnamespace
+  union all select format('trg %s %s', t.oid, t.xmin) from pg_catalog.pg_trigger t
+    join pg_catalog.pg_class c on c.oid = t.tgrelid where c.relnamespace = 'public'::regnamespace
+  union all select format('rw %s %s', w.oid, w.xmin) from pg_catalog.pg_rewrite w
+    join pg_catalog.pg_class c on c.oid = w.ev_class where c.relnamespace = 'public'::regnamespace
+  union all select format('pol %s %s', p.oid, p.xmin) from pg_catalog.pg_policy p
+    join pg_catalog.pg_class c on c.oid = p.polrelid where c.relnamespace = 'public'::regnamespace
+  union all select format('seq %s %s', s.seqrelid, s.xmin) from pg_catalog.pg_sequence s
+    join pg_catalog.pg_class c on c.oid = s.seqrelid where c.relnamespace = 'public'::regnamespace
+  union all select format('typ %s %s', t.oid, t.xmin) from pg_catalog.pg_type t where t.typnamespace = 'public'::regnamespace
+  union all select format('enum %s %s', e.oid, e.xmin) from pg_catalog.pg_enum e
+    join pg_catalog.pg_type t on t.oid = e.enumtypid where t.typnamespace = 'public'::regnamespace
+  union all select format('stx %s %s', s.oid, s.xmin) from pg_catalog.pg_statistic_ext s where s.stxnamespace = 'public'::regnamespace
+  union all select format('opr %s %s', o.oid, o.xmin) from pg_catalog.pg_operator o where o.oprnamespace = 'public'::regnamespace
+  union all select format('coll %s %s', c.oid, c.xmin) from pg_catalog.pg_collation c where c.collnamespace = 'public'::regnamespace
+  union all select format('ext %s %s', e.oid, e.xmin) from pg_catalog.pg_extension e where e.extnamespace = 'public'::regnamespace
+) m(x);
+SQL
+}
+catalog_unchanged() { # the source's public catalog is still what SNAPSHOT saw; call after the reads it vouches for
+  local snap_mark live_mark
+  snap_mark=$(catalog_mark_sql | q_src) || die "cannot read the source's catalog"
+  live_mark=$(catalog_mark_sql | SNAPSHOT='' q_src) || die "cannot read the source's catalog"
+  [ "$snap_mark" = "$live_mark" ] ||
+    die "the source's public schema changed after the move's snapshot was taken: stopped before anything was committed (README.md, What the restore runs)"
+}
+check_schema_pin() {
+  local pin
+  [ -n "$RESTORE_SCHEMA_PIN" ] ||
+    die "RESTORE_SCHEMA_PIN is not set: it is the schema pin in the reviewed schema file (move.sh schema; README.md, What the restore runs)"
+  pin=$(schema_pin) || die "cannot read the source's catalog for the schema pin"
+  [ "$pin" = "$RESTORE_SCHEMA_PIN" ] ||
+    die "the source's public schema is not the one reviewed: its pin is $pin, RESTORE_SCHEMA_PIN is $RESTORE_SCHEMA_PIN (make the schema file again and have it reviewed; README.md, What the restore runs)"
+  [ -z "$SNAPSHOT" ] || catalog_unchanged
+}
+
+# The stream's shape, line by line, before psql runs it: a COPY is only "COPY name (columns) FROM stdin;"
+# (never TO or FROM PROGRAM, never a server file), and a line that starts with a psql meta-command is
+# refused, apart from pg_dump's own \restrict and \unrestrict, which are dropped. Rows between a COPY and
+# its \. are data and pass as they are. The same words inside a function's body are refused too: a line
+# filter cannot tell a body from a statement, and production's bodies hold none of them (2026-11-30). A
+# refused line never reaches psql; the load's transaction then ends without its commit, so nothing stays.
+# psql itself is put in restricted mode first (\restrict with a key of this run's own, never lifted), so it
+# refuses every meta-command, one later on a line too (`select 1; \! cmd`). The filter checks the shape of
+# pg_dump's output; a stream someone wrote by hand can still build a statement out of string pieces, which
+# is why the source behind the stream is pinned (the schema pin) and a backup is restored only into a
+# throwaway drill database.
+guard_stream() {
+  local key
+  key=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+  [[ "$key" =~ ^[0-9a-f]{32}$ ]] || die "cannot make a key for psql's restricted mode"
+  awk -v key="$key" '
+    function refuse(why) {
+      printf "[db-move] ERROR: the restore stream has %s at line %d; nothing was restored: %.80s\n", why, NR, $0 > "/dev/stderr"
+      exit 4
+    }
+    BEGIN {
+      id = "(\"([^\"]|\"\")*\"|[a-z_][a-z0-9_$]*)"
+      copy_ok = "^COPY " id "\\." id " \\(" id "(, " id ")*\\) FROM stdin;$"
+      print "\\restrict " key
+    }
+    rows { if ($0 == "\\.") rows = 0; print; next }
+    /^[ \t]*\\/ {
+      if ($0 ~ /^\\(un)?restrict [A-Za-z0-9]+$/) next
+      refuse("a psql meta-command")
+    }
+    toupper($0) ~ /^[ \t]*COPY[ \t]/ {
+      if ($0 ~ copy_ok) { rows = 1; print; next }
+      refuse("a COPY that is not a load from stdin")
+    }
+    tolower($0) ~ /(^|[^a-z0-9_])(to|from)[ \t]+program([^a-z0-9_]|$)/ { refuse("TO/FROM PROGRAM") }
+    tolower($0) ~ /(lo_import|lo_export|pg_read_file|pg_read_binary_file|pg_ls_dir|pg_stat_file|pg_file_write|pg_execute_server_program|pg_read_server_files|pg_write_server_files)/ {
+      refuse("a server file or program function")
+    }
+    { print }'
+}
 
 # ---- preflight ------------------------------------------------------------------------------------------
 preflight() {
@@ -593,6 +899,8 @@ SQL
   if [ "$(tail -1 <<< "$out")" = audit_head\|not_installed ] && [ "$AUDIT_CHAIN" = required ]; then
     die "the source has no audit_log chain (audit_chain=not_installed): apply it first or set AUDIT_CHAIN=checksum (README.md, Audit chain)"
   fi
+  restore_guard
+  check_schema_pin
   log "preflight ok"
 }
 
@@ -681,7 +989,13 @@ case "$cmd" in
     # token refresh, say) can then neither split the dump nor make the report differ from what was copied.
     # Needs a session (not a transaction-mode pooler) connection, as every source read here does.
     snapshot_open
+    # The preflight read the source in a transaction of its own; the dump reads this snapshot. The guard
+    # and the pin again, now in the moment the dump copies.
+    restore_guard
+    check_schema_pin
+    log "restore guard and schema pin hold in the snapshot"
     log "streaming: auth (data), then public (schema, data, grants), triggers off, in one transaction"
+    RECHECK_BEFORE_COMMIT=1
     stream | load
     log "restored; verifying against the same snapshot"
     verify
@@ -696,6 +1010,30 @@ case "$cmd" in
     esac
     ;;
   check) [ -n "${2:-}" ] || die "usage: move.sh check REPORT_FILE"; check "$2" ;;
+  schema)
+    # What CME reviews on its branch before the move day: the DDL the restore runs in public, with the
+    # stream's own pg_dump flags, and no row of data, so it may go to a file. The guard, the pin and the dump
+    # read one snapshot, and nothing in public changed until both were read, so the pin printed is the pin
+    # of the DDL printed (CME can check it: `pin`).
+    read_source
+    snapshot_open
+    restore_guard
+    pin=$(schema_pin) || die "cannot read the source's catalog for the schema pin"
+    ddl=$(src "$(tool_path pg_dump)" --snapshot="$SNAPSHOT" --no-owner --schema-only --schema=public | sed '/^CREATE SCHEMA public;$/d') ||
+      die "pg_dump --schema-only failed"
+    catalog_unchanged
+    snapshot_close
+    echo "-- CLICS move: the public schema the restore creates (pg_dump --schema-only --no-owner --schema=public)."
+    echo "-- No row of data. Restore guard (README.md, What the restore runs): nothing refused."
+    echo "-- Schema pin (RESTORE_SCHEMA_PIN): $pin"
+    printf '%s\n' "$ddl"
+    ;;
+  pin)
+    # CME's check of a schema file before its pin goes into db-move.conf: restored into a scratch
+    # PostgreSQL of the source's major version, the file gives this pin (README.md, What the restore runs).
+    read_source
+    schema_pin
+    ;;
   dump)
     # A pipe only: a dump redirected into a file would put participant data on a disk in clear.
     [ -p /dev/stdout ] || die "dump writes to a pipe only (encrypt it, or load it), never to a file or a terminal"
@@ -705,5 +1043,5 @@ case "$cmd" in
   load) [ ! -t 0 ] || die "load reads a restore stream on stdin"; load ;;
   backup) backup ;;
   drill) drill ;;
-  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 64 ;;
+  *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 64 ;;
 esac

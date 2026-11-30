@@ -19,6 +19,7 @@
 #   CLICS_PG_IMAGE          the image move.sh runs in: bash, psql and pg_dump of the data host's major or newer
 #   CLICS_DATA_HOST         the data host's tailnet name or address
 #   CLICS_DATA_PORT, CLICS_DATA_DB, CLICS_DATA_USER, CLICS_DATA_SSLMODE, AUDIT_CHAIN    as move.sh reads them
+#   RESTORE_SCHEMA_PIN      the schema pin of the schema file CME reviewed (move.sh refuses another source)
 #   CLICS_DATA_SSLROOTCERT  a file on vm1, the data host's CA certificate, for CLICS_DATA_SSLMODE=verify-full
 #
 # sudo runs this as root, so whoever can change a file it reads or runs is root too. It refuses to start
@@ -82,7 +83,7 @@ while IFS= read -r line || [ -n "$line" ]; do
     ''|'#'*) continue ;;
     CLICS_PG_IMAGE=?*) image=${line#*=} ;;
     CLICS_DATA_SSLROOTCERT=?*) ca=${line#*=} ;;
-    CLICS_DATA_HOST=?*|CLICS_DATA_PORT=?*|CLICS_DATA_DB=?*|CLICS_DATA_USER=?*|CLICS_DATA_SSLMODE=?*|AUDIT_CHAIN=?*)
+    CLICS_DATA_HOST=?*|CLICS_DATA_PORT=?*|CLICS_DATA_DB=?*|CLICS_DATA_USER=?*|CLICS_DATA_SSLMODE=?*|AUDIT_CHAIN=?*|RESTORE_SCHEMA_PIN=?*)
       [[ "${line#*=}" =~ ^[A-Za-z0-9._:-]+$ ]] || die "db-move.conf line $n: the value has a character it may not"
       envs+=(-e "$line")
       case "$line" in CLICS_DATA_USER=*) user=${line#*=} ;; esac ;;

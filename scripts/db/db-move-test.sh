@@ -12,7 +12,18 @@
 # roles, and an auth schema "GoTrue" made with its columns in another order plus one more.
 #
 # Asserts: the preflight refuses a source without TLS, a missing data host, a target that is not empty or
-# whose GoTrue has not run, and an unchained source unless AUDIT_CHAIN=checksum; `move` restores and its
+# whose GoTrue has not run, and an unchained source unless AUDIT_CHAIN=checksum; the restore guard refuses a
+# source whose load would run more than IMMUTABLE built-ins as the superuser (a CHECK, a domain's CHECK, an
+# index expression or predicate, a generated column, a statistic's expression, a row comparison or an
+# operator calling a VOLATILE or STABLE built-in or the source's own function, a function in another
+# language, an operator class, base or range type of its own, a materialized view, a foreign table, a
+# partitioned table and its partition, an extension outside RESTORE_EXTENSIONS); the schema pin `schema`
+# prints is stable, and preflight refuses a source without one, with a malformed one, or whose function,
+# function body or column default changed after it; load refuses a COPY other than FROM stdin, a psql
+# meta-command, TO PROGRAM mid-line and a server file function, before psql runs the line and with nothing
+# left behind, psql's restricted mode refuses a meta-command later on a line, pg_dump's \restrict lines
+# load, and a row that only reads like a COPY loads as data; `move` checks the guard and the pin again in
+# its snapshot, restores and its
 # verify report passes, listing the three booth tables, every sequence, the anchored chain and an empty
 # postgrest_exposure; the CONTROL: the same rows laid into a schema that already carries the chain trigger
 # with triggers ON fail audit_log_verify against the source head, and the same path with the script's
@@ -69,9 +80,17 @@ src_url() { echo "postgresql://postgres:unused@127.0.0.1:$SPORT/${1:-src}?sslmod
 # must still point somewhere, as on vm1.
 : > "$DIR/pgpass"; chmod 600 "$DIR/pgpass"
 export CLICS_DATA_HOST=127.0.0.1 CLICS_DATA_PORT=$DPORT CLICS_DATA_USER=supabase_admin PGPASSFILE="$DIR/pgpass"
+# The source keeps pg_trgm in public (this PostgreSQL has no pgvector); the restore guard's default allows
+# only vector, so the move here allows pg_trgm. run-move.sh passes no RESTORE_EXTENSIONS: on vm1 it is vector.
+export RESTORE_EXTENSIONS=pg_trgm
+pin_of() { # pin_of <source db> -> the schema pin `schema` prints for it (empty when the guard refuses)
+  { src_url "$1" | bash "$MOVE" schema 2>/dev/null || true; } | sed -n 's/^-- Schema pin (RESTORE_SCHEMA_PIN): //p'
+}
+# The schema pin of the source as it is now, as if CME had just reviewed it, unless the caller sets one.
 mv_() { # mv_ <target db> <source db> <args...>   (the source URL on stdin, as on vm1)
-  local tdb=$1 sdb=$2; shift 2
-  src_url "$sdb" | CLICS_DATA_DB=$tdb bash "$MOVE" "$@"
+  local tdb=$1 sdb=$2 pin; shift 2
+  pin=${RESTORE_SCHEMA_PIN-$(pin_of "$sdb")}
+  src_url "$sdb" | CLICS_DATA_DB=$tdb RESTORE_SCHEMA_PIN=$pin bash "$MOVE" "$@"
 }
 
 FAIL=0
@@ -227,10 +246,131 @@ has "a target without auth.uid()" "function auth.uid()" "$(mv_ t1 src preflight 
 D t1 -c "alter function auth.uid_x() rename to uid"
 has "a passing preflight" "preflight ok" "$(mv_ t1 src preflight 2>&1)"
 
+echo "the restore guard: what the restore would run as the data host's superuser"
+# Each hazard is planted on the source, refused by the preflight, then removed, so later tests see the
+# same source.
+guard() { # guard <label> <words of the refusal> <sql that plants it> <sql that removes it>
+  S src -c "$3"
+  has "$1" "$2" "$(mv_ t1 src preflight 2>&1 || true)"
+  S src -c "$4"
+}
+guard "a CHECK that calls a VOLATILE built-in" "constraint g_vol on public.councils calls random() (not IMMUTABLE)" \
+  "alter table public.councils add constraint g_vol check (random() >= 0) not valid" \
+  "alter table public.councils drop constraint g_vol"
+guard "a domain's CHECK that calls a VOLATILE built-in" "constraint g_dom on public.g_dom calls random() (not IMMUTABLE)" \
+  "create domain public.g_dom as int constraint g_dom check (value > random())" "drop domain public.g_dom"
+guard "a CHECK that calls the source's own function" \
+  "constraint g_own on public.booth_plays calls public.g_fn(integer) (neither built in nor an extension's)" \
+  "create function public.g_fn(int) returns int language sql immutable as 'select \$1';
+   alter table public.booth_plays add constraint g_own check (public.g_fn(tier) >= 0)" \
+  "alter table public.booth_plays drop constraint g_own; drop function public.g_fn(int)"
+guard "an index expression on the source's own function" "index public.g_idx calls public.g_fn(integer)" \
+  "create function public.g_fn(int) returns int language sql immutable as 'select \$1';
+   create index g_idx on public.booth_plays (public.g_fn(tier))" \
+  "drop index public.g_idx; drop function public.g_fn(int)"
+guard "an operator of the source's own, in a CHECK" "constraint g_op on public.booth_plays calls public.g_eq(integer,integer)" \
+  "create function public.g_eq(int, int) returns boolean language sql immutable as 'select \$1 = \$2';
+   create operator public.=== (leftarg = int, rightarg = int, function = public.g_eq);
+   alter table public.booth_plays add constraint g_op check (tier operator(public.===) tier)" \
+  "alter table public.booth_plays drop constraint g_op; drop operator public.=== (int, int); drop function public.g_eq(int, int)"
+guard "a function in a language other than sql or plpgsql" "function public.g_int(integer) is written in internal" \
+  "create function public.g_int(int) returns int language internal immutable strict as 'int4abs'" \
+  "drop function public.g_int(int)"
+guard "a materialized view" "materialized view public.g_mv" \
+  "create materialized view public.g_mv as select 1 x" "drop materialized view public.g_mv"
+guard "a generated column on the source's own function" "generated column public.booth_plays.g_gen calls public.g_fn(integer)" \
+  "create function public.g_fn(int) returns int language sql immutable as 'select \$1';
+   alter table public.booth_plays add column g_gen int generated always as (public.g_fn(tier)) stored" \
+  "alter table public.booth_plays drop column g_gen; drop function public.g_fn(int)"
+guard "an index predicate on the source's own function" "index public.g_pred calls public.g_fn(integer)" \
+  "create function public.g_fn(int) returns int language sql immutable as 'select \$1';
+   create index g_pred on public.booth_plays (tier) where public.g_fn(tier) > 0" \
+  "drop index public.g_pred; drop function public.g_fn(int)"
+guard "an extended statistic's expression on the source's own function" "statistics g_st calls public.g_fn(integer)" \
+  "create function public.g_fn(int) returns int language sql immutable as 'select \$1';
+   create statistics public.g_st on (public.g_fn(tier)), case_id from public.booth_plays" \
+  "drop statistics public.g_st; drop function public.g_fn(int)"
+# A row comparison keeps its operators in a list (:opnos); timestamptz > date is STABLE (it reads TimeZone).
+guard "a row comparison whose operator is not IMMUTABLE" \
+  "constraint g_row on public.booth_plays calls timestamptz_gt_date(timestamp with time zone,date) (not IMMUTABLE)" \
+  "alter table public.booth_plays add constraint g_row check ((started_at, tier) > ('2020-01-01'::date, 0)) not valid" \
+  "alter table public.booth_plays drop constraint g_row"
+guard "an index operator class of the source's own" "index public.g_ocx uses operator class public.g_oc" \
+  "create operator class public.g_oc for type int4 using btree as operator 1 <, operator 2 <=, operator 3 =,
+     operator 4 >=, operator 5 >, function 1 btint4cmp(int4, int4);
+   create index g_ocx on public.booth_plays (tier public.g_oc)" \
+  "drop index public.g_ocx; drop operator family public.g_oc using btree"
+guard "a base type of the source's own" "type public.g_base is a base type with its own functions" \
+  "create type public.g_base;
+   create function public.g_base_in(cstring) returns public.g_base language internal immutable strict as 'int4in';
+   create function public.g_base_out(public.g_base) returns cstring language internal immutable strict as 'int4out';
+   create type public.g_base (input = public.g_base_in, output = public.g_base_out, like = int4)" \
+  "drop type public.g_base cascade"
+guard "a range type of the source's own" "type public.g_rng is a range type with its own functions" \
+  "create type public.g_rng as range (subtype = int4)" "drop type public.g_rng"
+guard "a foreign table" "foreign table public.g_ft" \
+  "create foreign data wrapper g_fdw; create server g_srv foreign data wrapper g_fdw;
+   create foreign table public.g_ft (a int) server g_srv" \
+  "drop foreign table public.g_ft; drop server g_srv; drop foreign data wrapper g_fdw"
+# COPY into a partition evaluates the partition key on every row, so a key on the source's own function
+# would run it as the superuser in the middle of the load.
+guard "a partitioned table" "partitioned table public.g_pt" \
+  "create table public.g_pt (a int) partition by range (a);
+   create table public.g_pt1 partition of public.g_pt for values from (0) to (10)" \
+  "drop table public.g_pt"
+guard "  → and its partition" "partition public.g_pt1" \
+  "create table public.g_pt (a int) partition by range (a);
+   create table public.g_pt1 partition of public.g_pt for values from (0) to (10)" \
+  "drop table public.g_pt"
+has "an extension outside RESTORE_EXTENSIONS" "extension pg_trgm (the restore creates only: vector)" \
+  "$(RESTORE_EXTENSIONS=vector mv_ t1 src preflight 2>&1 || true)"
+has "  → and the source passes again" "preflight ok" "$(mv_ t1 src preflight 2>&1)"
+
+echo "the schema pin: the source is the schema CME reviewed"
+PIN0="$(pin_of src)"
+expect "schema prints a sha256 pin" "1" "$(grep -cE '^[0-9a-f]{64}$' <<< "$PIN0" || true)"
+expect "  → the same on a second read" "$PIN0" "$(pin_of src)"
+has "preflight without RESTORE_SCHEMA_PIN is refused" "RESTORE_SCHEMA_PIN is not set" \
+  "$(RESTORE_SCHEMA_PIN='' mv_ t1 src preflight 2>&1 || true)"
+has "  → and with one that is not a sha256" "RESTORE_SCHEMA_PIN is not a sha256" \
+  "$(RESTORE_SCHEMA_PIN=abc mv_ t1 src preflight 2>&1 || true)"
+S src -c "create function public.g_after() returns int language sql as 'select 1'"
+has "a function made after the review is refused" "the source's public schema is not the one reviewed" \
+  "$(RESTORE_SCHEMA_PIN=$PIN0 mv_ t1 src preflight 2>&1 || true)"
+PIN1="$(pin_of src)"
+S src -c "create or replace function public.g_after() returns int language sql as 'select 2'"
+has "  → and a function body changed after the review" "the source's public schema is not the one reviewed" \
+  "$(RESTORE_SCHEMA_PIN=$PIN1 mv_ t1 src preflight 2>&1 || true)"
+S src -c "drop function public.g_after()"
+S src -c "alter table public.booth_plays alter column case_id set default 'x'"
+has "  → and a column default changed after the review" "the source's public schema is not the one reviewed" \
+  "$(RESTORE_SCHEMA_PIN=$PIN0 mv_ t1 src preflight 2>&1 || true)"
+S src -c "alter table public.booth_plays alter column case_id drop default"
+has "  → undone, the reviewed pin passes again" "preflight ok" "$(RESTORE_SCHEMA_PIN=$PIN0 mv_ t1 src preflight 2>&1)"
+# pg_get_functiondef reads the live catalog, not the snapshot pg_dump copies: a body switched after the
+# snapshot, to the reviewed one, would match the pin while the dump carried the other. Held open here as
+# the move holds its own.
+S src -c "create function public.g_race() returns int language sql as 'select 1'"
+mkfifo "$DIR/snap.in"
+S src < "$DIR/snap.in" > "$DIR/snap.out" 2>&1 &
+SNAP_HOLDER=$!
+exec 5> "$DIR/snap.in"
+echo "begin isolation level repeatable read read only; select pg_catalog.pg_export_snapshot();" >&5
+for _ in $(seq 1 100); do [ -s "$DIR/snap.out" ] && break; sleep 0.1; done
+HELD="$(head -1 "$DIR/snap.out")"
+S src -c "create or replace function public.g_race() returns int language sql as 'select 2'"
+PIN2="$(pin_of src)"
+has "a function changed after the move's snapshot is refused, though the live pin matches" \
+  "changed after the move's snapshot was taken" "$(SNAPSHOT=$HELD RESTORE_SCHEMA_PIN=$PIN2 mv_ t1 src preflight 2>&1 || true)"
+echo "commit;" >&5; exec 5>&-; wait "$SNAP_HOLDER" || true
+S src -c "drop function public.g_race()"
+expect "  → the source's pin is the reviewed one again" "$PIN0" "$(pin_of src)"
+
 echo "move.sh move (stream, restore with triggers off, sequences, verify)"
 OUT="$(mv_ t1 src move 2>&1)" || true
 echo "$OUT" | sed 's/^/       | /'
 has "verify passes" "VERIFY: PASS" "$OUT"
+has "  → the guard and the pin ran again in the dump's snapshot" "restore guard and schema pin hold in the snapshot" "$OUT"
 for t in public.booth_plays public.booth_sort_memos public.booth_event_purges auth.users public.audit_log; do
   has "  → $t compared and the same" "same" "$(grep -E "^$t " <<< "$OUT")"
 done
@@ -360,13 +500,29 @@ done
 expect "  → undone: passes again" "VERIFY: PASS" "$(mv_ t1 src verify 2>&1 | tail -1)"
 
 echo "AUDIT_CHAIN=checksum (option b) on an unchained source"
-OUT="$(src_url nochain | CLICS_DATA_DB=t3 AUDIT_CHAIN=checksum bash "$MOVE" move 2>&1)" || true
+PIN="$(pin_of nochain)"
+OUT="$(src_url nochain | CLICS_DATA_DB=t3 AUDIT_CHAIN=checksum RESTORE_SCHEMA_PIN=$PIN bash "$MOVE" move 2>&1)" || true
 has "passes, saying what replaced the chain" "replaced by public.audit_log row checksum, equal (AUDIT_CHAIN=checksum)" "$OUT"
 has "  → VERIFY: PASS" "VERIFY: PASS" "$OUT"
 expect "the same report with AUDIT_CHAIN=required fails" "1" "$(rc mv_ t3 nochain verify)"
 
 echo "dump, report, check (the backup and the restore drill)"
 expect "dump refuses a file" "1" "$(rc bash -c "src_url | bash '$MOVE' dump > '$DIR/plain.sql'")"
+SCHEMA="$(src_url src | bash "$MOVE" schema 2>/dev/null)"
+has "schema prints the public DDL the restore runs, for review" "CREATE TABLE public.ples" "$SCHEMA"
+has "  → says the restore guard passed" "Restore guard (README.md, What the restore runs): nothing refused" "$SCHEMA"
+has "  → and gives the schema pin of what it printed" "-- Schema pin (RESTORE_SCHEMA_PIN): $PIN0" "$SCHEMA"
+# CME's check: the file restored into a scratch database gives the same pin (booth_plays has a dropped
+# column on the source, from the guard tests, and none in the copy).
+target_db pinchk
+D pinchk -c "create extension if not exists pg_trgm with schema public"
+printf '%s\n' "$SCHEMA" | D pinchk >/dev/null
+expect "  → which the file, restored into a scratch database, gives too (move.sh pin)" "$PIN0" \
+  "$(SRC_FROM=data-host CLICS_DATA_DB=pinchk bash "$MOVE" pin 2>&1)"
+expect "  → and carries no row" "0" "$(grep -c -e 'PLE-001' -e '^COPY ' <<< "$SCHEMA" || true)"
+S src -c "create materialized view public.g_mv as select 1 x"
+expect "  → and prints nothing when the guard refuses" "" "$(src_url src | bash "$MOVE" schema 2>/dev/null || true)"
+S src -c "drop materialized view public.g_mv"
 expect "  → and wrote nothing into it" "0" "$(wc -c < "$DIR/plain.sql" | tr -d ' ')"
 src_url | CLICS_DATA_DB=t1 bash "$MOVE" report target > "$DIR/t1.report" 2>/dev/null
 expect "a report holds no row: no email, no transcript text" "0" "$(grep -cE 'example.invalid|เจ็บ|case-' "$DIR/t1.report" || true)"
@@ -412,6 +568,33 @@ expect "check against an older report fails once the data host moved on" "1" \
 D t1 -c "delete from public.booth_sort_memos where memo = 'after the backup'"
 expect "backup refuses a file" "1" "$(rc env CLICS_DATA_DB=t1 bash "$MOVE" backup)"
 rm -f "$DIR/backup.sql"
+
+echo "load: the stream's shape, checked before psql runs a line"
+target_db tg
+ld() { CLICS_DATA_DB=tg bash "$MOVE" load 2>&1; }
+OUT="$(printf 'begin;\ncreate table public.g_h (x int);\ncopy (select 1) to program %s;\ncommit;\n' "'touch $DIR/pwned'" | ld)" && RC=0 || RC=$?
+expect "COPY ... TO PROGRAM is refused" "4" "$RC"
+has "  → says which line" "a COPY that is not a load from stdin at line 3" "$OUT"
+expect "  → the program never ran" "no" "$([ -e "$DIR/pwned" ] && echo yes || echo no)"
+expect "  → and nothing stays (the transaction never commits)" "" "$(D tg -c "select pg_catalog.to_regclass('public.g_h')")"
+has "a psql meta-command is refused" "a psql meta-command at line 2" \
+  "$(printf 'begin;\n\\! touch %s\ncommit;\n' "$DIR/pwned2" | ld || true)"
+expect "  → it never ran" "no" "$([ -e "$DIR/pwned2" ] && echo yes || echo no)"
+has "TO PROGRAM in the middle of a line is refused" "TO/FROM PROGRAM at line 2" \
+  "$(printf "begin;\nselect 1; copy public.x to program 'true';\ncommit;\n" | ld || true)"
+has "a server file function is refused" "a server file or program function at line 2" \
+  "$(printf "begin;\nselect pg_read_file('postgresql.conf');\ncommit;\n" | ld || true)"
+printf 'begin;\ncreate table public.g_ok (t text);\nCOPY public.g_ok (t) FROM stdin;\nCOPY x TO PROGRAM y\n\\.\ncommit;\n' | ld >/dev/null
+expect "a row that reads like a COPY loads as data" "COPY x TO PROGRAM y" "$(D tg -c "select t from public.g_ok")"
+# A meta-command after SQL on the same line passes the line filter; psql, in the restricted mode load puts
+# it in, refuses it.
+OUT="$(printf 'begin;\ncreate table public.g_m (x int);\nselect 1; \\! touch %s\ncommit;\n' "$DIR/pwned3" | ld)" && RC=0 || RC=$?
+expect "a meta-command later on a line is refused by psql" "yes" "$([ "$RC" != 0 ] && echo yes || echo no)"
+has "  → in restricted mode" "restrict" "$OUT"
+expect "  → it never ran" "no" "$([ -e "$DIR/pwned3" ] && echo yes || echo no)"
+expect "  → and nothing stays" "" "$(D tg -c "select pg_catalog.to_regclass('public.g_m')")"
+printf '\\restrict abc123\nbegin;\ncreate table public.g_r (x int);\ncommit;\n\\unrestrict abc123\n' | ld >/dev/null
+expect "pg_dump's own \\restrict and \\unrestrict lines load" "g_r" "$(D tg -c "select pg_catalog.to_regclass('public.g_r')")"
 
 echo "roles.sql"
 RUNS=""
@@ -470,7 +653,11 @@ echo "plain PostgreSQL target (prepare-plain-pg.sql, database clics_mentor, supe
 PPORT=$(start_cluster plain $((DPORT + 21)) "-c ssl=on")
 P() { local db=$1; shift; "$PG_BIN/psql" -h 127.0.0.1 -p "$PPORT" -U postgres -d "$db" -v ON_ERROR_STOP=1 -X -q -At -P pager=off "$@"; }
 P postgres -c "create database clics_mentor"
-mvp() { src_url src | CLICS_DATA_PORT=$PPORT CLICS_DATA_DB=clics_mentor CLICS_DATA_USER=postgres bash "$MOVE" "$@"; }
+mvp() {
+  local pin
+  pin=${RESTORE_SCHEMA_PIN-$(pin_of src)}
+  src_url src | CLICS_DATA_PORT=$PPORT CLICS_DATA_DB=clics_mentor CLICS_DATA_USER=postgres RESTORE_SCHEMA_PIN=$pin bash "$MOVE" "$@"
+}
 RUNS=""
 for _ in 1 2; do if P clics_mentor -f "$ROOT/deploy/vm1/db-move/prepare-plain-pg.sql" >/dev/null; then RUNS="$RUNS ok"; else RUNS="$RUNS fail"; fi; done
 expect "prepare-plain-pg.sql applies twice (idempotent)" " ok ok" "$RUNS"
@@ -508,9 +695,11 @@ P postgres -c "create role mover superuser login password 'mover-test-pw'"
 mv "$DIR/hba" "$DIR/plain/pg_hba.conf"
 P postgres -c "select pg_reload_conf()" >/dev/null
 mvs() { # mvs <the line after the URL, or -none> <args...>
-  local pw=$1; shift
+  local pw=$1 pin; shift
+  pin=${RESTORE_SCHEMA_PIN-$(pin_of src)}
   { src_url src; [ "$pw" = -none ] || echo "$pw"; } |
-    CLICS_DATA_PORT=$PPORT CLICS_DATA_DB=clics_mentor CLICS_DATA_USER=mover CLICS_DATA_PASSWORD=stdin bash "$MOVE" "$@"
+    CLICS_DATA_PORT=$PPORT CLICS_DATA_DB=clics_mentor CLICS_DATA_USER=mover CLICS_DATA_PASSWORD=stdin \
+    RESTORE_SCHEMA_PIN=$pin bash "$MOVE" "$@"
 }
 has "password on stdin: the right one passes the preflight" "preflight ok" "$(mvs mover-test-pw preflight 2>&1 || true)"
 has "  → a wrong one is refused by the data host" 'password authentication failed for user "mover"' \
@@ -545,6 +734,7 @@ CLICS_DATA_PORT=$PPORT
 CLICS_DATA_DB=clics_mentor
 CLICS_DATA_USER=mover
 CLICS_DATA_SSLMODE=require
+RESTORE_SCHEMA_PIN=$(pin_of src)
 EOF
 chmod 644 "$KIT/db-move.conf"
 # A stand-in for `docker run`: records its argv, then runs the mounted move.sh here with only the environment
@@ -577,7 +767,10 @@ shift
 for i in "${!envs[@]}"; do
   [ "${envs[$i]}" != CLICS_DATA_SSLROOTCERT=/run/data-ca.crt ] || envs[i]="CLICS_DATA_SSLROOTCERT=$ca"
 done
-exec env -i PATH="$PATH" PG_BIN="$PG_BIN" TMPDIR="${TMPDIR:-/tmp}" "${envs[@]}" bash "$script" "$@"
+# The real image sets no RESTORE_EXTENSIONS (move.sh's default, vector, applies) and run-move.sh passes none.
+# This stand-in's PostgreSQL has pg_trgm, not pgvector, so the stand-in image carries the test's list.
+exec env -i PATH="$PATH" PG_BIN="$PG_BIN" TMPDIR="${TMPDIR:-/tmp}" RESTORE_EXTENSIONS="${STUB_RESTORE_EXTENSIONS:-}" \
+  "${envs[@]}" bash "$script" "$@"
 STUB
 chmod 755 "$DIR/bin/docker"
 # A terminal: answers each "not shown): " prompt in turn, as a person would, then prints what the screen showed.
@@ -610,7 +803,7 @@ _, status = os.waitpid(pid, 0)
 sys.stdout.write(out.decode(errors='replace').replace('\r\n', '\n'))
 sys.exit(os.waitstatus_to_exitcode(status))
 PY
-export STUB_ARGV="$DIR/docker-argv"
+export STUB_ARGV="$DIR/docker-argv" STUB_RESTORE_EXTENSIONS=pg_trgm
 URL=$(src_url src)
 wrap() { PATH="$DIR/bin:$PATH" python3 -I "$DIR/pty.py" "$@"; }   # wrap <answers...> -- <command...>
 runm() { PATH="$DIR/bin:$PATH" bash "$KIT/run-move.sh" "$@" 2>&1 < /dev/null || true; }
@@ -628,6 +821,8 @@ if [ -n "$PTY" ]; then
   expect "  → neither secret is echoed" "0" "$(grep -cF -e mover-test-pw -e "$URL" <<< "$OUT" || true)"
   expect "  → nor in docker's argv" "0" "$(grep -cF -e mover-test-pw -e "$URL" -e unused "$STUB_ARGV" || true)"
   expect "  → the container keeps no log" "none" "$(grep -A1 -x -- --log-driver "$STUB_ARGV" | tail -1)"
+  expect "  → and gets no RESTORE_EXTENSIONS (move.sh's default, vector, holds on vm1)" "0" \
+    "$(grep -c RESTORE_EXTENSIONS "$STUB_ARGV" || true)"
 fi
 has "  → refuses secrets on a pipe" "stdin must be a terminal" \
   "$(printf '%s\nmover-test-pw\n' "$URL" | PATH="$DIR/bin:$PATH" bash "$KIT/run-move.sh" preflight 2>&1 || true)"
@@ -640,7 +835,7 @@ chmod 755 "$KIT/move.sh"; chmod 777 "$KIT"
 has "  → and a directory above them anyone could write" "/kit can be changed by its group" "$(runm preflight)"
 chmod 755 "$KIT"; cp "$KIT/db-move.conf" "$DIR/conf.keep"; echo 'PGPASSWORD=conf-canary-5' >> "$KIT/db-move.conf"
 OUT="$(runm preflight)"
-has "  → refuses a db-move.conf line it does not know" "db-move.conf line 8: not one of the names" "$OUT"
+has "  → refuses a db-move.conf line it does not know" "db-move.conf line 9: not one of the names" "$OUT"
 expect "  → without printing it" "0" "$(grep -c conf-canary-5 <<< "$OUT" || true)"
 mv "$DIR/conf.keep" "$KIT/db-move.conf"
 mv "$KIT/move.sh" "$DIR/move-real.sh"; ln -s "$DIR/move-real.sh" "$KIT/move.sh"
