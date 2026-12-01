@@ -27,6 +27,7 @@ jest.mock('../src/lib/settings', () => ({
   clinicalArtifactsEnabled: async () => false,
   chatEvidenceMarkerEnabled: async () => false,
   chatRouterEnabled: async () => false,
+  chatStreamingEnabled: async () => false,
   holdResultUntilAudited: async () => false,
   t1RemediationEnabled: async () => false,
   identityVerificationRequired: async () => false,

@@ -2,8 +2,9 @@
 // no code): here it streams POST /ples/:id/message to physician-ui, with the same event contract.
 //
 // The stream opens LAZILY, on the first event. Until then the route answers exactly as it always has
-// (a plain JSON body, a 4xx/5xx from sendAiError), so a turn that fails before the model says anything,
-// or a rescue turn that is never streamed, looks to the caller exactly like a non-streamed one.
+// (a plain JSON body, a 4xx/5xx), so a turn refused before the stream opens looks to the caller exactly
+// like a non-streamed one. The chat route sends its first event, `status thinking`, once the turn is
+// accepted (after the budget reservation, the last check that can refuse).
 //
 // Once open, the route keeps its existing `res.status(n).json(body)` calls: `out()` hands it a
 // stand-in that turns that call into the stream's last event,
@@ -12,8 +13,9 @@
 // Events before it:
 //   event: delta    data: {"text": "..."}               a piece of the reply, in order
 //   event: replace  data: {"reason": "citation"|...}    the text so far is being replaced by a retry
-//   event: status   data: {"phase": "thinking"}         the model is thinking (chat router); no text yet
-// A `status` before the first delta opens the stream, so a failure after it arrives as `done`.
+//   event: status   data: {"phase": "thinking"}         the turn is accepted and the reply is on its way; no text yet
+// A `status` before the first delta opens the stream, so a failure after it arrives as `done`, and a turn
+// rimpl answers whole (a rescue turn) arrives as status → done.
 
 function sseStream(res) {
   let open = false;
