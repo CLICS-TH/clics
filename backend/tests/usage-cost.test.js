@@ -42,7 +42,7 @@ test('effectiveLimit: with no override, falls back to the standard default', asy
 
 test('standardLimit: falls back to the constant when app_settings is missing', async () => {
   mockSetting = { data: null, error: null };
-  await expect(standardLimit('auditor')).resolves.toBe(0.5); // 'auditor' has no cached value yet
+  await expect(standardLimit('auditor')).resolves.toBe(0.5); // read fresh: no stored row, so the constant
 });
 
 test('effectiveLimit: the auditor pool reads its OWN override column, separate from physician', async () => {

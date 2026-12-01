@@ -256,7 +256,11 @@ function failoverProviderFor(primary) {
 // provider. It does NOT commit the turn the way onDelta does: no reply text has been shown yet.
 // routes/chat.js passes both only with the fast/deep router on (`router_enabled`): `thinking` when the
 // chat provider honours it (providerSupportsThinking), `onReasoning` on a streamed turn.
-async function callAI({ purpose, provider: pinned, systemPrompt, messages, maxTokens, temperature, signal, onDelta, thinking, onReasoning }) {
+// `onStart()` (optional): called when the call is admitted to its provider's queue, right before the request
+// goes out (providers/runtime.js run). A refusal before that (an unknown or refused provider, the size
+// backstop, queue_full, an abort while queued) never calls it. routes/chat.js passes it on a streamed turn's
+// first call only.
+async function callAI({ purpose, provider: pinned, systemPrompt, messages, maxTokens, temperature, signal, onDelta, thinking, onReasoning, onStart }) {
   if (purpose && !PURPOSES.includes(purpose)) {
     throw new Error(`Unknown AI purpose "${purpose}". Valid: ${PURPOSES.join(', ')}`);
   }
@@ -274,7 +278,7 @@ async function callAI({ purpose, provider: pinned, systemPrompt, messages, maxTo
   const request = {
     systemPrompt, messages, maxTokens, temperature, purpose, signal,
     onDelta: onDelta ? (t) => { emitted = true; onDelta(t); } : undefined,
-    thinking, onReasoning,
+    thinking, onReasoning, onStart,
   };
   const failover = !pinned && FAILOVER_PURPOSES.has(purpose) ? failoverProviderFor(provider) : null;
   if (!failover) return callWith(provider, request);
@@ -316,12 +320,13 @@ async function callProvider({ provider: name, purpose, systemPrompt, messages, m
 //
 // The optional fields are spread in only when present, so a call that uses none of them reaches the
 // provider with exactly the arguments it always had.
-async function callWith(provider, { systemPrompt, messages, maxTokens, temperature, purpose, signal, onDelta, thinking, onReasoning }) {
+async function callWith(provider, { systemPrompt, messages, maxTokens, temperature, purpose, signal, onDelta, thinking, onReasoning, onStart }) {
   const result = await provider.call({
     systemPrompt, messages, maxTokens, temperature, purpose, signal,
     ...(onDelta ? { onDelta } : {}),
     ...(thinking != null ? { thinking } : {}),
     ...(typeof onReasoning === 'function' ? { onReasoning } : {}),
+    ...(typeof onStart === 'function' ? { onStart } : {}),
   });
   // No reply text is a failure for every purpose, never a result: '' parses as all-false criteria and
   // stores as a blank chat turn. Typical cause: a reasoning model spent max_tokens before answering.

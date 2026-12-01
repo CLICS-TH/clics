@@ -541,9 +541,9 @@ async function withTurnLock(fn) {
 // readers — the finished reply is announced once, as before, when renderMessage draws it. A clinical
 // artifact block is held back until the end (it opens in the side panel from the stored reply).
 //
-// `status` { phase: 'thinking' } (at most once a turn, before the first delta, sent only while the router is
-// on and the model has begun reasoning — usually a deep-tier turn, but a model that ignores a thinking-off
-// request can trigger it on a fast turn too) means a wait of tens of seconds with nothing to show yet. One line
+// `status` { phase: 'thinking' } (at most once a turn, before the first delta; the backend sends it as soon as
+// the turn is accepted, router on or off, so it now arrives on every streamed turn and a deep-tier turn sends
+// no second one) means a wait with nothing to show yet. One line
 // in the bubble says so, and it is announced once through #chatLive. It stays until a delta brings visible
 // text (a whitespace-only first piece would leave the bubble blank); `replace` takes it down too, and only
 // another `status` brings it back. done / an error / an abort remove the whole bubble (deliverTurn), line and

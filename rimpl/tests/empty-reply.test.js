@@ -130,9 +130,11 @@ describe('POST /chat — an empty reply is a failed turn, never an empty reply d
     ]));
     const res = await chat({ stream: true, router_enabled: true });
     const events = parseSse(res.text);
-    expect(events.map((e) => e.event)).toEqual(['status', 'done']);
-    expect(events[1].data.status).toBe(503);
-    expect(events[1].data.body.code).toBe('empty_reply');
+    // `accepted` when the call was admitted (#547), `thinking` when the reasoning arrived, then the failure.
+    expect(events.map((e) => e.event)).toEqual(['status', 'status', 'done']);
+    expect(events.slice(0, 2).map((e) => e.data.phase)).toEqual(['accepted', 'thinking']);
+    expect(events[2].data.status).toBe(503);
+    expect(events[2].data.body.code).toBe('empty_reply');
     expect(res.text).not.toContain('Somchai');
   });
 });

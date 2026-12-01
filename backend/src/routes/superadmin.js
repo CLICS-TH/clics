@@ -21,7 +21,7 @@ const { decryptJson } = require('../lib/crypto');
 const { probeRimplProvider, probeRimplDeep, fetchRimplLocalOnly } = require('../services/rimpl-client');
 const { decisiveVerdict } = require('../services/agreement');
 const { AI_PROVIDER_CHOICES, evaluateClass, localOnly, isLocalProvider, providerChoices } = require('../lib/ai-providers');
-const { getTextSetting, getTextSettingStrict, minAuditorsPerPle } = require('../lib/settings');
+const { getTextSetting, getTextSettingStrict, minAuditorsPerPle, clearSettingsCache } = require('../lib/settings');
 const {
   manifestForLock, expectedFor, manifestDiff, manifestMismatch, evaluatorDigest, lockSchemaStatus, lockInForce,
   evaluatorDriftKeys, evaluatorLiveDrift, cachedLiveManifest, driftKeysOf,
@@ -500,6 +500,7 @@ router.patch('/usage-settings', async (req, res) => {
   }
   const { error } = await supabase.from('app_settings').upsert(upserts);
   if (sendDbError(res, error)) return;
+  clearSettingsCache(); // a chat turn caches its settings for 10 s (lib/settings.js chatTurnSettings): what this writes takes effect now
   if (parsed.data.eval_drain_exclude_councils != null) {
     invalidateScope(); // the drain and the reconcile sweep re-read the partition on their next tick
     logEvent({ actorId: req.user.id, actorRole: 'superadmin', action: 'eval_drain_exclude_councils',

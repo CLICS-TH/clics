@@ -18,14 +18,18 @@ const ReportReplySchema = z.object({
     .transform((v) => v?.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim() || undefined),
 });
 
+// Reply rating (#545): exactly { rating: 'up' | 'down' }. Anything else, an extra key included, is a 400.
+const RateReplySchema = z.object({ rating: z.enum(['up', 'down']) }).strict();
+
 const MessageSchema = z.object({
   message: z.string().min(1).max(5000),
   language: z.enum(['th', 'en']).default('th'),
   // Idempotency key (db/migration-message-client-turn-id.sql). A UUID the client generates once per
   // typed turn and REUSES on retry; optional, and a request without it behaves exactly as it always did.
   client_turn_id: z.string().uuid().optional(),
-  // Ask for the reply as server-sent events (lib/sse.js). Honoured only while the superadmin
-  // `chat_streaming` setting is on; otherwise, and on a rescue turn, the answer is plain JSON as before.
+  // Ask for the reply as server-sent events (lib/sse.js). Honoured while the `chat_streaming` setting is on
+  // (the default where no value is stored); a stored 0 answers in plain JSON as before. A rescue turn
+  // streams as `status` then `done` with the whole reply.
   stream: z.boolean().optional(),
 });
 
@@ -126,7 +130,7 @@ const ReflectionSchema = z.object({
 });
 
 module.exports = {
-  MessageSchema, ReportReplySchema, REPORT_REASONS, REPORT_NOTE_MAX, ScoreSchema, CreateCleSchema, AssignSchema, ReflectionSchema,
+  MessageSchema, ReportReplySchema, RateReplySchema, REPORT_REASONS, REPORT_NOTE_MAX, ScoreSchema, CreateCleSchema, AssignSchema, ReflectionSchema,
   PrivacyConcernSchema, SCORE_ATTESTATIONS, ANCHOR_CLARITY,
   CreateFolderSchema, UpdateFolderSchema, UpdateCleSchema,
 };
