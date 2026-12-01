@@ -23,7 +23,7 @@ A council has **specialties** (`specialties` table, `council_id` FK; the 15 Roya
 
 - **The admin/auditor pipeline is scoped by council × specialty.** `scopeBySpecialty` (`admin.js`) adds `.eq('specialty_id', …)` for an admin (skipped when the admin has none), so an admin sees only their own specialty's PLEs/members/auditors; **auditor assignment requires the same council AND the same specialty** (409 otherwise). Superadmin (no specialty) still spans all.
 - **Required where it applies:** API-enforced (`checkSpecialty` in `lib/specialties.js`) for council-scoped roles **when the council has specialties** — non-medical test councils (PHARM/DENT/ENG) have none, so their users stay valid without one. A chosen specialty must belong to the chosen council.
-- **Picked at onboarding/provisioning:** Google self-signup cascades council → specialty (public `GET /auth/specialties`); invites + superadmin create/edit carry `specialty_id` + `position`; the invitee inherits them on accept. Shown under the name in the Portal's nav bar and in the dashboard sidebar's profile-menu button.
+- **Picked at onboarding/provisioning:** Google self-signup cascades council → specialty (public `GET /auth/specialties`); invites + superadmin create/edit carry `specialty_id` + `position`; the invitee inherits them on accept. Shown under the name in the Portal's profile menu and in the dashboard sidebar's profile-menu button.
 
 ## Account lifecycle, requests & slot pools
 
@@ -36,7 +36,7 @@ A council has **specialties** (`specialties` table, `council_id` FK; the 15 Roya
 
 ## Post-login routing (which app + landing)
 
-Everyone signs in at the physician portal's `/login` (Google or email+password). Google sign-in (Login, accepting an invite, and Link Google on the dashboard) runs in the Portal's own page (Google Identity Services) on the allow-listed origins and falls back to the Supabase redirect elsewhere; both end at `/auth/callback`, so role routing is the same (see [AUTH-SETUP.md §1b](AUTH-SETUP.md) and ADR 0008). The portal routes non-physicians to the dashboard with a token hand-off (`/login?token=`); the dashboard's `/login` only consumes that token, and a bare visit redirects to the portal's `/login`. The dashboard then routes every staff role to a shared role-aware `/home` landing.
+Everyone signs in at the physician portal's `/login` (Google or email+password). Google sign-in (Login, accepting an invite, and Link Google in the Portal's profile menu) runs in the Portal's own page (Google Identity Services) on the allow-listed origins and falls back to the Supabase redirect elsewhere; both end at `/auth/callback`, so role routing is the same (see [AUTH-SETUP.md §1b](AUTH-SETUP.md) and ADR 0008). The portal routes non-physicians to the dashboard with a token hand-off (`/login?token=`); the dashboard's `/login` only consumes that token, and a bare visit redirects to the portal's `/login`. The dashboard then routes every staff role to a shared role-aware `/home` landing.
 
 | Role | Entry | Lands on |
 |------|-------|----------|

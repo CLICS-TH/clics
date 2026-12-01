@@ -13,20 +13,17 @@
   <link rel="stylesheet" href="/css/fonts.css" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/css/main.css" />
+  <!-- Sidebar shell: reserves the sidebar's space before first paint (css/shell.css reads data-shell). -->
+  <script>(function(){try{if(localStorage.getItem('clics_token'))document.documentElement.setAttribute('data-shell',localStorage.getItem('clics_sidebar_collapsed')==='1'?'collapsed':'open');}catch(e){}})();</script>
+  <link rel="stylesheet" href="/css/shell.css" />
   <link rel="stylesheet" href="/css/guide.css" />
 </head>
 <body>
   <nav>
     <span class="brand">CLICS</span>
-    <div id="navLinks">
-      <a href="/dashboard">หน้าหลัก<span class="bi-en">Home</span></a>
-      <a href="/lpdp">ความก้าวหน้า<span class="bi-en">Progress</span></a>
-      <a href="/identity">ยืนยันตัวตน<span class="bi-en">Identity</span></a>
-      <a href="/payment">การรับเงิน<span class="bi-en">Payments</span></a>
-      <a href="/manual" aria-current="page">คู่มือ<span class="bi-en">Manual</span></a>
-      <a href="#" id="logoutBtn">ออกจากระบบ<span class="bi-en">Logout</span></a>
-    </div>
+    <div id="navLinks"><a href="/login">เข้าสู่ระบบ<span class="bi-en">Sign in</span></a></div>
   </nav>
+  <main id="main" tabindex="-1">
   <div class="container guide">
     <header class="page-intro guide-cover">
       <svg class="logo-ecg" viewBox="0 0 220 40" width="220" height="40" fill="none" aria-hidden="true" focusable="false">
@@ -215,12 +212,14 @@
 <h3>Contact</h3>
 <p>If you run into a problem or need help, please contact the CLICS pilot team.</p></section>
   </div>
+  </main>
   <script src="/js/config.js"></script>
   <script src="/js/api.js"></script>
   <script src="/js/icons.js"></script>
   <script src="/js/ui.js"></script>
+  <script src="/js/usage.js"></script>
   <script src="/js/lang.js"></script>
-  <script src="/js/guide.js"></script>
+  <script src="/js/shell.js"></script>
   <script src="/js/boot.js" defer></script>
 </body>
 </html>

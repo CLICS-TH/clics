@@ -145,8 +145,12 @@
     cluster.appendChild(viewBtn);
     cluster.appendChild(themeBtn);
 
+    // A signed-in page: the sidebar shell's profile menu (js/shell.js) holds the toggles.
+    var shellSlot = document.getElementById('shellToggles');
     var nav = document.querySelector('nav');
-    if (nav) {
+    if (shellSlot) {
+      shellSlot.appendChild(cluster);
+    } else if (nav) {
       var rightDiv = nav.querySelector('div');
       if (rightDiv) rightDiv.appendChild(cluster);
       else nav.appendChild(cluster);

@@ -274,6 +274,21 @@ function isPrivate(href) {
   return !PORTAL_PUBLIC.has(url.pathname);
 }
 
+// Sign out and Link Google live in the sidebar's profile menu (#548). Opens it, and the phone drawer
+// around it first, so the steps below press the same controls a person would.
+async function openProfileMenu(page) {
+  const menu = page.locator('#shellProfileMenu');
+  await page.locator('#shellProfileBtn').waitFor({ state: 'attached', timeout: 10000 });
+  if (await menu.isVisible()) return;
+  if (!(await page.locator('#shellProfileBtn').isVisible())) await page.click('#shellOpener');
+  await page.click('#shellProfileBtn');
+  await menu.waitFor({ state: 'visible', timeout: 10000 });
+}
+async function signOut(page) {
+  await openProfileMenu(page);
+  await page.click('#logoutBtn');
+}
+
 const storedUser = (page) => page.evaluate(() => localStorage.getItem('clics_user')).catch(() => null);
 
 async function dualRoleToConsole(page) {
@@ -488,6 +503,7 @@ async function pressThroughGis(page, ctx, path = '/login') {
 // Two tabs of one browser, each at a Google button; `button` is the page's own ('#googleBtn' or '#linkGoogleBtn').
 // Pressing ours swaps in Google's, which hands over the credential on the next click.
 async function pressOwnGoogleButton(page, button = '#googleBtn') {
+  if (button === '#linkGoogleBtn') await openProfileMenu(page);
   await page.locator(button).waitFor({ state: 'visible', timeout: 10000 });
   await page.click(button);
   await page.locator('#fakeGoogleBtn').waitFor({ state: 'visible', timeout: 10000 });
@@ -521,6 +537,7 @@ async function checkRedirectPress(t, page, ctx, origin, where, { path = '/login'
     await settle(page);
   }
   const button = signedIn ? '#linkGoogleBtn' : '#googleBtn';
+  if (signedIn) await openProfileMenu(page);
   await page.locator(button).waitFor({ state: 'visible', timeout: 10000 });
   await page.click(button);
   await until(() => authorizeRequests.length > 0, `${where}: a request to Supabase's authorize endpoint`);
@@ -549,6 +566,7 @@ async function signedInDashboard(page) {
 
 // From the dashboard to Google's credential reaching the page: press Link Google, then Google's button.
 async function pressLinkThroughGis(page, credential = 'ci-google-id-token') {
+  await openProfileMenu(page);
   await page.locator('#linkGoogleBtn').waitFor({ state: 'visible', timeout: 10000 });
   await page.click('#linkGoogleBtn');
   await page.locator('#fakeGoogleBtn').waitFor({ state: 'visible', timeout: 10000 });
@@ -570,7 +588,7 @@ const SCENARIOS = [
       await emailSignIn(page, USERS.physician);
       await page.waitForURL(`${PORTAL}/dashboard`);
       await settle(page);
-      await page.click('#logoutBtn');
+      await signOut(page);
       await page.waitForURL(`${PORTAL}/login`);
       await settle(page);
       await assertSignedOut(t, page, ctx, 'after Sign out');
@@ -595,7 +613,7 @@ const SCENARIOS = [
       await emailSignIn(page, USERS.physician);
       await page.waitForURL(`${PORTAL}/dashboard`);
       await settle(page);
-      await page.click('#logoutBtn');
+      await signOut(page);
       await page.waitForURL(`${PORTAL}/login`);
       await settle(page);
       t.check(revokeCalls === 1, `revoke called ${revokeCalls} times`);
@@ -614,7 +632,7 @@ const SCENARIOS = [
       await settle(page);
       await page.goto(`${PORTAL}/payment`);
       await settle(page);
-      await page.click('#logoutBtn');
+      await signOut(page);
       await page.waitForURL(`${PORTAL}/login`);
       await settle(page);
       await assertSignedOut(t, page, ctx, 'after Sign out');
@@ -634,7 +652,7 @@ const SCENARIOS = [
       t.check(await shows(page, 'ALPHA-BANK'), 'setup: A\'s payment page never showed A\'s bank');
       await page.goBack({ waitUntil: 'commit' });
       await settle(page);
-      await page.click('#logoutBtn');
+      await signOut(page);
       await page.waitForURL(`${PORTAL}/login`);
       await settle(page);
       await emailSignIn(page, USERS.bravo, { open: false });
@@ -662,7 +680,7 @@ const SCENARIOS = [
       await page.getByRole('button', { name: /กลับสู่หน้าแพทย์/ }).click();
       await page.waitForURL(`${PORTAL}/dashboard`);
       await settle(page);
-      await page.click('#logoutBtn');
+      await signOut(page);
       await page.waitForURL(`${PORTAL}/login`);
       await settle(page);
       await assertSignedOut(t, page, ctx, 'after Sign out');
@@ -675,7 +693,7 @@ const SCENARIOS = [
       await dualRoleToConsole(page);
       await page.goBack({ waitUntil: 'commit' });
       await settle(page);
-      await page.click('#logoutBtn');
+      await signOut(page);
       await page.waitForURL(`${PORTAL}/login`);
       await settle(page);
       await assertSignedOut(t, page, ctx, 'after Sign out');
@@ -692,7 +710,7 @@ const SCENARIOS = [
       await dualRoleToConsole(page);
       await page.goBack({ waitUntil: 'commit' });
       await settle(page);
-      await page.click('#logoutBtn');
+      await signOut(page);
       await page.waitForURL(`${PORTAL}/login`);
       await settle(page);
       await emailSignIn(page, USERS.bravo, { open: false });
@@ -909,6 +927,7 @@ const SCENARIOS = [
       resetGoogleStubs();
       const g = watchGoogle(page, ctx);
       const before = await signedInDashboard(page);
+      await openProfileMenu(page);
       await page.locator('#linkGoogleBtn').waitFor({ state: 'visible', timeout: 10000 });
       t.check(g.gsi.length === 0, `Google's script was requested before the press: ${g.gsi.join(', ')}`);
       await page.click('#linkGoogleBtn');
@@ -1089,6 +1108,7 @@ const SCENARIOS = [
       const before = await signedInDashboard(page);
       const shown = () => page.locator('#linkGoogleMsg').innerText();
       const button = page.locator('#linkGoogleBtn');
+      await openProfileMenu(page);
       await button.waitFor({ state: 'visible', timeout: 10000 });
       gsiBlocked = true;
       await button.click();
@@ -1096,6 +1116,9 @@ const SCENARIOS = [
       t.check(bilingual(await shown()), `blocked script message is not bilingual: "${await shown()}"`);
       t.check(!/อีเมล|email/i.test(await shown()), `blocked script message sends a signed-in user to email sign-in: "${await shown()}"`);
       await page.setViewportSize({ width: 320, height: 700 });
+      // A resize closes the sidebar's menus; wait for that before opening the profile menu again.
+      await page.locator('#shellProfileMenu').waitFor({ state: 'hidden', timeout: 10000 });
+      await openProfileMenu(page);
       const msgBox = await page.locator('#linkGoogleMsg').evaluate((el) => ({ px: parseFloat(getComputedStyle(el).fontSize), role: el.getAttribute('role'), wide: el.scrollWidth > el.clientWidth || el.getBoundingClientRect().right > innerWidth}));
       t.check(msgBox.px >= 15.33, `the link failure message is ${msgBox.px}px, below the 15.33px Thai floor`);
       t.check(msgBox.role === 'alert', `the link failure message has role=${msgBox.role}, so a screen reader says nothing`);
@@ -1248,7 +1271,7 @@ const SCENARIOS = [
       await page.goto(`${PORTAL}/auth/callback#access_token=${at}&refresh_token=ci-refresh&expires_in=3600&token_type=bearer&provider_token=g`);
       await page.waitForURL(`${PORTAL}/dashboard`);
       await settle(page);
-      await page.click('#logoutBtn');
+      await signOut(page);
       await page.waitForURL(`${PORTAL}/login`);
       await settle(page);
       await assertSignedOut(t, page, ctx, 'after Sign out');

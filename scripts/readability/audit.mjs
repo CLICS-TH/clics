@@ -119,7 +119,9 @@ const PORTAL_PAGES = [
   { path: '/ple-reflect?id=00000000-0000-4000-8000-000000000000', token: true },
   { path: '/identity', token: true },
   { path: '/acceptability', token: true }, { path: '/dashboard', token: true },
-  { path: '/ple-new', token: true }, { path: '/lpdp', token: true },
+  // /ple-new is not listed: it redirects to the start screen (/dashboard, above), and this audit reports a
+  // page that lands somewhere else as a ROUTE fault.
+  { path: '/lpdp', token: true },
   { path: '/payment', token: true }, { path: '/login', token: false },
   // Also carry class="sub" and were missed in the first pass — .sub is now a global rule,
   // so every page that uses it is in this audit's blast radius.

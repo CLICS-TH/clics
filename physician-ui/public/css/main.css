@@ -184,7 +184,7 @@ nav { view-transition-name: clics-nav; }
 
 /* ===== Base a11y rules (design-a11y pass) ===== */
 /* An author `display:` on a class beats the UA `[hidden]{display:none}`, which already hid nothing on
-   .hero-stats and .notice and had to be re-asserted per class. One rule, so no class has to remember. */
+   .notice and had to be re-asserted per class. One rule, so no class has to remember. */
 [hidden] { display: none !important; }
 /* Visually hidden, still read by screen readers (speaker labels, composer label, typing status). */
 .sr-only {
@@ -305,7 +305,6 @@ body:has(.chat-page) { display:flex; flex-direction:column; height:100dvh; overf
    page and push the composer off a phone screen. Lock the root too, and keep a scroller's overscroll (and
    pull-to-refresh, which mid-turn reloaded into the lost-connection settle) inside it. */
 html:has(.chat-page) { overflow:hidden; overscroll-behavior:none; }
-body:has(.chat-page) nav { flex:none; }
 /* width:100% — auto cross-axis margins (.container's margin:0 auto) otherwise suppress flex stretch,
    letting the container size to intrinsic content and overflow narrow screens. max-width still caps it. */
 .chat-page { flex:1 1 auto; min-height:0; min-width:0; width:100%; display:flex; flex-direction:column; padding-top:0; padding-bottom:0; }
@@ -516,8 +515,8 @@ body:has(.chat-page) nav { flex:none; }
 .ai-disclaimer-short { display:none; }
 /* Soft keyboard up on a short viewport (js/ple-chat.js fitKeyboard sets html[data-kb-compact]): the input hint
    goes and the CREC082 notice drops to its one-line form. It is shortened, never hidden. While typing, if the
-   composer area still spills out of the chat card, the nav and session header move up off the screen by the
-   spill (--kb-lift), as a phone does when it pans to a focused field; nothing is taken out of the page, and it
+   composer area still spills out of the chat card, the page moves up off the screen by the spill (--kb-lift,
+   applied in css/shell.css), as a phone does when it pans to a focused field; nothing is taken out of the page, and it
    all returns on close. */
 html[data-kb-compact] .composer-hint { display:none; }
 html[data-kb-compact] .ai-disclaimer > [lang]:not(.ai-disclaimer-short) { display:none; }
@@ -525,7 +524,6 @@ html[data-kb-compact] .ai-disclaimer-short { display:block; }
 html[data-kb-compact] .chat-head { padding:6px 0; }   /* also at rest on a screen too short for the full layout */
 html[data-kb-compact] .ai-disclaimer { margin-top:4px; }
 html[data-kb-compact] .composer-wrap { padding-top:8px; padding-bottom:calc(6px + var(--safe-b)); }
-body:has(.chat-page) > nav { margin-top:calc(-1 * var(--kb-lift, 0px)); }   /* 0 unless typing (fitKeyboard) */
 /* Touch sizing handled centrally by the `@media (pointer:coarse)` floor in the primitives block. */
 
 /* ===== Clinical artifacts ===== */
@@ -640,11 +638,11 @@ html[data-manual-lang="en"] .toggle-label [data-lang="en"] { display:inline; }
    desktop size on fine pointers. Add new buttons here, not as bespoke per-class touch sizes. */
 @media (pointer:coarse) {
   .btn, .btn-sm, .composer-send, .ch-prog, .msg-act-btn, .scroll-bottom,
-  .artifact-icon-btn, .icon-btn, .toggle-btn, .pw-toggle, .session-progress .ch-prog {
+  .artifact-icon-btn, .toggle-btn, .pw-toggle, .session-progress .ch-prog {
     min-height:var(--tap-min); min-width:var(--tap-min);
   }
   /* Text-entry fields ≥16px on touch so iOS Safari / iPadOS never auto-zooms on focus (covers
-     .form-group, .folder-form input, .conv-move, .inline-edit without per-class edits).
+     .form-group and the sidebar's fields without per-class edits).
      !important: this a11y floor must beat the more specific per-class font-sizes (e.g. `.form-group
      input` is 0,1,1 and would otherwise win the cascade over this 0,0,1 rule). */
   input:not([type=checkbox]):not([type=radio]):not([type=range]),
@@ -673,7 +671,7 @@ html[data-manual-lang="en"] .toggle-label [data-lang="en"] { display:inline; }
 /* Driven by one `data-mobile` attribute that the pre-paint <head> snippet sets (and boot.js keeps
    live on resize/rotation) for BOTH real-narrow viewports AND the forced-mobile toggle. Authoring a
    mobile rule ONCE here means it can never drift between a media query and a forced-view block again
-   (the old bug that left `.folder-form` un-stacked). The app renders its content via JS, so relying
+   (the old bug that left a form un-stacked on one of the two). The app renders its content via JS, so relying
    on JS for this attribute adds no new failure mode; the slim @media fallback below covers the
    pre-attribute first paint, and `data-mobile` is never set when the user forces desktop. */
 html[data-mobile] .container { padding: 28px 20px; }
@@ -698,14 +696,6 @@ html[data-mobile] .ch-right { flex-basis: 100%; }
 html[data-mobile] .ch-right { justify-content: flex-start; }
 html[data-mobile] .msg-physician,
 html[data-mobile] .msg-assistant { max-width: 90%; }
-html[data-mobile] .conv-row { flex-direction: column; align-items: stretch; gap: 10px; }
-html[data-mobile] .conv-side { justify-content: space-between; }
-/* The folder move-select takes its OWN full-width line above the rename/delete icons (order:-1), so the
-   long "— ไม่จัดหมวด / Uncategorized" shows in full instead of truncating next to the buttons. */
-html[data-mobile] .conv-move { max-width: none; flex: 1 1 100%; order: -1; min-width: 0; }
-/* New-folder input takes a full-width line (flex-basis 100%); Create/Cancel wrap to the row below, so the
-   "ชื่อโฟลเดอร์ / Folder name…" placeholder isn't crushed to ~30px next to the buttons. */
-html[data-mobile] .folder-form input { flex: 1 1 100%; min-width: 0; }
 
 /* Slim pre-attribute fallback: a real narrow viewport still gets the overflow-critical rules even
    before `data-mobile` lands (the head snippet sets it pre-paint, so this is belt-and-suspenders). */
@@ -714,7 +704,6 @@ html[data-mobile] .folder-form input { flex: 1 1 100%; min-width: 0; }
   html:not([data-view="desktop"]):not([data-mobile]) .ch-title { display: none; }
   html:not([data-view="desktop"]):not([data-mobile]) .ch-left,
   html:not([data-view="desktop"]):not([data-mobile]) .ch-right { flex-basis: 100%; }
-  html:not([data-view="desktop"]):not([data-mobile]) .conv-row { flex-direction: column; align-items: stretch; }
 }
 
 /* Extra-small phones (≤360px, iPhone SE): tighten page/card/nav padding so content breathes. */
@@ -741,7 +730,6 @@ html[data-view="desktop"] body { min-width: 1040px; }
   font-size: 12px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase;
   color: var(--coral-text); margin-bottom: 8px;  /* --coral was 3.11:1 at 12px */
 }
-.page-intro-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 /* Fluid 27→37px across 320→1280px — one clamp replaces the two duplicated mobile `font-size:27px`
    overrides (real-mobile + forced-mobile), so the hero scales smoothly with no hierarchy jump. */
 .page-intro h1 { font-family: var(--font-display); font-size: clamp(1.6875rem, 1.3rem + 2.1vw, 2.3125rem); line-height: 1.06; font-weight: 600; letter-spacing: -0.022em; color: var(--ink); }
@@ -751,80 +739,11 @@ html[data-view="desktop"] body { min-width: 1040px; }
    these stop borrowing .sub and stop hard-coding font-size inline. */
 .note { color: var(--muted); font-size: var(--fs-body-th); line-height: 1.6; max-width: 62ch; overflow-wrap: break-word; }
 
-/* ===== Hero stat strip (dashboard "at a glance") ===== */
-.hero-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 18px 0 22px; }
-/* Re-assert [hidden]: the author `.hero-stats{display:grid}` above otherwise overrides the UA
-   `[hidden]{display:none}` (author beats UA), so the show/hide toggle had no visual effect. */
-.hero-stats[hidden] { display: none; }
-html[data-mobile] .hero-stats { grid-template-columns: repeat(2, 1fr); }
-.stat-card { display: block; border: 1px solid var(--hairline); border-radius: var(--r-lg); background: var(--surface-card); padding: 16px 14px 14px; text-align: center; min-width: 0; text-decoration: none; color: inherit; transition: border-color .15s, box-shadow .15s; }
-.stat-card:hover { border-color: var(--coral); box-shadow: 0 1px 3px rgba(20,20,19,0.06); }
-:root[data-theme="dark"] .stat-card { background: var(--surface-soft); }
-/* Body (not serif) font so digits are unambiguous; --coral-active (≈4.8:1 on the card, 7.8:1 in dark)
-   contrasts the warm card instead of blending with it. */
-.stat-card .stat-value { font-family: var(--font-body); font-size: clamp(1.6rem, 1.2rem + 1.4vw, 2.05rem); font-weight: 700; line-height: 1.1; color: var(--coral-active); font-variant-numeric: tabular-nums; }
-.stat-card .stat-label { margin-top: 4px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
-
-/* ===== Dashboard toolbar + new-folder form ===== */
-.dash-toolbar { display: flex; gap: 12px; justify-content: flex-end; flex-wrap: wrap; margin-bottom: 18px; }
-.folder-form { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
-.folder-form input {
-  flex: 1; min-width: 200px; padding: 10px 12px;
-  border: 1px solid var(--field-border); border-radius: var(--r-md);
-  font-size: 14px; font-family: var(--font-body); background: var(--canvas); color: var(--ink); outline: none;
-  transition: border-color .15s, box-shadow .15s;
-}
-.folder-form input:focus { border-color: var(--coral); box-shadow: 0 0 0 3px var(--coral-ring); }
-
-/* ===== Folder groups + conversation rows ===== */
-.folder-group { border: 1px solid var(--hairline); border-radius: var(--r-lg); margin-bottom: 16px; overflow: hidden; background: var(--canvas); }
-/* Dark mode: lift the cards off the canvas-coloured page (mirrors the .card override). */
-:root[data-theme="dark"] .folder-group { background: var(--surface-soft); }
-:root[data-theme="dark"] .conv-row { background: var(--surface-card); }
-.folder-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 18px; background: var(--surface-soft); }
-.folder-toggle { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 0; background: none; border: none; cursor: pointer; font: inherit; color: var(--ink); text-align: left; }
-.folder-caret { color: var(--muted); transition: transform .2s ease; }
-@media (prefers-reduced-motion: reduce) { .folder-caret { transition: none; } }
-.folder-group.is-collapsed .folder-caret { transform: rotate(-90deg); }
-.folder-group.is-collapsed .folder-body { display: none; }
-.folder-name { font-weight: 600; overflow-wrap: anywhere; }
-.folder-count { flex-shrink: 0; background: var(--surface-card); color: var(--muted); border-radius: var(--r-pill); padding: 1px 10px; font-size: 12px; font-weight: 600; }
-.folder-controls { display: flex; gap: 4px; flex-shrink: 0; }
-.folder-body { padding: 10px; display: flex; flex-direction: column; gap: 10px; }
-
-.conv-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border: 1px solid var(--hairline); border-radius: var(--r-md); background: var(--canvas); transition: border-color .15s, box-shadow .15s; }
-.conv-row:hover { border-color: var(--coral); box-shadow: 0 1px 3px rgba(20,20,19,0.06); }
-.conv-main { flex: 1; min-width: 0; cursor: pointer; }
-.conv-main:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: var(--r-sm); }
-.conv-title { font-weight: 600; margin-bottom: 4px; overflow-wrap: anywhere; }
-.conv-meta { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.conv-side { display: flex; align-items: center; gap: 10px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
-.conv-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.conv-move { max-width: 170px; min-width: 0; min-height: 44px; padding: 6px 10px; border: 1px solid var(--field-border); border-radius: var(--r-sm); font-size: 13px; font-family: var(--font-body); background: var(--canvas); color: var(--ink); outline: none; }
-.conv-move:focus { border-color: var(--coral); box-shadow: 0 0 0 3px var(--coral-ring); }
-
-/* ≥44px touch targets (WCAG 2.5.5) — was 30px, easy to mis-tap delete on a phone */
-.icon-btn { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; min-width: 44px; min-height: 44px; padding: 8px; background: var(--surface-soft); border: 1px solid var(--hairline); border-radius: var(--r-sm); cursor: pointer; line-height: 1; color: var(--muted); transition: background .15s, color .15s, border-color .15s; }
-.icon-btn:hover { color: var(--ink); border-color: var(--muted-soft); }
-.icon-btn svg { width: 18px; height: 18px; display: block; }
-.icon-btn-danger:hover { color: var(--error); border-color: var(--error); }
-.inline-edit { width: 100%; max-width: 420px; min-width: 0; font: inherit; font-weight: 600; padding: 5px 9px; border: 1px solid var(--coral); border-radius: var(--r-sm); background: var(--canvas); color: var(--ink); outline: none; box-shadow: 0 0 0 3px var(--coral-ring); }
-.list-empty { color: var(--muted); text-align: center; padding: 18px; font-size: 14px; }
-
-/* Empty-state: the call-to-action lives IN the void, not only up in the toolbar */
-.empty-state { text-align: center; padding: 44px 24px; border: 1px dashed var(--hairline); border-radius: var(--r-lg); background: var(--surface-soft); }
-.empty-state h3 { font-family: var(--font-display); font-size: 22px; font-weight: 600; margin-bottom: 6px; }
-.empty-state p { color: var(--muted); font-size: 14px; margin-bottom: 18px; }
-
 /* ===== Subtle motion / gimmicks (disabled under reduced-motion) ===== */
 @keyframes clics-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: no-preference) {
   .page-intro { animation: clics-rise .5s ease both; }
-  .card, .folder-group { animation: clics-rise .45s ease both; }
-  .folder-group:nth-of-type(2) { animation-delay: .05s; }
-  .folder-group:nth-of-type(3) { animation-delay: .10s; }
-  .folder-group:nth-of-type(4) { animation-delay: .15s; }
-  .folder-group:nth-of-type(n+5) { animation-delay: .20s; }
+  .card { animation: clics-rise .45s ease both; }
 }
 
 /* ===== ECG-pulse brand mark (the "lively" CLICS logo) =====
@@ -890,7 +809,7 @@ html[data-mobile] .hero-stats { grid-template-columns: repeat(2, 1fr); }
 .modal-card h2 { font-family:var(--font-display); font-size:24px; font-weight:600; margin-bottom:10px; color:var(--ink); }
 .modal-body { color:var(--body-color); font-size:var(--fs-body-th); line-height:1.6; margin-bottom:22px; overflow-wrap:anywhere; }
 .modal-actions { display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap; }
-.modal-actions .btn { min-height:44px; }
+.modal-actions .btn { min-height:44px; font-size:var(--fs-body-th); }   /* Thai labels: the body floor, not .btn's 14px */
 .consent-point { display:flex; gap:13px; align-items:flex-start; }
 .consent-point > svg { color:var(--coral); flex:none; margin-top:1px; }
 .consent-point b { display:block; color:var(--ink); font-size:14.5px; }
@@ -920,7 +839,7 @@ html[data-mobile] .hero-stats { grid-template-columns: repeat(2, 1fr); }
 /* ===== Inline notice band (chat composer: transcript-length warning) =====
    Same warning pair as .status-band.is-review (pinned in audit-dashboard/__tests__/contrast.test.ts),
    sized for a one-line advisory rather than a verdict. [hidden] re-asserted: the author display:flex
-   would otherwise beat the UA [hidden]{display:none} (same fix as .hero-stats). */
+   would otherwise beat the UA [hidden]{display:none}. */
 .notice { display:flex; align-items:flex-start; gap:10px; margin:0 0 10px; padding:10px 14px; border-radius:var(--r-md); background:var(--warning-bg); color:var(--warning-text); font-size:var(--fs-body-th); font-weight:500; line-height:1.5; overflow-wrap:anywhere; }
 .notice svg { width:18px; height:18px; flex:none; margin-top:1px; }
 .notice > span { min-width:0; }

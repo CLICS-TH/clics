@@ -917,8 +917,8 @@ inputEl.addEventListener('input', autoGrow);
 // While the composer is focused on a touch screen ("typing") and the visible viewport is short (< 500px: a
 // keyboard is up), html[data-kb-compact] hides the input hint and drops the CREC082 notice to its one-line form
 // (css; the notice is shortened, never hidden). While typing, if the composer area still spills out of the chat
-// card (a viewport that resizes for the keyboard: 320x568 leaves 268px), --kb-lift moves the nav and session
-// header up off the screen by the spill, as a phone does when it pans to a focused field. Nothing is removed;
+// card (a viewport that resizes for the keyboard: 320x568 leaves 268px), --kb-lift moves the page (the shell's
+// menu opener and the session header first) up off the screen by the spill, as a phone does when it pans to a focused field. Nothing is removed;
 // all of it returns when the keyboard closes or the box loses focus. A keyboard that does not resize the layout
 // viewport (iOS) leaves the card whole: no spill, no lift, the browser pans. Without visualViewport the layout
 // viewport stands in; without :has() the page keeps its full layout.
@@ -938,17 +938,17 @@ function fitKeyboard() {
   root.style.removeProperty('--kb-lift');
   // At rest too: a screen too short for the full layout (320x568, a landscape phone) would cut the CREC082
   // notice off at the bottom, so it gets the same compact form. Measured in the full layout. No lift at rest:
-  // the page does not scroll, so a lifted nav could not be reached again.
+  // the page does not scroll, so a lifted header could not be reached again.
   root.removeAttribute('data-kb-compact');
   const compact = (typing && vvH < KB_SHORT_PX) || composerSpill() > 0.5;
   root.toggleAttribute('data-kb-compact', compact);
   if (!typing) return;
-  const nav = document.querySelector('body > nav');
   const head = document.querySelector('.chat-head');
-  if (!nav) return;
-  // At most the whole nav + header. The card does not always grow 1:1 with the lift (it can be squeezed below
+  if (!head) return;
+  // At most everything above the chat card: the opener row and the session header (css/shell.css applies the
+  // lift to <main> and the opener). The card does not always grow 1:1 with the lift (it can be squeezed below
   // its content), so re-measure: a couple of passes settle it.
-  const cap = Math.ceil((head || nav).getBoundingClientRect().bottom - nav.getBoundingClientRect().top);
+  const cap = Math.ceil(head.getBoundingClientRect().bottom);
   let lift = 0;
   for (let pass = 0; pass < 4; pass++) {
     const spill = composerSpill();

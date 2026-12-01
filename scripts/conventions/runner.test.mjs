@@ -50,12 +50,12 @@ test('a check with no row fails the run', async () => {
 });
 
 test('a pending row that names no ticket fails the run', async () => {
-  const line = original.split('\n').find((l) => l.includes('`start-screen/example-prompts`'));
+  const line = original.split('\n').find((l) => l.includes('`portal-language/one-language`'));
   const broken = original.replace(line, line.replace(/pending #\d+/, 'pending'));
   assert.notEqual(broken, original);
   const r = await runOn(broken);
   assert.equal(r.code, 1);
-  assert.match(r.stdout, /start-screen\/example-prompts\): pending row names no ticket/);
+  assert.match(r.stdout, /portal-language\/one-language\): pending row names no ticket/);
 });
 
 test('a row whose state disagrees with its check fails the run', () => {
@@ -64,8 +64,8 @@ test('a row whose state disagrees with its check fails the run', () => {
 });
 
 test('an active row whose check is still PENDING fails the run', () => {
-  const rows = parseChecklist(original).map((r) => (r.check === 'portal-chat/reply-rating' ? { ...r, state: 'active' } : r));
-  assert.match(validate(rows, registry).join('\n'), /reply-rating\): row is active but its check is PENDING/);
+  const rows = parseChecklist(original).map((r) => (r.check === 'portal-language/switch-in-profile' ? { ...r, state: 'active' } : r));
+  assert.match(validate(rows, registry).join('\n'), /switch-in-profile\): row is active but its check is PENDING/);
 });
 
 test('a row with a stray "|" in a cell fails to parse', () => {

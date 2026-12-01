@@ -18,12 +18,12 @@ function clearChatTurnState() {
 }
 window.clearChatTurnState = clearChatTurnState;
 
-// Display prefs (theme, view, manual language) survive the wipe, mirroring the portal's ?logout=1
+// Display prefs (theme, view, manual language, sidebar collapsed) survive the wipe, mirroring the portal's ?logout=1
 // handler: ending a session shouldn't reset a dark-mode user to light.
 function clearPortalSession() {
   clearChatTurnState();
   try {
-    const keep = ['clics_theme', 'clics_view', 'clics_manual_lang']
+    const keep = ['clics_theme', 'clics_view', 'clics_manual_lang', 'clics_sidebar_collapsed']
       .map(k => [k, localStorage.getItem(k)]).filter(([, v]) => v);
     localStorage.clear();
     keep.forEach(([k, v]) => localStorage.setItem(k, v));

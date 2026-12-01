@@ -1,7 +1,7 @@
 // Shared AI-usage meter (pilot budget). Renders the physician's AI allowance as a %-only bar —
 // raw $ and token counts are operator metrics that read as "spending" to a physician practising
-// reasoning, so we show only how much of the allowance is used. Used by the dashboard (full card)
-// and the chat page (compact). Extracted from dashboard.js so both render identically.
+// reasoning, so we show only how much of the allowance is used. Used by the sidebar shell's profile
+// menu (compact) and the chat page (mini).
 (function () {
   async function renderUsageBar(host, opts) {
     if (!host) return;
@@ -48,27 +48,15 @@
     }
 
     if (opts.compact) {
-      // Slim inline bar for the chat session — no boxed card, less vertical weight.
+      // Slim inline bar for the profile menu (js/shell.js) — no boxed card.
       host.className = 'usage-compact';
       host.innerHTML =
         '<div class="uc-row"><span>โควตา AI ของคุณ<span class="bi-en">Your AI allowance</span></span>' +
         '<span class="uc-pct" style="color:' + textColor + ';">ใช้ไปแล้ว ' + pct + '%<span class="bi-en">used</span></span></div>' +
         '<div class="uc-track"><div class="uc-fill" style="width:' + pct + '%;background:' + barColor + ';"></div></div>' +
-        (over ? '<div style="color:var(--error-text,#7a1c1c);font-weight:600;margin-top:5px;font-size:12px;">ใช้โควตาครบแล้ว — ติดต่อผู้ดูแลระบบ / Allowance used up — contact an administrator.</div>' : '');
+        (over ? '<div style="color:var(--error-text,#7a1c1c);font-weight:600;margin-top:5px;font-size:var(--fs-body-th);">ใช้โควตาครบแล้ว — ติดต่อผู้ดูแลระบบ / Allowance used up — contact an administrator.</div>' : '');
       return;
     }
-
-    host.innerHTML =
-      '<div style="background:var(--surface-card,#fff);border:1px solid var(--hairline,#e2e2e2);color:var(--body-color,#1a1a1a);border-radius:12px;padding:10px 14px;margin:0 0 14px;font-size:13px;">' +
-        '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;">' +
-          '<span>โควตา AI ของคุณ<span class="bi-en">Your AI allowance</span></span>' +
-          '<span style="font-variant-numeric:tabular-nums;color:' + textColor + ';font-weight:600;">ใช้ไปแล้ว ' + pct + '%<span class="bi-en">used</span></span>' +
-        '</div>' +
-        '<div style="height:8px;background:rgba(127,127,127,.22);border-radius:99px;overflow:hidden;margin-top:6px;">' +
-          '<div style="height:100%;width:' + pct + '%;background:' + barColor + ';transition:width .3s;"></div>' +
-        '</div>' +
-        (over ? '<div style="color:var(--error-text,#7a1c1c);font-weight:600;margin-top:5px;">ใช้โควตาครบแล้ว — ติดต่อผู้ดูแลระบบ / Allowance used up — contact an administrator.</div>' : '') +
-      '</div>';
   }
   window.renderUsageBar = renderUsageBar;
 })();
