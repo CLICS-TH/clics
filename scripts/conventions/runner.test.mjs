@@ -177,12 +177,16 @@ async function dashboardCheckCopy() {
     await writeFile(join(dir, f), (await readFile(join(CHECKS_DIR, f), 'utf8')).replaceAll("'../lib/", `'${lib}`));
   }
   const shell = await readFile(join(dir, 'dashboard-shell.mjs'), 'utf8');
-  const active = shell.replace("'dashboard-shell/sidebar': PENDING,", `'dashboard-shell/sidebar': async ({ dashboard }) => {
+  // The probe replaces whatever the file holds for that key (PENDING or the real check, since #549): the file's
+  // checks are kept under another name and re-exported with the probe last, which wins.
+  const active = shell.replace('export default {', 'const fileChecks = {') + `
+export default { ...fileChecks, 'dashboard-shell/sidebar': async ({ dashboard }) => {
     dashboard.setApi((req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(req.url.endsWith('/auditor/queue') ? '[]' : '{}'); });
     const page = await dashboard.open('/home');
     const sel = process.env.CONV_SELECTOR;
     await page.locator(sel).first().waitFor({ timeout: 8000 }).catch(() => { throw new Error(sel + ' is not on the signed-in /home'); });
-  },`);
+  } };
+`;
   assert.notEqual(active, shell);
   await writeFile(join(dir, 'dashboard-shell.mjs'), active);
   const line = original.split('\n').find((l) => l.includes('`dashboard-shell/sidebar`'));

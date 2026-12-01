@@ -77,6 +77,9 @@ const DASH_PAIRS: [string, string, string][] = [
   ['muted-foreground', 'muted', 'manual: figure captions and the section-index numbers'],
   ['foreground', 'muted', 'auditor reveal: ConsistencyChip (repeat-scoring metadata) on its bg-muted pill'],
   ['secondary-foreground', 'secondary', 'Badge secondary: BoothCard Off / Ended state'],
+  // The sidebar shell (components/Sidebar.tsx): links and headings on bg-muted are covered above.
+  ['foreground', 'secondary', 'sidebar: a link or profile-menu row on hover; discussion Copy on hover'],
+  ['foreground', 'popover', 'sidebar: the profile menu rows'],
 ];
 
 const PORTAL_PAIRS: [string, string, string][] = [

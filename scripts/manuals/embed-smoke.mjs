@@ -17,7 +17,8 @@
  * TWO TRAPS THIS SCRIPT ITSELF FELL INTO, recorded so the next person does not re-learn them:
  *   - images are loading="lazy", so an unscrolled figure is legitimately unloaded — assert only on
  *     VISIBLE images, after forcing eager and letting the network settle;
- *   - the dashboard nav collapses to a hamburger below 1535px, so the link check must run wide.
+ *   - the dashboard checks run signed out, where the sidebar shell (AppShell) is not drawn: the manual's own
+ *     back link is the way out there.
  */
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';

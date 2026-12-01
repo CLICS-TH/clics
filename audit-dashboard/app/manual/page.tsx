@@ -1,8 +1,8 @@
 'use client';
 // The auditor manual, at /manual.
 //
-// WHY NOT /auditor/manual. NavBar's isActive special-cases
-// `href === '/auditor/queue' && pathname.startsWith('/auditor/')` (NavBar.tsx:94-98), so a manual
+// WHY NOT /auditor/manual. The sidebar's isActive (lib/nav.ts) special-cases
+// `href === '/auditor/queue' && pathname.startsWith('/auditor/')`, so a manual
 // under /auditor/ would keep คิวประเมิน / Queue lit while the reader is here — wrong state,
 // announced by colour alone. /manual needs no change to that shared logic, and gives both consoles
 // the same path.
@@ -13,8 +13,8 @@
 //
 // NO AUTH GUARD, deliberately. Every other page here bounces a wrong role; the manual does not.
 // It describes the product, holds no participant data, and the reader most likely to need it is one
-// who cannot get where they were going. NavBar renders null until auth resolves (and stays null when
-// signed out), so the cover carries its own way back rather than relying on chrome being there.
+// who cannot get where they were going. The sidebar (components/AppShell.tsx) is drawn only once auth resolves,
+// and never for a signed-out reader, so the cover carries its own way back rather than relying on chrome.
 import { withBasePath } from '@/lib/base-path';
 import { useCallback, useSyncExternalStore } from 'react';
 import Link from 'next/link';
@@ -185,7 +185,7 @@ export default function ManualPage() {
           </div>
         )}
 
-        {/* NavBar is null until auth resolves and stays null when signed out, so this is the only
+        {/* The sidebar is absent until auth resolves and for a signed-out reader, so this is the only
             guaranteed way back. */}
         <p className="mt-4 text-sm">
           <Link href="/auditor/queue" className="text-link underline underline-offset-2">

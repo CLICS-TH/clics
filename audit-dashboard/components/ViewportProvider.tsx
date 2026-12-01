@@ -1,6 +1,6 @@
 'use client';
 import { createContext, useContext, useSyncExternalStore } from 'react';
-import { useIsNarrow, useIsNavNarrow, useIsTableNarrow } from '@/lib/client-store';
+import { useIsNarrow, useIsTableNarrow } from '@/lib/client-store';
 
 type View = 'auto' | 'mobile' | 'desktop';
 const ViewportCtx = createContext<{
@@ -46,23 +46,13 @@ export function ViewportProvider({ children }: { children: React.ReactNode }) {
 
 export const useViewport = () => useContext(ViewportCtx);
 
-// Single source of truth for "render the mobile layout" — mirrors NavBar's logic so the manual
+// Single source of truth for "render the mobile layout" (the sidebar becomes the phone drawer) so the manual
 // ViewportToggle (which only shrinks the container, not the real viewport) still flips page bodies
 // between table and stacked-card layouts. Returns false until mounted so SSR and first render match.
 export function useIsMobile() {
   const { forcedMobile, forcedDesktop } = useViewport();
   const isNarrow = useIsNarrow();
   return forcedMobile || (!forcedDesktop && isNarrow);
-}
-
-// Like useIsMobile, but with the nav threshold: the NavBar collapses its full bilingual row to the
-// hamburger below the width that row actually needs (and in forced-mobile) so the labels can never
-// wrap. The threshold is DERIVED from `linkCount` rather than fixed — see navRowWidthPx in
-// lib/client-store.ts for why a constant here was the bug. Respects the forced toggle like useIsMobile.
-export function useIsNavCompact(linkCount: number) {
-  const { forcedMobile, forcedDesktop } = useViewport();
-  const navNarrow = useIsNavNarrow(linkCount);
-  return forcedMobile || (!forcedDesktop && navNarrow);
 }
 
 // Like useIsMobile but with the wider ≤1024px breakpoint, for the densest tables (the admin users

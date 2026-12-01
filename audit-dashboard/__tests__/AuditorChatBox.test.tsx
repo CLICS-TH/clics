@@ -58,6 +58,104 @@ describe('Enter and IME composition', () => {
   });
 });
 
+// The Portal's Enter rule (physician-ui/public/js/ui.js enterSends), decided by the pointer per keypress.
+describe('Enter rule: desktop vs coarse pointer', () => {
+  const pointer = (coarse: boolean) => Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true,
+    value: (q: string) => ({ matches: coarse && q === '(pointer: coarse)', media: q }) });
+  afterEach(() => { Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: undefined }); });
+
+  it('fine pointer: Enter sends once, Shift+Enter does not', async () => {
+    pointer(false);
+    await renderBox();
+    type('ทำไม');
+    await act(async () => { fireEvent.keyDown(box(), { key: 'Enter', shiftKey: true }); });
+    expect(discussCalls()).toHaveLength(0);
+    await act(async () => { fireEvent.keyDown(box(), { key: 'Enter' }); });
+    expect(discussCalls()).toHaveLength(1);
+  });
+
+  it('coarse pointer (phone): Enter never sends; only the Send button does', async () => {
+    pointer(true);
+    await renderBox();
+    type('ทำไม');
+    await act(async () => { fireEvent.keyDown(box(), { key: 'Enter' }); });
+    expect(discussCalls()).toHaveLength(0);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Send/ })); });
+    expect(discussCalls()).toHaveLength(1);
+  });
+});
+
+describe('the request is unchanged', () => {
+  it('POSTs exactly {message} to /discuss, whatever the surface', async () => {
+    await renderBox();
+    type('  ทำไม AI ให้คะแนนสูง  ');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ส่ง / Send' })); });
+    const [path, opts] = discussCalls()[0];
+    expect(path).toBe('/auditor/ples/p1/discuss');
+    expect(opts.method).toBe('POST');
+    expect(JSON.parse(opts.body)).toEqual({ message: 'ทำไม AI ให้คะแนนสูง' });
+    expect(mockApi.mock.calls.filter(([p]) => /\/discussion$/.test(p))).toEqual([['/auditor/ples/p1/discussion']]);
+  });
+
+  it('Send is visible with an accessible name, and disabled while the box is empty', async () => {
+    await renderBox();
+    const send = screen.getByRole('button', { name: 'ส่ง / Send' });
+    expect(send).toBeDisabled();
+    type('q');
+    expect(send).toBeEnabled();
+  });
+});
+
+describe('thinking indicator', () => {
+  it('shows from send until the reply arrives, announced by one polite live region', async () => {
+    let release!: (v: unknown) => void;
+    mockApi.mockImplementation((path: string) =>
+      /\/discussion$/.test(path) ? Promise.resolve([]) : new Promise((r) => { release = r; }));
+    await renderBox();
+    const live = () => document.querySelectorAll('[aria-live="polite"]');
+    expect(live()).toHaveLength(1);
+    const region = live()[0];
+    expect(region).toHaveTextContent('');
+    type('q');
+    await act(async () => { fireEvent.keyDown(box(), { key: 'Enter' }); });
+    expect(document.querySelector('[data-thinking]')).not.toBeNull();
+    expect(live()).toHaveLength(1);
+    expect(live()[0]).toBe(region);                       // the same node, not a fresh region per render
+    expect(region).toHaveTextContent('กำลังคิด… / Thinking…');
+    await act(async () => { release({ content: 'คำตอบ' }); });
+    expect(document.querySelector('[data-thinking]')).toBeNull();
+    expect(region).toHaveTextContent('');
+  });
+});
+
+describe('Copy under each AI reply', () => {
+  const writeText = jest.fn();
+  beforeEach(() => {
+    writeText.mockReset().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  });
+
+  it('one Copy per AI reply, none on the auditor\'s own messages; it copies that reply\'s text and says so', async () => {
+    mockApi.mockImplementation((path: string) => Promise.resolve(/\/discussion$/.test(path)
+      ? [{ role: 'auditor', content: 'คำถาม' }, { role: 'assistant', content: 'คำตอบแรก' }, { role: 'assistant', content: 'คำตอบสอง' }]
+      : { content: 'x' }));
+    await renderBox();
+    const copies = screen.getAllByRole('button', { name: /คัดลอก/ });
+    expect(copies).toHaveLength(2);
+    await act(async () => { fireEvent.click(copies[1]); });
+    expect(writeText).toHaveBeenCalledWith('คำตอบสอง');
+    expect(copies[1]).toHaveTextContent('คัดลอกแล้ว');
+  });
+
+  it('a refused clipboard says the copy failed', async () => {
+    writeText.mockRejectedValue(new Error('denied'));
+    mockApi.mockImplementation((path: string) => Promise.resolve(/\/discussion$/.test(path) ? [{ role: 'assistant', content: 'a' }] : {}));
+    await renderBox();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /คัดลอก/ })); });
+    expect(screen.getByRole('button', { name: /คัดลอก/ })).toHaveTextContent('Copy failed');
+  });
+});
+
 describe('scrolling', () => {
   const list = () => document.querySelector('.overflow-y-auto') as HTMLElement;
   const setGeometry = (el: HTMLElement, scrollHeight: number, scrollTop: number, clientHeight: number) => {

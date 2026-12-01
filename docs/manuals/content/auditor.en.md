@@ -29,7 +29,7 @@ The target for agreement (ICC) between AI and expert auditors is ≥ 0.75 — an
 
 1. Open the physician portal — it is the **single front door** for every role. Enter [[อีเมล / Email]] and [[รหัสผ่าน / Password]], then press [[เข้าสู่ระบบ / Login]]
 2. You are taken to the auditor dashboard automatically, where you will see your home page and a summary of your work
-3. Press [[~ คิวประเมิน / Queue]] in the top bar to see the episodes assigned to you
+3. Press [[~ คิวประเมิน / Queue]] in the sidebar on the left to see the episodes assigned to you (on a phone, press the menu button at the top left first and the sidebar slides out). The account menu at the bottom left holds the theme switch and [[~ ออกจากระบบ / Sign out]]
 
 ::: tip Works on a phone as well as a computer
 Sign in through the same portal and the system takes you to the auditor dashboard automatically. There is no second web address to remember.
@@ -131,6 +131,8 @@ If other auditors have scored this episode you also get [[เทียบกั�
 ### Discussing the result with the AI
 
 Below the reveal there is a conversation box. You can ask things like "why did the AI score Critical Appraisal higher than I did?" — it is a tool for calibrating your understanding, not an appeal. A submitted score cannot be changed.
+
+On a computer, Enter sends (Shift+Enter starts a new line); on a phone or tablet, Enter starts a new line and you press [[~ ส่ง / Send]] to send. While the answer is on its way a “Thinking…” line shows, and under each AI answer [[~ คัดลอก / Copy]] copies that answer.
 
 ::: note Auditors have their own AI budget
 This conversation draws on a separate auditor budget and does not consume any physician's allowance. If you use it up, a message will tell you to contact an administrator.

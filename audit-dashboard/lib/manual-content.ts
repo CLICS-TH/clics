@@ -176,7 +176,11 @@ export const AUDITOR_MANUAL: ManualContent = {
               },
               {
                 "t": "text",
-                "v": " ที่แถบด้านบน เพื่อดูบทเรียนที่ได้รับมอบหมาย"
+                "v": " ในแถบเมนูด้านซ้าย เพื่อดูบทเรียนที่ได้รับมอบหมาย (บนโทรศัพท์ กดปุ่มเมนูมุมซ้ายบนก่อน แถบเมนูจะเลื่อนออกมา) เมนูบัญชีที่มุมซ้ายล่างมีปุ่มเปลี่ยนธีมและ "
+              },
+              {
+                "t": "chip-neutral",
+                "v": "ออกจากระบบ / Sign out"
               }
             ]
           ]
@@ -762,6 +766,31 @@ export const AUDITOR_MANUAL: ManualContent = {
           ]
         },
         {
+          "t": "p",
+          "spans": [
+            {
+              "t": "text",
+              "v": "บนคอมพิวเตอร์ กด Enter เพื่อส่ง (Shift+Enter ขึ้นบรรทัดใหม่) บนโทรศัพท์หรือแท็บเล็ต Enter คือขึ้นบรรทัดใหม่ ให้กด "
+            },
+            {
+              "t": "chip-neutral",
+              "v": "ส่ง / Send"
+            },
+            {
+              "t": "text",
+              "v": " เพื่อส่ง ระหว่างรอคำตอบจะมีข้อความ “กำลังคิด…” และใต้คำตอบของ AI แต่ละข้อมีปุ่ม "
+            },
+            {
+              "t": "chip-neutral",
+              "v": "คัดลอก / Copy"
+            },
+            {
+              "t": "text",
+              "v": " สำหรับคัดลอกคำตอบนั้น"
+            }
+          ]
+        },
+        {
           "t": "callout",
           "kind": "note",
           "head": "โควตา AI ของผู้ตรวจแยกจากของแพทย์",
@@ -1079,7 +1108,11 @@ export const AUDITOR_MANUAL: ManualContent = {
               },
               {
                 "t": "text",
-                "v": " in the top bar to see the episodes assigned to you"
+                "v": " in the sidebar on the left to see the episodes assigned to you (on a phone, press the menu button at the top left first and the sidebar slides out). The account menu at the bottom left holds the theme switch and "
+              },
+              {
+                "t": "chip-neutral",
+                "v": "ออกจากระบบ / Sign out"
               }
             ]
           ]
@@ -1681,6 +1714,31 @@ export const AUDITOR_MANUAL: ManualContent = {
             {
               "t": "text",
               "v": "Below the reveal there is a conversation box. You can ask things like \"why did the AI score Critical Appraisal higher than I did?\" — it is a tool for calibrating your understanding, not an appeal. A submitted score cannot be changed."
+            }
+          ]
+        },
+        {
+          "t": "p",
+          "spans": [
+            {
+              "t": "text",
+              "v": "On a computer, Enter sends (Shift+Enter starts a new line); on a phone or tablet, Enter starts a new line and you press "
+            },
+            {
+              "t": "chip-neutral",
+              "v": "ส่ง / Send"
+            },
+            {
+              "t": "text",
+              "v": " to send. While the answer is on its way a “Thinking…” line shows, and under each AI answer "
+            },
+            {
+              "t": "chip-neutral",
+              "v": "คัดลอก / Copy"
+            },
+            {
+              "t": "text",
+              "v": " copies that answer."
             }
           ]
         },

@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import { Footer } from "@/components/Footer";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { THEME_BOOT } from "@/lib/theme";
 import { ViewportProvider } from "@/components/ViewportProvider";
@@ -144,10 +143,7 @@ export default function RootLayout({
         <AuthGuard />
         <ThemeProvider>
           <ViewportProvider>
-            <AppShell>
-              {children}
-              <Footer />
-            </AppShell>
+            <AppShell>{children}</AppShell>
             <Overlays />
           </ViewportProvider>
         </ThemeProvider>

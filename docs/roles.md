@@ -45,6 +45,6 @@ Everyone signs in at the physician portal's `/login` (Google or email+password).
 | C Physician | physician-ui `/login` | physician-ui `/dashboard` |
 | D Auditor | physician-ui `/login` → dashboard hand-off | dashboard `/home` → scoring Queue |
 
-**Nav is role-keyed** (`audit-dashboard/components/NavBar.tsx`): Admin sees PLEs / QA Queue / Stats only; Superadmin additionally sees Users + ICC; Auditor sees Queue only. Admin's auditor-assignment uses the admin-accessible `GET /admin/auditors`.
+**Nav is role-keyed** (`audit-dashboard/lib/nav.ts`, drawn by the sidebar shell in `components/AppShell.tsx` + `Sidebar.tsx`, a drawer at phone width): Admin sees 9 links under four headings (Overview, Review, People, Governance); Superadmin 16 under six (adds Overview, ICC, Governance, AI readiness, Model Lock, Settings, Booth Mode); Auditor and dual-role physicians see Queue + Manual; Analyst sees Analytics; Ethics sees the audit log. Every role gets the profile menu (theme, view, sign out). The sidebar only decides which links are drawn; every page and API guard stands on its own. Admin's auditor-assignment uses the admin-accessible `GET /admin/auditors`.
 
 All four roles have working seeded accounts — see credentials in [deployment.md](deployment.md).

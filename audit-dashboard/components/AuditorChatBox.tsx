@@ -5,8 +5,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch, REQUEST_TIMEOUT_CODE } from '@/lib/api';
 import { Markdown } from './Markdown';
-import { Button } from './ui/button';
-import { Textarea } from './ui/input';
+import { Check, Copy, SendHorizontal } from 'lucide-react';
+import { BiLabel } from './BiLabel';
 import { AiOutput } from './ui/ai-output';
 import { StateMessage } from './ui/state-message';
 import { AuditorUsageBar } from './AuditorUsageBar';
@@ -28,6 +28,26 @@ const TIMEOUT_MSG =
   + 'This is taking too long. Your question may already have been saved — reload the page to see the latest discussion before sending again.';
 const SEND_FAILED_MSG = 'ส่งไม่สำเร็จ กรุณาลองใหม่ / Could not send. Please try again.';
 
+// The Portal's Enter rule (physician-ui/public/js/ui.js enterSends): on a fine pointer Enter sends and Shift+Enter
+// adds a line; on a coarse pointer (a phone or tablet keyboard, which has no Shift+Enter) Enter adds a line and
+// only Send sends. Enter that CONFIRMS an IME candidate (Thai, Japanese, …) never sends: isComposing is the
+// standard flag, keyCode 229 covers browsers that fire the keydown after composition ends. Evaluated per keypress,
+// so a rotation or an external keyboard that changes the primary pointer is honoured.
+export const COMPOSER_TOUCH_QUERY = '(pointer: coarse)';
+export function enterSends(e: { key: string; shiftKey: boolean; keyCode?: number; nativeEvent?: { isComposing?: boolean } }): boolean {
+  if (e.key !== 'Enter' || e.shiftKey) return false;
+  if (e.nativeEvent?.isComposing || e.keyCode === 229) return false;
+  try {
+    return !(typeof matchMedia === 'function' && matchMedia(COMPOSER_TOUCH_QUERY).matches);
+  } catch {
+    return true;
+  }
+}
+
+// The composer grows with its text up to about six lines (the Portal's 168px cap), then scrolls.
+const COMPOSER_MAX_PX = 168;
+const THINKING = 'กำลังคิด… / Thinking…';
+
 // Smooth scrolling is motion: honour the OS reduced-motion setting.
 function scrollBehavior(): ScrollBehavior {
   try {
@@ -35,6 +55,28 @@ function scrollBehavior(): ScrollBehavior {
   } catch {
     return 'auto';
   }
+}
+
+// Under each AI reply: copies that reply's text, then says so for a moment.
+function CopyReply({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setFailed(false); setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setFailed(true);
+    }
+  }
+  return (
+    <button type="button" onClick={copy} data-reply-copy
+      className="mt-1 inline-flex min-h-11 items-center gap-1.5 rounded-md px-3 text-base text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground">
+      {copied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
+      {copied ? <BiLabel th="คัดลอกแล้ว" en="Copied" /> : failed ? <BiLabel th="คัดลอกไม่สำเร็จ" en="Copy failed" /> : <BiLabel th="คัดลอก" en="Copy" />}
+    </button>
+  );
 }
 
 export function AuditorChatBox({ pleId }: { pleId: string }) {
@@ -47,6 +89,7 @@ export function AuditorChatBox({ pleId }: { pleId: string }) {
   const [loadErr, setLoadErr] = useState(false);
   const [usageVersion, setUsageVersion] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
+  const boxRef = useRef<HTMLTextAreaElement>(null);
   // Whether the reader is at the bottom. A reader who scrolled up to re-read an earlier answer must not
   // be yanked down when a new message lands.
   const follow = useRef(true);
@@ -65,6 +108,13 @@ export function AuditorChatBox({ pleId }: { pleId: string }) {
     if (!el || !follow.current) return;
     el.scrollTo?.({ top: el.scrollHeight, behavior: scrollBehavior() });
   }, [msgs.length, sending]);
+  // Auto-grow: re-measured whenever the text changes (typing, a send clearing it, a failure putting it back).
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight, COMPOSER_MAX_PX) + 'px';
+  }, [input]);
   function onListScroll() {
     const el = listRef.current;
     if (el) follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX;
@@ -106,10 +156,11 @@ export function AuditorChatBox({ pleId }: { pleId: string }) {
   }
 
   return (
-    <div className="space-y-3 border-t pt-4">
+    <div className="mx-auto w-full max-w-[760px] space-y-3 border-t pt-4">
       <h3 className="text-base font-medium">พูดคุยกับ AI เกี่ยวกับผลการประเมิน / Discuss this evaluation with AI</h3>
       <AuditorUsageBar version={usageVersion} />
-      <div ref={listRef} onScroll={onListScroll} className="h-[32rem] max-h-[70vh] overflow-y-auto space-y-3 rounded-lg border bg-background p-3">
+      <div ref={listRef} onScroll={onListScroll} data-discussion-list
+        className="flex h-[32rem] max-h-[70vh] flex-col gap-3 overflow-y-auto rounded-lg border bg-background p-3">
         {loadErr && (
           <StateMessage kind="error" className="px-3 py-2 text-sm" onRetry={retryLoad}
             title="โหลดการสนทนาก่อนหน้าไม่สำเร็จ / Could not load the earlier discussion." />
@@ -118,31 +169,43 @@ export function AuditorChatBox({ pleId }: { pleId: string }) {
           <StateMessage kind="empty" className="py-0 text-sm"
             title={<>ถามได้ เช่น “ทำไม AI ให้คะแนนหมวด Critical Appraisal สูงกว่าฉัน?” / Ask e.g. &ldquo;Why did the AI score Critical Appraisal higher than I did?&rdquo;</>} />
         )}
-        {msgs.map((m, i) => (
-          <div key={i} className={m.role === 'auditor' ? 'text-right' : ''}>
-            {m.role === 'auditor'
-              // The auditor's own words: human = coral tint, no AI chrome.
-              ? <div className="inline-block max-w-[85%] rounded-lg bg-primary/10 px-3 py-2 text-left">
-                  <p className="text-sm whitespace-pre-wrap">{m.content}</p>
-                </div>
-              : <AiOutput variant="bubble" className="inline-block max-w-[85%] text-left"><Markdown>{m.content}</Markdown></AiOutput>}
+        {msgs.map((m, i) => m.role === 'auditor'
+          // The auditor's own words, styled like the Portal's physician message: coral, no AI chrome.
+          ? <div key={i} data-msg="auditor"
+              className="max-w-[85%] self-end rounded-[18px_18px_5px_18px] bg-coral-active px-4 py-3 text-primary-foreground">
+              <p className="text-base whitespace-pre-wrap [overflow-wrap:anywhere]">{m.content}</p>
+            </div>
+          : <div key={i} data-msg="ai" className="max-w-[90%] self-start">
+              <AiOutput variant="bubble" className="rounded-[18px_18px_18px_5px] px-4 py-3"><Markdown>{m.content}</Markdown></AiOutput>
+              <CopyReply text={m.content} />
+            </div>)}
+        {sending && (
+          <div data-thinking aria-hidden="true" className="flex items-center gap-2 self-start text-base text-muted-foreground">
+            <span className="flex gap-1">
+              <span className="size-1.5 animate-pulse rounded-full bg-current" />
+              <span className="size-1.5 animate-pulse rounded-full bg-current [animation-delay:150ms]" />
+              <span className="size-1.5 animate-pulse rounded-full bg-current [animation-delay:300ms]" />
+            </span>
+            {THINKING}
           </div>
-        ))}
-        {sending && <StateMessage kind="loading" className="py-0 text-xs" title="กำลังคิด… / Thinking…" />}
+        )}
       </div>
+      {/* The one announcer for the wait: always mounted, so a turn is announced once when its text appears,
+          rather than by a fresh live region each render (which screen readers may not hear at all). */}
+      <p role="status" aria-live="polite" data-discussion-live className="sr-only">{sending ? THINKING : ''}</p>
       {err && <StateMessage kind="error" className="px-3 py-2 text-sm" title={err} />}
-      <div className="flex gap-2">
-        <Textarea className="flex-1" rows={3} aria-label="คำถามถึง AI / Your question for the AI"
+      <div className="flex items-end gap-2 rounded-2xl border border-field bg-background p-2 focus-within:ring-2 focus-within:ring-ring">
+        <textarea ref={boxRef} rows={1} aria-label="คำถามถึง AI / Your question for the AI"
           placeholder="พิมพ์คำถาม… / Type your question…" value={input}
+          className="min-h-11 flex-1 resize-none overflow-y-auto bg-transparent px-2 py-2.5 text-base leading-relaxed outline-none placeholder:text-muted-foreground disabled:opacity-60"
           onChange={e => setInput(e.target.value)}
-          onKeyDown={e => {
-            // Enter that CONFIRMS an IME candidate (Thai, Japanese, …) must not send: isComposing is the
-            // standard flag, keyCode 229 covers browsers that fire the keydown after composition ends.
-            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
-          }}
+          onKeyDown={e => { if (enterSends(e)) { e.preventDefault(); send(); } }}
           disabled={sending} />
-        <Button onClick={send} disabled={sending || !input.trim()} className="self-end">ส่ง / Send</Button>
+        <button type="button" onClick={send} disabled={sending || !input.trim()} aria-label="ส่ง / Send"
+          className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-coral-active px-4 text-base font-medium text-primary-foreground transition-colors hover:bg-coral-active/90 disabled:opacity-50">
+          <SendHorizontal className="size-4" aria-hidden="true" />
+          <BiLabel th="ส่ง" en="Send" />
+        </button>
       </div>
     </div>
   );

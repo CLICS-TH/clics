@@ -31,7 +31,9 @@ without it signs you out to prod. Set it to `http://localhost:3000` locally.
   to the portal's `/login`), `home/`, `admin/` (`overview`, `cles`, `cles/[id]`, `flagged`, `invites`, `users`,
   `icc`, `lpdp`, `stats`), `auditor/` (`queue`, `cles/[id]`), `forgot/`, `reset/`. `globals.css` holds the
   Tailwind v4 `@theme` block + design tokens.
-- `components/` — `NavBar`, `Toggles` (theme/viewport), `AppShell`, `PageIntro`, `Footer`, `RoleBadge`,
+- `components/` — `AppShell` (the sidebar shell, mounted once in `app/layout.tsx`: skip link, the one `<main>`,
+  the phone drawer), `Sidebar` (role-grouped links from `lib/nav.ts`, profile menu), `Toggles` (theme/viewport
+  rows of the profile menu), `PageIntro`, `Footer`, `RoleBadge`,
   `Skeleton`, `ThemeProvider`, `ViewportProvider`; and the design-system pieces: **`BiLabel`** (bilingual
   hierarchy), **`Overlays`** (`toast()` / `confirmDialog()`), **`Markdown`** (react-markdown + remark-gfm),
   **`DomainScorer`** (the rubric-anchored 0–5-chip PIS-7 scorer), `TranscriptView` (memoized), `IccPanel`,

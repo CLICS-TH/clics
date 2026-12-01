@@ -25,13 +25,3 @@ export function CardGridSkeleton({ cards = 4 }: { cards?: number }) {
     </div>
   );
 }
-
-export function NavBarSkeleton() {
-  return (
-    <nav className="flex h-14 items-center gap-4 border-b border-border bg-background px-6">
-      <Skeleton className="h-5 w-16" />
-      <Skeleton className="h-4 w-24" />
-      <Skeleton className="h-4 w-20" />
-    </nav>
-  );
-}
