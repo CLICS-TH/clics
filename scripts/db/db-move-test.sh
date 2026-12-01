@@ -33,7 +33,12 @@
 # are named, not failed, and only those its allow list makes, whose copy in move.sh must match roles.sql's;
 # a report without the privileges fails); dump refuses a file; report + check round-trip (the backup drill);
 # roles.sql leaves no app role a superuser, gives clics_analyst reads but no writes, no identity table or
-# column, no auth, no SECURITY DEFINER call, and postgrest_exposure() still lists nothing. The data host's
+# column, no auth, no SECURITY DEFINER call, and postgrest_exposure() still lists nothing; definers.sql
+# refuses a SECURITY DEFINER function it does not name, a membership of clics_definer and a column it could
+# read through PUBLIC, gives get_my_role() and audit_log_chain() to clics_definer (no login, column reads
+# only), after which get_my_role() still reads through RLS and an audit insert still chains (the CONTROL:
+# without BYPASSRLS it does not), verify counts its owners and grants and fails any other, and a backup's
+# drill restores the owners. The data host's
 # password on stdin (CLICS_DATA_PASSWORD=stdin) passes when right, is refused when wrong or absent, and never
 # opens the source; run-move.sh, driven at a real terminal (python3's pty) with a stand-in docker, runs
 # preflight and verify, echoes neither secret, puts neither in docker's argv, runs the container without a
@@ -147,6 +152,12 @@ create function public.next_pseudonym() returns text language sql security defin
 alter table public.professionals enable row level security;
 alter table public.ples enable row level security;
 create policy "ples: own" on public.ples for select using (physician_id = auth.uid());
+-- production's (db/schema.sql): a SECURITY DEFINER function that reads a table with RLS on, for a policy
+create function public.get_my_role() returns text language sql stable security definer set search_path to 'public'
+  as $$ select role from public.professionals where id = auth.uid() $$;
+revoke all on function public.get_my_role() from public, anon, authenticated;
+grant execute on function public.get_my_role() to service_role;
+create policy "prof: superadmin write" on public.professionals for insert with check (public.get_my_role() = 'superadmin');
 SQL
   S "$1" -f "$ROOT/db/migration-audit-log.sql"
   S "$1" <<'SQL'
@@ -881,7 +892,7 @@ expect "  → service_role holds the source's grants and default privileges" "t|
 expect "  → roles.sql then passes there" "0" "$(rc P clics_mentor -f "$ROLES")"
 OUT="$(mvp verify 2>&1)" || true
 has "  → verify after roles.sql passes" "VERIFY: PASS" "$OUT"
-has "  → and names roles.sql's grants, which the source lacks" "more on the target are roles.sql's (clics_analyst, clics_backup)" "$OUT"
+has "  → and names roles.sql's grants, which the source lacks" "more on the target are roles.sql's or definers.sql's (clics_analyst, clics_backup, clics_definer)" "$OUT"
 P clics_mentor -c "grant insert on public.booth_plays to clics_analyst"
 has "  → a write grant to clics_analyst is not roles.sql's: it fails" \
   "grant on table public.booth_plays to clics_analyst: NOT ON THE SOURCE (INSERT on the target)" "$(mvp verify 2>&1 || true)"
@@ -905,6 +916,81 @@ expect "  → and the same column types (uuid included)" "$(grep -o "$ty" "$ROLE
   "$(grep -o "$ty" "$MOVE" || echo 'not in move.sh')"
 expect "  → and both drop the denied tables" "1|1" \
   "$(grep -c -E "relname <> all \(deny_tables\)" "$ROLES")|$(grep -c -E "relname <> all \(rule\.deny_tables\)" "$MOVE")"
+
+echo "definers.sql: the SECURITY DEFINER functions run as clics_definer, not as the superuser that restored them"
+DEFINERS="$ROOT/deploy/vm1/db-move/definers.sql"
+owners() { P clics_mentor -c "select string_agg(proname || '=' || proowner::regrole::text, ',' order by proname) from pg_proc
+                              where pronamespace = 'public'::regnamespace and prosecdef"; }
+expect "after the restore the superuser owns them" "audit_log_chain=postgres,get_my_role=postgres,next_pseudonym=postgres" "$(owners)"
+has "refuses a SECURITY DEFINER function it does not name" "not named in definers.sql: public.next_pseudonym()" \
+  "$(P clics_mentor -f "$DEFINERS" 2>&1 || true)"
+expect "  → and changed nothing (one transaction)" "audit_log_chain=postgres,get_my_role=postgres,next_pseudonym=postgres" "$(owners)"
+# The test's own SECURITY DEFINER function; production has only the two definers.sql names.
+P clics_mentor -c "alter function public.next_pseudonym() security invoker"
+RUNS=""
+for _ in 1 2; do if P clics_mentor -f "$DEFINERS" >/dev/null; then RUNS="$RUNS ok"; else RUNS="$RUNS fail"; fi; done
+expect "applies twice (idempotent)" " ok ok" "$RUNS"
+expect "  → clics_definer owns the two" "audit_log_chain=clics_definer,get_my_role=clics_definer" "$(owners)"
+expect "  → clics_definer: no login, bypasses RLS, no superuser/create/replication, no membership either way" "f|t|f|f|f|f|0" \
+  "$(P postgres -c "select rolcanlogin, rolbypassrls, rolsuper, rolcreatedb, rolcreaterole, rolreplication,
+                    (select count(*) from pg_auth_members m where m.roleid = r.oid or m.member = r.oid) from pg_roles r where rolname = 'clics_definer'")"
+expect "get_my_role(), called as the backend calls it, reads the caller's role through RLS" "superadmin" \
+  "$(P clics_mentor -c "set role service_role; set request.jwt.claims = '{\"sub\": \"00000000-0000-0000-0000-0000000000a2\"}'; select public.get_my_role()")"
+CHAIN_INSERT="begin; set local role service_role; insert into public.audit_log (action, target_type) values ('after-definers', 'n');
+  select a.seq || '|' || v.ok || '|' || v.checked from public.audit_log a, public.audit_log_verify() v order by a.seq desc limit 1; rollback;"
+expect "an audit insert as service_role still chains onto the last row (seq 8, the walk passes)" "8|true|8" \
+  "$(P clics_mentor -c "$CHAIN_INSERT" 2>&1)"
+P postgres -c "alter role clics_definer nobypassrls"
+expect "  → CONTROL: without BYPASSRLS the trigger cannot see the last row, so the insert does not chain" "no" \
+  "$([ "$(P clics_mentor -c "$CHAIN_INSERT" 2>&1)" = "8|true|8" ] && echo yes || echo no)"
+P postgres -c "alter role clics_definer bypassrls"
+DF() { P clics_mentor -c "set role clics_definer; $1" 2>&1 | head -1; }
+has "clics_definer cannot read professionals.email" "permission denied" "$(DF "select email from public.professionals")"
+has "  → nor auth.users" "permission denied" "$(DF "select count(*) from auth.users")"
+has "  → nor write audit_log" "permission denied" "$(DF "insert into public.audit_log (action) values ('x')")"
+OUT="$(mvp verify 2>&1)" || true
+has "verify after definers.sql passes" "VERIFY: PASS" "$OUT"
+has "  → and counts its owners and grants with roles.sql's" "definers.sql's (clics_analyst, clics_backup, clics_definer)" "$OUT"
+P clics_mentor -c "grant select (email) on public.professionals to clics_definer"
+has "  → a grant to clics_definer that definers.sql does not make fails" \
+  "grant on column public.professionals.email to clics_definer: NOT ON THE SOURCE (SELECT on the target)" "$(mvp verify 2>&1 || true)"
+P clics_mentor -f "$DEFINERS" >/dev/null
+expect "  → and a re-run of definers.sql takes it back" "f" \
+  "$(P clics_mentor -c "select has_column_privilege('clics_definer', 'public.professionals', 'email', 'SELECT')")"
+P clics_mentor -c "alter function public.next_pseudonym() owner to clics_definer"
+has "  → a function definers.sql does not name, given to clics_definer, fails" \
+  "owner of function public.next_pseudonym(): admin on the source, clics_definer on the target" "$(mvp verify 2>&1 || true)"
+has "  → and definers.sql refuses it" "clics_definer owns function public.next_pseudonym()" "$(P clics_mentor -f "$DEFINERS" 2>&1 || true)"
+P clics_mentor -c "alter function public.next_pseudonym() owner to postgres"
+P postgres -c "grant clics_definer to authenticator"
+has "definers.sql refuses a role that is a member of clics_definer" "clics_definer has a membership (authenticator in clics_definer)" \
+  "$(P clics_mentor -f "$DEFINERS" 2>&1 || true)"
+P postgres -c "revoke clics_definer from authenticator"
+P clics_mentor -c "grant select (email) on public.professionals to public"
+has "definers.sql refuses a column clics_definer can read through PUBLIC" "clics_definer can read public.professionals.email" \
+  "$(P clics_mentor -f "$DEFINERS" 2>&1 || true)"
+P clics_mentor -c "revoke select (email) on public.professionals from public"
+expect "  → undone: verify passes again" "VERIFY: PASS" "$(mvp verify 2>&1 | tail -1)"
+expect "move.sh's copy of definers.sql's owned list is the same list" \
+  "$(tr '\n' ' ' < "$DEFINERS" | sed -E 's/.*owned text\[\] := array\[([^]]*)\].*/\1/' | grep -o "'[^']*'" | tr '\n' ' ')" \
+  "$(grep -E '^DEFINER_OWNED=' "$MOVE" | grep -o "'[^']*'" | tr '\n' ' ')"
+# The nightly backup of the data host, restored by the drill into a fresh database: --no-owner would leave the
+# functions with the drill's superuser; the stream gives them back to clics_definer.
+TCL=S target_db drill2
+CLICS_DATA_PORT=$PPORT CLICS_DATA_DB=clics_mentor CLICS_DATA_USER=clics_backup bash "$MOVE" backup < /dev/null | cat > "$DIR/backup2.sql"
+expect "a backup after definers.sql gives both functions back to clics_definer" "2" \
+  "$(grep -c -E '^alter function public\.(get_my_role|audit_log_chain)\(\) owner to clics_definer;$' "$DIR/backup2.sql" || true)"
+expect "  → and carries clics_definer's BYPASSRLS (pg_dump carries no role attributes)" "1" \
+  "$(grep -c -x 'alter role clics_definer with nologin noinherit bypassrls connection limit 0;' "$DIR/backup2.sql" || true)"
+has "  → and its restore drill passes, owners included" "VERIFY: PASS" \
+  "$(CLICS_DATA_PORT=$SPORT CLICS_DATA_DB=drill2 bash "$MOVE" drill < "$DIR/backup2.sql" 2>&1 || true)"
+rm -f "$DIR/backup2.sql"
+expect "  → in the restored copy an audit insert as service_role still chains (the drill's own walk runs no insert)" "8|true|8" \
+  "$(S drill2 -c "$CHAIN_INSERT" 2>&1)"
+S postgres -c "alter role clics_definer nobypassrls"
+expect "  → CONTROL: with the role as the stream used to make it (no BYPASSRLS), it does not" "no" \
+  "$([ "$(S drill2 -c "$CHAIN_INSERT" 2>&1)" = "8|true|8" ] && echo yes || echo no)"
+S postgres -c "alter role clics_definer bypassrls"
 expect "  → PUBLIC cannot connect; the CLICS logins, the analyst and the backup can" "f|t|t|t" \
   "$(P postgres -c "select has_database_privilege('anon', 'clics_mentor', 'CONNECT'), has_database_privilege('authenticator', 'clics_mentor', 'CONNECT'), has_database_privilege('clics_analyst', 'clics_mentor', 'CONNECT'), has_database_privilege('clics_backup', 'clics_mentor', 'CONNECT')")"
 P postgres -c "create database clics_evaluator"

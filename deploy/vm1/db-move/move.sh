@@ -41,6 +41,9 @@ export LC_ALL=C LANG=C
 unset PGHOST PGHOSTADDR PGPORT PGUSER PGPASSWORD PGDATABASE PGSSLMODE PGSERVICE PGSERVICEFILE PGOPTIONS PGTARGETSESSIONATTRS \
   PGSSLROOTCERT
 REQUIRED_TABLES=(public.booth_plays public.booth_sort_memos public.booth_event_purges)
+# definers.sql's `owned` list, word for word (db-move-test.sh compares them): the SECURITY DEFINER functions it
+# hands to clics_definer, which verify then accepts as the target's owner where the source says admin.
+DEFINER_OWNED=('public.get_my_role()' 'public.audit_log_chain()')
 AUDIT_CHAIN=${AUDIT_CHAIN:-required}
 SRC_FROM=${SRC_FROM:-stdin}
 SNAPSHOT=${SNAPSHOT:-}
@@ -337,8 +340,18 @@ check() { # check REPORT_FILE -> prints the verify report, exits 1 unless it pas
     exposure=$(echo "select count(*) from public.postgrest_exposure();" | q_dst)
 
   printf '%s\n' "$measured" | awk -F'|' -v chain="$chain_line" -v want_chain="$AUDIT_CHAIN" -v exposure="$exposure" \
-    -v required="${REQUIRED_TABLES[*]}" -v expected_file="$expected" '
+    -v required="${REQUIRED_TABLES[*]}" -v expected_file="$expected" -v definer_owned="${DEFINER_OWNED[*]}" '
     BEGIN {
+      n = split(definer_owned, f, " ")
+      for (i = 1; i <= n; i++) definer_owns["function " f[i]] = 1
+      # definers.sql grants, word for word (db-move-test.sh runs verify after it on a real restore)
+      definer_grant["schema public"] = "USAGE"
+      definer_grant["column public.professionals.id"] = "SELECT"
+      definer_grant["column public.professionals.role"] = "SELECT"
+      definer_grant["column public.audit_log.seq"] = "SELECT"
+      definer_grant["column public.audit_log.row_hash"] = "SELECT"
+      definer_grant["function public.audit_log_genesis()"] = "EXECUTE"
+      definer_grant["function public.audit_log_row_hash(bytea,bigint,uuid,timestamp with time zone,uuid,text,text,text,text,uuid,jsonb)"] = "EXECUTE"
       while ((getline line < expected_file) > 0) {
         split(line, f, "|")
         if (f[1] == "table") { erows[f[2]] = f[3]; esum[f[2]] = f[4]; order[++nt] = f[2] }
@@ -358,15 +371,21 @@ check() { # check REPORT_FILE -> prints the verify report, exits 1 unless it pas
       if (f[2] == "owner") return "owner of " f[3]
       return substr(k, 6)
     }
-    # What roles.sql grants on the data host after the move, which no source has: clics_analyst reads the
-    # columns its allow list names (the target marks them with roles lines) and uses the schema; clics_backup
-    # runs audit_log_head(). Anything more for them is a difference.
+    # What roles.sql and definers.sql grant on the data host after the move, which no source has:
+    # clics_analyst reads the columns its allow list names (the target marks them with roles lines) and uses
+    # the schema; clics_backup runs audit_log_head(); clics_definer reads and runs what the SECURITY DEFINER
+    # functions definers.sql gives it need. Anything more for them is a difference.
     function roles_sql(k, v,  f) {
       split(k, f, "|")
       if (f[2] != "grant") return 0
       if (f[4] == "clics_analyst") return ((f[3] in analyst_ok) && v == "SELECT") || (f[3] == "schema public" && v == "USAGE")
       if (f[4] == "clics_backup") return f[3] == "function public.audit_log_head()" && v == "EXECUTE"
+      if (f[4] == "clics_definer") return (f[3] in definer_grant) && definer_grant[f[3]] == v
       return 0
+    }
+    # definers.sql hands the functions it names from the restoring superuser to clics_definer.
+    function definers_sql(k) {
+      return index(k, "priv|owner|") == 1 && (substr(k, 12) in definer_owns) && epriv[k] == "admin" && apriv[k] == "clics_definer"
     }
     $1 == "table" { arows[$2] = $3; asum[$2] = $4 }
     $1 == "seq" { aseq[$2] = $3 }
@@ -417,6 +436,7 @@ check() { # check REPORT_FILE -> prints the verify report, exits 1 unless it pas
           if (!(k in apriv)) {
             printf "%s: MISSING ON TARGET%s\n", pshow(k), policy ? "" : " (" epriv[k] " on the source)"; pbad++
           } else if (apriv[k] != epriv[k]) {
+            if (definers_sql(k)) { racc++; continue }
             if (policy) printf "%s: DIFFERS (its command, roles or expressions)\n", pshow(k)
             else printf "%s: %s on the source, %s on the target\n", pshow(k), epriv[k], apriv[k]
             pbad++
@@ -429,7 +449,7 @@ check() { # check REPORT_FILE -> prints the verify report, exits 1 unless it pas
           printf "%s: NOT ON THE SOURCE%s\n", pshow(k), k ~ /^priv\|policy\|/ ? "" : " (" apriv[k] " on the target)"; pbad++
         }
         printf "privileges: %d compared (owners, grants, default privileges, row level security, policies in public), %d differ\n", np, pbad + 0
-        if (racc) printf "privileges: %d more on the target are roles.sql'\''s (clics_analyst, clics_backup)\n", racc
+        if (racc) printf "privileges: %d more on the target are roles.sql'\''s or definers.sql'\''s (clics_analyst, clics_backup, clics_definer)\n", racc
         bad += pbad
       }
       if (exposure == "absent") { printf "postgrest_exposure: not defined on the target\n"; bad++ }
@@ -465,15 +485,26 @@ stream() {
   # session_replication_role skips triggers, not that check.
   src "$(tool_path pg_dump)" ${snap[@]+"${snap[@]}"} --no-owner --no-privileges --data-only --schema=auth --exclude-table=auth.schema_migrations \
     "${auth_skip[@]}"
-  # After roles.sql has run on the source (a backup of the data host), the public dump carries grants to
-  # clics_analyst and clics_backup; a fresh restore target lacks those roles. Made here without login;
-  # roles.sql sets the rest.
-  for r in clics_analyst clics_backup; do
+  # After roles.sql and definers.sql have run on the source (a backup of the data host), the public dump
+  # carries grants to clics_analyst, clics_backup and clics_definer; a fresh restore target lacks those
+  # roles. Made here without login; roles.sql and definers.sql set the rest.
+  for r in clics_analyst clics_backup clics_definer; do
     echo "do \$\$ begin if not exists (select 1 from pg_roles where rolname = '$r') then
     create role $r nologin; end if; end \$\$;"
   done
   # The target already has the (empty) public schema, and its default ACLs hang off it: keep it.
   src "$(tool_path pg_dump)" ${snap[@]+"${snap[@]}"} --no-owner --schema=public | sed '/^CREATE SCHEMA public;$/d'
+  # --no-owner makes the restoring superuser own everything, so the SECURITY DEFINER functions definers.sql
+  # gave to clics_definer go back to it here (a backup of the data host; Supabase has no such role). pg_dump
+  # carries no role attributes, and without the source's BYPASSRLS get_my_role() finds no row in the copy
+  # and every audit insert there collides on seq 1: the role gets the source's attributes first.
+  echo "set search_path = pg_catalog;
+        select format('alter role clics_definer with nologin noinherit %s connection limit 0;',
+                      case when r.rolbypassrls then 'bypassrls' else 'nobypassrls' end)
+          from pg_roles r where r.rolname = 'clics_definer';
+        select format('alter function %s owner to clics_definer;', p.oid::regprocedure) from pg_proc p
+         where p.pronamespace = 'public'::regnamespace and p.proowner = (select oid from pg_roles where rolname = 'clics_definer')
+         order by 1;" | q_src
   # Every sequence in public and auth, set from the source, after pg_dump's own setval lines.
   catalog_sql | q_src | { grep '^seqname|' || true; } | while IFS='|' read -r _ _ qual; do
     printf "select format('select pg_catalog.setval(%%L, %%s, %%s);', %s, s.last_value, s.is_called::text) from %s s;\n" "$(lit "$qual")" "$qual"
@@ -505,7 +536,8 @@ load() { guard_stream | dst "$(tool_path psql)" -X -q -v ON_ERROR_STOP=1 -P page
 # Production has none of them (2026-11-30). Default expressions are not on the list: the dump's COPY names
 # every column, so no default runs. Triggers and rules are made after the data, and policies do not apply
 # to a superuser. Code the superuser runs after the load (check()'s audit_log_verify, roles.sql's
-# postgrest_exposure, every trigger and SECURITY DEFINER function) is held to the reviewed schema by the pin.
+# postgrest_exposure, every trigger and SECURITY DEFINER function) is held to the reviewed schema by the pin;
+# definers.sql then gives the SECURITY DEFINER functions to clics_definer, which is no superuser.
 #
 # The schema pin: one sha256 over what public defines (functions, constraints, indexes, triggers, rules,
 # views, policies, columns, types, extensions), as the source's own server prints it. `schema` prints it at
