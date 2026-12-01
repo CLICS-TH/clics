@@ -40,7 +40,7 @@ when on localhost, and the prod URLs otherwise.
   With no build there's no include mechanism, and the boot snippet must be inline to run before first
   paint. When you add a page, copy the `<head>` from an existing one.
 - **Design tokens** live in `public/css/main.css` as CSS custom properties (cream canvas, coral
-  `--coral-active` for CTAs, etc.). Full system: [../DESIGN-claude.md](../DESIGN-claude.md).
+  `--coral-active` for CTAs, etc.). Full system: [../DESIGN.md](../DESIGN.md).
 - **Bilingual labels:** Thai primary, English dimmed — use the `.bi` / `.bi-en` classes.
 - **Auth:** the stored `clics_token` *is* the Supabase session token — never call `auth.signOut()` after
   storing it.
