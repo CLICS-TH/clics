@@ -287,10 +287,11 @@ async function dualRoleToConsole(page) {
 }
 
 // Opens the dashboard's account menu, which holds Sign out and Return to Physician (#549). The sidebar that
-// holds it is a drawer behind "Open menu" at phone width and hidden behind "Expand sidebar" when collapsed.
+// holds it is a drawer behind the menu button at phone width and hidden behind the expand button when collapsed.
+// The controls are found by their data hooks: their names follow the interface language (#551).
 async function openAccountMenu(page) {
-  for (const name of ['เปิดเมนู / Open menu', 'แสดงแถบเมนู / Expand sidebar']) {
-    const opener = page.getByRole('button', { name, exact: true });
+  for (const hook of ['[data-shell-open]', '[data-shell-expand]']) {
+    const opener = page.locator(hook);
     if (await opener.isVisible()) await opener.click();
   }
   await page.locator('[data-profile-menu] button[aria-expanded]').click();
@@ -659,7 +660,7 @@ const SCENARIOS = [
       await page.waitForURL(`${DASH}/auditor/queue`);
       await settle(page);
       await openAccountMenu(page);
-      await page.getByRole('button', { name: /กลับสู่หน้าแพทย์/ }).click();
+      await page.locator('[data-profile-menu] [data-return-physician]').click();
       await page.waitForURL(`${PORTAL}/dashboard`);
       await settle(page);
       await page.click('#logoutBtn');
@@ -728,7 +729,7 @@ const SCENARIOS = [
       await page.waitForURL(`${DASH}/home`);
       await settle(page);
       await openAccountMenu(page);
-      await page.getByRole('button', { name: /ออกจากระบบ/ }).click();
+      await page.locator('[data-profile-menu] [data-sign-out]').click();
       await page.waitForURL(`${PORTAL}/login`);
       await settle(page);
       t.check(revoked.has(inviteToken), 'dashboard Sign out did not revoke the session at /auth/logout');
@@ -1264,7 +1265,7 @@ const SCENARIOS = [
       await settle(page);
       t.check(!TOKEN_IN_URL.test(page.url()), `handoff left a token in the address bar ${page.url()}`);
       await openAccountMenu(page);
-      await page.getByRole('button', { name: /ออกจากระบบ/ }).click();
+      await page.locator('[data-profile-menu] [data-sign-out]').click();
       await page.waitForURL(`${PORTAL}/login`);
       await settle(page);
       await assertSignedOut(t, page, ctx, 'after Sign out');

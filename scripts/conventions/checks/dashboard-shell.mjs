@@ -8,6 +8,11 @@ import { assertControlFloors, assertTextFloor } from '../lib/floors.mjs';
 
 const APP = fileURLToPath(new URL('../../../audit-dashboard/app/', import.meta.url));
 
+// The shell's controls by their data hooks (components/AppShell.tsx, Sidebar.tsx, Toggles.tsx): their accessible
+// names follow the interface language (#551), so no check selects by a name.
+const OPEN_MENU = 'button[data-shell-open][aria-label]';
+const EXPAND = 'button[data-shell-expand][aria-label]';
+
 // Every signed-in route the app has on disk: its sample path and who opens it. A route on disk in neither this
 // table nor SIGNED_OUT fails the run, so a new page cannot slip past the walk.
 const SIGNED_IN = Object.freeze({
@@ -39,7 +44,7 @@ const SIGNED_IN = Object.freeze({
   '/admin/booth': { path: '/admin/booth', as: 'superadmin' },
 });
 // The Portal's handoff pages (/ redirects to /login); the shell never draws on them.
-const SIGNED_OUT = Object.freeze(['/', '/login', '/forgot', '/reset']);
+export const SIGNED_OUT = Object.freeze(['/', '/login', '/forgot', '/reset']);
 
 // Master's NavBar.tsx link sets, as literals: each role must see exactly these.
 const MASTER_LINKS = Object.freeze({
@@ -78,7 +83,7 @@ const SHAPES = Object.freeze({
   '/admin/booth/standings': { error: 'stub' },
   '/admin/booth/feedback': { error: 'stub' },
 });
-function shellApi(dashboard) {
+export function shellApi(dashboard) {
   dashboard.setApi((req, res, path) => {
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify(path in SHAPES ? SHAPES[path] : {}));
@@ -95,7 +100,7 @@ async function routesOnDisk(dir = APP) {
   return out.sort();
 }
 
-async function routeTable() {
+export async function routeTable() {
   const disk = await routesOnDisk();
   const missing = disk.filter((r) => !(r in SIGNED_IN) && !SIGNED_OUT.includes(r));
   if (missing.length) throw new Error(`route(s) on disk in neither the signed-in table nor the signed-out list (checks/dashboard-shell.mjs): ${missing.join(', ')}`);
@@ -106,13 +111,13 @@ async function routeTable() {
 
 // A dashboard page signed in as `as`. analyst, ethics and the dual-role physician are stored over the auditor:
 // init scripts run in order, so the one added here wins, and the reload applies it.
-async function openAs(dashboard, path, { as = 'auditor', phone = false } = {}) {
+export async function openAs(dashboard, path, { as = 'auditor', phone = false } = {}) {
   const page = await dashboard.open(path, { role: DASH_USERS[as] ? as : 'auditor', phone });
   if (!DASH_USERS[as]) {
     await page.context().addInitScript((u) => { try { localStorage.setItem('clics_user', JSON.stringify(u)); } catch {} }, EXTRA_USERS[as]);
     await page.reload({ waitUntil: 'load' });
   }
-  const shell = phone ? 'button[aria-label*="Open menu"]' : '[data-sidebar], button[aria-label*="Expand sidebar"]';
+  const shell = phone ? OPEN_MENU : `[data-sidebar], ${EXPAND}`;
   await page.locator(shell).first().waitFor({ timeout: 10000 })
     .catch(() => { throw new Error(`${path} as ${as}: no sidebar shell drawn (landed on ${new URL(page.url()).pathname})`); });
   return page;
@@ -129,7 +134,7 @@ async function assertShell(page, route) {
     sidebars: document.querySelectorAll('[data-sidebar]').length,
     mains: document.querySelectorAll('main, [role=main]').length,
     // The admin and auditor route error boundaries (app/*/error.tsx) draw inside the shell: a page that crashed.
-    crashed: /This page could not be displayed/.test(document.querySelector('main')?.innerText ?? ''),
+    crashed: !!document.querySelector('main [data-route-error]'),
     topBars: [...document.querySelectorAll('nav, [role=navigation]')].filter((n) => !n.closest('[data-sidebar]') && !n.closest('main')).length,
   }));
   if (s.sidebars !== 1) throw new Error(`${route}: ${s.sidebars} sidebars, expected 1`);
@@ -141,7 +146,7 @@ async function assertShell(page, route) {
 const settle = (ms = 300) => new Promise((r) => setTimeout(r, ms));
 const focused = (page) => page.evaluate(() => {
   const el = document.activeElement;
-  return { tag: el?.tagName, id: el?.id, text: (el?.getAttribute('aria-label') || el?.textContent || '').trim().slice(0, 60), inDialog: !!el?.closest('[role=dialog]') };
+  return { tag: el?.tagName, id: el?.id, href: el?.getAttribute('href'), opensMenu: !!el?.hasAttribute('data-shell-open'), text: (el?.getAttribute('aria-label') || el?.textContent || '').trim().slice(0, 60), inDialog: !!el?.closest('[role=dialog]') };
 });
 
 // Sign out from the profile menu: the Portal's /login?logout=1 with clics_token gone, and no Supabase logout.
@@ -154,7 +159,7 @@ async function assertSignOut(page, who) {
   await page.locator('[data-profile-menu] button[aria-expanded]').click();
   await Promise.all([
     page.waitForURL((u) => u.pathname === '/login' && u.searchParams.get('logout') === '1', { timeout: 10000 }),
-    page.getByRole('button', { name: /Sign out/ }).click(),
+    page.locator('[data-profile-menu] [data-sign-out]').click(),
   ]);
   const token = await page.evaluate(() => sessionStorage.getItem('conv_token_at_exit'));
   if (token !== 'null') throw new Error(`${who}: clics_token was still stored when sign out left the page (${token})`);
@@ -193,7 +198,7 @@ export default {
     }
     // At phone width the links are in the drawer, each at the touch floor.
     const page = await openAs(dashboard, '/home', { as: 'superadmin', phone: true });
-    await page.locator('button[aria-label*="Open menu"]').tap();
+    await page.locator(OPEN_MENU).tap();
     await assertControlFloors(page.locator('[role=dialog] [data-sidebar] a[href]'));
   },
 
@@ -206,9 +211,9 @@ export default {
     const vp = page.viewportSize();
     if (!(box && box.x < vp.width * 0.25 && box.y + box.height > vp.height - 160)) throw new Error(`the profile menu button is not at the bottom left: ${JSON.stringify(box)} in ${vp.width}x${vp.height}`);
     await btn.click();
-    const theme = page.locator('[data-profile-menu] button[aria-label^="Theme:"]');
+    const theme = page.locator('[data-profile-menu] button[data-theme-toggle][aria-label]');
     if (!(await theme.count())) throw new Error('the profile menu holds no theme control');
-    if (!(await page.locator('[data-profile-menu]').getByRole('button', { name: /Sign out/ }).count())) throw new Error('the profile menu holds no sign out');
+    if (!(await page.locator('[data-profile-menu] button[data-sign-out]').count())) throw new Error('the profile menu holds no sign out');
     await assertTextFloor(page.locator('[data-profile-menu] button'));
     await page.context().close();
 
@@ -219,7 +224,7 @@ export default {
     }
 
     const phone = await openAs(dashboard, '/home', { as: 'dual', phone: true });
-    await phone.locator('button[aria-label*="Open menu"]').tap();
+    await phone.locator(OPEN_MENU).tap();
     await phone.locator('[role=dialog] [data-profile-menu] button[aria-expanded]').tap();
     await assertControlFloors(phone.locator('[role=dialog] [data-profile-menu] button'));
   },
@@ -228,12 +233,12 @@ export default {
   'dashboard-shell/collapse': async ({ dashboard }) => {
     shellApi(dashboard);
     const page = await openAs(dashboard, '/admin/ples', { as: 'admin' });
-    const collapse = page.locator('[data-sidebar] button[aria-label*="Collapse sidebar"]');
+    const collapse = page.locator('[data-sidebar] button[data-sidebar-toggle][aria-label]');
     await assertTextFloor(collapse);
     await collapse.click();
     await settle();
     if (await page.locator('[data-sidebar]').count()) throw new Error('Collapse left the sidebar on the page');
-    const expand = page.locator('button[aria-label*="Expand sidebar"]');
+    const expand = page.locator(EXPAND);
     if (!(await expand.count())) throw new Error('no Expand control after collapsing');
     await page.reload({ waitUntil: 'load' });
     await expand.waitFor({ timeout: 10000 }).catch(() => { throw new Error('after a reload the sidebar is expanded again; the collapsed state was not remembered'); });
@@ -254,14 +259,14 @@ export default {
     shellApi(dashboard);
     const page = await openAs(dashboard, '/admin/ples', { as: 'superadmin', phone: true });
     if (await page.locator('[data-sidebar]').count()) throw new Error('the sidebar is on the page at phone width before the menu is opened');
-    const menu = page.locator('button[aria-label*="Open menu"]');
+    const menu = page.locator(OPEN_MENU);
     if (await menu.evaluate((b) => !!b.closest('nav'))) throw new Error('the phone menu button sits in a navigation bar');
     await assertControlFloors(menu);
     await menu.tap();
     const dialog = page.locator('[role=dialog][aria-modal=true]');
     await dialog.locator('[data-sidebar]').waitFor({ timeout: 5000 });
     if (!(await focused(page)).inDialog) throw new Error('opening the drawer did not move focus into it');
-    await assertControlFloors(dialog.locator('button[aria-label*="Close menu"]'));
+    await assertControlFloors(dialog.locator('button[data-sidebar-toggle][aria-label]'));
     for (let i = 0; i < 30; i++) {
       await page.keyboard.press(i % 7 === 6 ? 'Shift+Tab' : 'Tab');
       const f = await focused(page);
@@ -270,14 +275,14 @@ export default {
     await page.keyboard.press('Escape');
     await settle();
     if (await dialog.count()) throw new Error('Escape did not close the drawer');
-    if (!/Open menu/.test((await focused(page)).text)) throw new Error(`after Escape focus is on "${(await focused(page)).text}", not the menu button`);
+    if (!(await focused(page)).opensMenu) throw new Error(`after Escape focus is on "${(await focused(page)).text}", not the menu button`);
     await menu.tap();
     await dialog.waitFor();
     const vp = page.viewportSize();
     await page.touchscreen.tap(vp.width - 12, vp.height / 2);
     await settle();
     if (await dialog.count()) throw new Error('a backdrop tap did not close the drawer');
-    if (!/Open menu/.test((await focused(page)).text)) throw new Error(`after a backdrop tap focus is on "${(await focused(page)).text}", not the menu button`);
+    if (!(await focused(page)).opensMenu) throw new Error(`after a backdrop tap focus is on "${(await focused(page)).text}", not the menu button`);
   },
 
   // Every signed-in route: the first Tab reaches the skip link, and following it puts focus on the main landmark.
@@ -288,7 +293,7 @@ export default {
       await page.evaluate(() => document.activeElement?.blur());
       await page.keyboard.press('Tab');
       const f = await focused(page);
-      if (f.tag !== 'A' || !/Skip to content/.test(f.text)) throw new Error(`${route}: the first Tab reaches <${f.tag}> "${f.text}", not the skip link`);
+      if (f.tag !== 'A' || f.href !== '#main' || !f.text) throw new Error(`${route}: the first Tab reaches <${f.tag}> "${f.text}", not the skip link`);
       await assertTextFloor(page.locator('a[href="#main"]'));
       await page.keyboard.press('Enter');
       const g = await focused(page);

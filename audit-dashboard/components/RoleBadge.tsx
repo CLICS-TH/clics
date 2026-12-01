@@ -1,5 +1,5 @@
 'use client';
-import { getUser } from '@/lib/auth';
+import { useAuthUser } from '@/lib/client-store';
 import { shell } from '@/lib/i18n/messages/shell';
 import { useT } from '@/lib/i18n/use-t';
 import { cn } from '@/lib/utils';
@@ -18,7 +18,8 @@ const TONE: Record<Role, string> = {
 
 export function RoleBadge({ className, fullLabel = false }: { className?: string; fullLabel?: boolean }) {
   const { t } = useT();
-  const user = getUser();
+  // The store, not getUser(): the server draws no badge, so the first client render must not either.
+  const user = useAuthUser();
   if (!user) return null;
   const role: Role = user.role in TONE ? (user.role as Role) : 'physician';
   return (

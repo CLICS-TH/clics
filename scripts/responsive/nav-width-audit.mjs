@@ -34,6 +34,8 @@ import { gateApiBases, isGateApiCall } from '../lib/gate-api.mjs';
 
 const DASH = process.env.DASH_URL || 'http://127.0.0.1:3002/audit';
 const PATH = process.env.NAV_AUDIT_PATH || '/home';
+// NAV_AUDIT_LANG=en measures the English labels; unset, the dashboard opens in Thai.
+const LANG = process.env.NAV_AUDIT_LANG || '';
 const API = gateApiBases({ dashUrl: DASH, apiUrl: process.env.NEXT_PUBLIC_API_URL });
 const C = { r: '\x1b[31m', g: '\x1b[32m', y: '\x1b[33m', d: '\x1b[2m', x: '\x1b[0m' };
 
@@ -64,23 +66,24 @@ async function measure(browser, persona, width) {
     }
     return r.continue();
   });
-  await ctx.addInitScript((user) => {
+  await ctx.addInitScript(([user, lang]) => {
     try {
       localStorage.setItem('clics_token', 'nav-audit');
       localStorage.setItem('clics_user', JSON.stringify(user));
+      if (lang) localStorage.setItem('clics_lang', lang);
     } catch { /* storage unavailable */ }
-  }, u);
+  }, [u, LANG]);
   const page = await ctx.newPage();
   try {
     await page.goto(DASH + PATH, { waitUntil: 'networkidle', timeout: 45000 });
     // Thai renders at a different width once the webfont lands; measuring before it does measures the fallback.
     await page.evaluate(() => document.fonts.ready);
     const drawer = width < 768;
-    if (drawer) await page.locator('button[aria-label*="Open menu"]').click({ timeout: 15000 });
+    if (drawer) await page.locator('[data-shell-open]').click({ timeout: 15000 });
     const root = drawer ? '[role=dialog] [data-sidebar]' : '[data-sidebar]';
     await page.locator(root).waitFor({ timeout: 15000 });
     await page.locator(`${root} [data-profile-menu] button[aria-expanded]`).click();
-    await page.locator(`${root} [data-profile-menu] [id]`).waitFor();
+    await page.locator(`${root} [data-profile-menu] > [id]`).waitFor();
 
     const m = await page.evaluate((root) => {
       const nav = document.querySelector(root);
@@ -126,7 +129,7 @@ async function measure(browser, persona, width) {
 
     // The open profile menu sits over the lowest links by design; close it (Escape) before testing reach.
     await page.keyboard.press('Escape');
-    await page.locator(`${root} [data-profile-menu] [id]`).waitFor({ state: 'detached' });
+    await page.locator(`${root} [data-profile-menu] > [id]`).waitFor({ state: 'detached' });
     // Every link of the roster: present, and once scrolled into view, visible and the element a click lands on.
     const unreachable = [];
     for (const href of persona.links) {

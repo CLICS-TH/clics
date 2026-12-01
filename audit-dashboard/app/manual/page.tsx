@@ -132,9 +132,11 @@ function BlockView({ b, lang }: { b: Block; lang: ManualLang }) {
   }
 }
 
+// The manual text is stored content (lib/manual-content.ts, generated from docs/manuals/content): it quotes
+// interface labels as written there, so its sections and the contents list carry data-content.
 function SectionView({ s, n, lang }: { s: Section; n: number; lang: ManualLang }) {
   return (
-    <section id={s.id} className="mb-11 scroll-mt-20">
+    <section id={s.id} data-content className="mb-11 scroll-mt-20">
       <h2 className="mb-2 flex items-baseline gap-3 border-b-2 border-primary pb-3 font-heading text-3xl font-semibold leading-tight tracking-tight text-foreground">
         <span data-role="h2num" className="shrink-0 font-sans text-[0.5em] font-bold tabular-nums text-coral-on-tint">{n}</span>
         {s.title}
@@ -197,7 +199,7 @@ export default function ManualPage() {
 
       <nav aria-label={t(m.contents)}
         className="mb-9 rounded-xl border border-border bg-muted p-4">
-        <ol className="grid gap-0.5 @min-[768px]:grid-cols-2 @min-[768px]:gap-x-5">
+        <ol data-content className="grid gap-0.5 @min-[768px]:grid-cols-2 @min-[768px]:gap-x-5">
           {sections.map((s, i) => (
             <li key={s.id}>
               <a href={`#${s.id}`} data-role="toc"
