@@ -10,6 +10,9 @@ Moved out of `CLAUDE.md` (it was over the 16,000-char budget). The doc names are
 | [docs/roles.md](../roles.md) | The 4 roles (A/B/C/D), post-login routing, role-keyed nav |
 | [docs/domain-concepts.md](../domain-concepts.md) | CLE, PIS-7 rubric + weights, C1–C6 screening, ICC, glossary |
 | [docs/tech-stack.md](../tech-stack.md) | Stack per layer, framework versions, design system |
+| [DESIGN.md](../../DESIGN.md) | The design system for the Portal and the audit-dashboard: tokens, the text, contrast and touch floors, sidebar shell, chat column, start screen, single-language display (`DESIGN-claude.md` is reference only) |
+| [docs/convention-checklist.md](../convention-checklist.md) | Which AI-chat conventions CLICS follows or deliberately departs from, each with its source and its browser check (`npm run test:conventions`). **Read before any Portal or dashboard UI change.** |
+| [docs/physician-test-script.md](../physician-test-script.md) | Five-task, five-minute unmoderated physician test of whether the interface needs relearning |
 | [docs/constraints.md](../constraints.md) | On-premise mandate, randomization, pseudonymization, ICC gate, security |
 | [docs/deployment.md](../deployment.md) | Live URLs, deploy commands + gotchas, env vars, seeding, demo creds |
 | [docs/pilot-timeline.md](../pilot-timeline.md) | Milestones and pilot targets |

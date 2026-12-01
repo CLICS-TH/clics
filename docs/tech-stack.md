@@ -9,7 +9,7 @@
 
 ## Design system
 
-Anthropic warm-editorial: cream canvas `#faf9f5`, coral `#cc785c` (active `#a9583e`), dark navy `#181715`, ink `#141413`. Display = Cormorant Garamond + Noto Serif Thai; body = Inter + Noto Sans Thai; mono = JetBrains Mono. Bilingual (Thai/English) throughout. Full spec: `DESIGN-claude.md`.
+Anthropic warm-editorial: cream canvas `#faf9f5`, coral `#cc785c` (active `#a9583e`), dark navy `#181715`, ink `#141413`. Display = Cormorant Garamond + Noto Serif Thai; body = Inter + Noto Sans Thai; mono = JetBrains Mono. Bilingual (Thai/English) throughout. Full spec: `DESIGN.md` (`DESIGN-claude.md` is an older analysis, reference only).
 
 The two apps get those fonts differently:
 

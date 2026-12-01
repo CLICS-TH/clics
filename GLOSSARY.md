@@ -48,6 +48,36 @@ _Avoid_: connect Google, merge accounts
 Ending the session on this device and asking the server to end it everywhere. It looks the same to the user whether or not the server succeeds.
 _Avoid_: logout (when meaning only clearing the browser), revoke
 
+## Interface
+
+**Convention checklist**:
+The written list of the interface conventions CLICS keeps, each marked as followed or as a deliberate deviation, with the surfaces it covers and the check that proves it.
+_Avoid_: UX checklist, standards list
+
+**Deliberate deviation**:
+A convention of the common AI chat products that CLICS chooses not to follow, recorded with its reason in the convention checklist.
+_Avoid_: exception, missing feature
+
+**Sidebar shell**:
+The left-hand frame every signed-in page sits in: the primary action, history, section links and the profile menu.
+_Avoid_: nav bar, top bar, menu
+
+**Start screen**:
+The signed-in home of the Portal, where a physician types a chief complaint to start a PLE.
+_Avoid_: landing page (the public page), new-PLE page, overview
+
+**Case card**:
+The panel above a conversation that shows the PLE's chief complaint; it is not a message.
+_Avoid_: first message, case header
+
+**Reply rating**:
+A physician's thumbs up or thumbs down on one AI reply, which only that physician sees and which is never part of what is scored.
+_Avoid_: feedback, score, vote
+
+**Protected text**:
+Participant-facing wording that may only be shown as it already exists, never translated or rewritten: the consent dialog, the Privacy page, the acceptability survey and the reflection questions.
+_Avoid_: legal text, fixed copy
+
 ## Audit
 
 **De-identified view**:
