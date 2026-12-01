@@ -18,6 +18,7 @@ jest.mock('../src/services/rimpl-client', () => ({ rimplChat: (...a) => mockRimp
 const request = require('supertest');
 const express = require('express');
 const { __mock: m } = require('../src/lib/supabase');
+const { clearSettingsCache } = require('../src/lib/settings');
 
 const app = express();
 app.use(express.json());
@@ -47,6 +48,7 @@ let streamingSetting;
 beforeEach(() => {
   m.reset();
   mockRimplChat.mockReset();
+  clearSettingsCache();   // chat-turn settings are cached (lib/settings.js); each test sets its own
   streamingSetting = 1;
   m.state.caller = { id: 'doc1', role: 'physician', status: 'active', consented_at: '2026-06-07T00:00:00Z', usage_limit_usd: 0.5, usage_cost_usd: 0 };
   m.state.resolve = (table, kind, ctx) => {

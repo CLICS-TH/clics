@@ -21,6 +21,7 @@ const { __mock: m, supabase: sb } = require('../src/lib/supabase');
 const { sanitizeMiddlewareFlags, FLAG_KEYS, _resetLogThrottle: resetFlagLog } = require('../src/services/middleware-flags');
 const { _resetLogThrottle: resetDraftLog } = require('../src/services/superseded-draft');
 const turnIdem = require('../src/lib/turn-idempotency');
+const { clearSettingsCache } = require('../src/lib/settings');
 
 const app = express();
 app.use(express.json());
@@ -65,6 +66,7 @@ beforeEach(() => {
   m.reset();
   mockRimplChat.mockReset();
   resetFlagLog(); resetDraftLog(); turnIdem._resetLogThrottle();
+  clearSettingsCache();   // chat-turn settings are cached (lib/settings.js); each test sets its own
   settings = { chat_router_enabled: 1, chat_streaming: 0 };
   pleRow = { id: 'ple1', status: 'active', physician_id: 'doc1', turn_count: 0, token_count: 0, input_tokens: 0, output_tokens: 0, chief_complaint: 'cough', deep_mode_at: null };
   dbShape = 'v2'; migrated = true; rpcCalls = []; rpcHook = null;
@@ -119,6 +121,7 @@ describe('chat_router_enabled → router_enabled', () => {
     settings.chat_router_enabled = 0;
     await send();
     delete settings.chat_router_enabled;
+    clearSettingsCache();
     await send();
     expect(mockRimplChat.mock.calls.map((c) => c[0].router_enabled)).toEqual([false, false]);
   });
@@ -279,6 +282,7 @@ describe('middleware_flags: whitelisted, stored on the assistant row', () => {
     const r = await send();
     expect(Object.keys(r.body).sort()).toEqual(keys);
     settings.chat_streaming = 1;
+    clearSettingsCache();
     mockRimplChat.mockImplementation(streams([['delta', { text: 'Amoxicillin' }]], deep()));
     const s = await send({ stream: true });
     expect(Object.keys(parseSse(s.text).at(-1).data.body).sort()).toEqual(keys);

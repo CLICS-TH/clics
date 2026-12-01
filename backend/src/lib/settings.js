@@ -3,10 +3,33 @@
 const { supabase } = require('./supabase');
 
 async function getSetting(key, def = null) {
-  const { data } = await supabase.from('app_settings').select('value').eq('key', key).maybeSingle();
-  const v = Number(data?.value);
-  return Number.isFinite(v) ? v : def;
+  return (await readNumber(key, def)).value;
 }
+
+async function readNumber(key, def) {
+  const { data, error } = await supabase.from('app_settings').select('value').eq('key', key).maybeSingle();
+  const v = Number(data?.value);
+  return { value: Number.isFinite(v) ? v : def, error };
+}
+
+// The settings a chat turn reads before the model call, cached so a turn does not pay a database round
+// trip for each. A changed value takes effect within SETTINGS_CACHE_TTL_MS, or at once when written through
+// PATCH /superadmin/usage-settings (it calls clearSettingsCache). A read that failed is not cached. Only the
+// keys below go through it: budget and usage reads (lib/usage.js) never do.
+const SETTINGS_CACHE_TTL_MS = 10_000;
+const settingsCache = new Map();   // key → { at, value }
+
+async function cached(key, read) {
+  const hit = settingsCache.get(key);
+  if (hit && Date.now() - hit.at < SETTINGS_CACHE_TTL_MS) return hit.value;
+  const { value, error } = await read();
+  if (!error) settingsCache.set(key, { at: Date.now(), value });
+  return value;
+}
+
+const cachedFlag = (key, def) => cached(key, () => readNumber(key, def)).then((v) => v === 1);
+
+function clearSettingsCache() { settingsCache.clear(); }
 
 // Text-valued settings (provider names, ISO timestamps) live in app_settings.value_text — the
 // `value` column is `numeric not null` and cannot hold them. See db/migration-provider-switch.sql.
@@ -50,14 +73,14 @@ async function pilotTestMode() {
 // Clinical Artifacts (superadmin toggle): when ON, the chat call tells RIMPL it may emit
 // `:::artifact{...}` side-panel blocks. Default OFF — a research-stimulus change, enabled deliberately.
 async function clinicalArtifactsEnabled() {
-  return (await getSetting('clinical_artifacts', 0)) === 1;
+  return cachedFlag('clinical_artifacts', 0);
 }
 
-// Chat streaming (superadmin setting `chat_streaming`, default OFF): when ON, a physician-ui turn that
-// asks for it gets the reply word by word (server-sent events) instead of all at once. Off restores the
-// whole-reply behaviour for everyone, with no deploy.
+// Chat streaming (app setting `chat_streaming`, default ON where no value is stored): a physician-ui turn
+// that asks for it gets the reply word by word (server-sent events) instead of all at once. A stored 0
+// turns it off for everyone, with no deploy: the setting is the kill switch.
 async function chatStreamingEnabled() {
-  return (await getSetting('chat_streaming', 0)) === 1;
+  return cachedFlag('chat_streaming', 1);
 }
 
 // Evidence-level marker (app setting `chat_evidence_marker`, default OFF; CCME requirement R5): when ON,
@@ -68,7 +91,7 @@ async function chatStreamingEnabled() {
 // tutor-prompt change, so it is a research-stimulus change like clinical_artifacts: switched on
 // deliberately. The evaluator prompt is untouched. Off sends RIMPL exactly the prompt it sends today.
 async function chatEvidenceMarkerEnabled() {
-  return (await getSetting('chat_evidence_marker', 0)) === 1;
+  return cachedFlag('chat_evidence_marker', 0);
 }
 
 // Chat router (app setting `chat_router_enabled`, default OFF): when ON, RIMPL picks a tier per turn
@@ -78,7 +101,7 @@ async function chatEvidenceMarkerEnabled() {
 // with thinking applied, so it stays deep (`deep_mode`). Off sends RIMPL `router_enabled: false` and a turn is answered exactly
 // as it is today. A tutor-behaviour change, so like clinical_artifacts it is switched on deliberately.
 async function chatRouterEnabled() {
-  return (await getSetting('chat_router_enabled', 0)) === 1;
+  return cachedFlag('chat_router_enabled', 0);
 }
 
 // Peer Calibration (superadmin toggle): when ON, a PLE may be assigned to several auditors and the
@@ -179,16 +202,18 @@ async function iccGates() {
 // actually sees — not the quadratic Σ of per-call counts). Bounded because the evaluator's context is
 // finite and because every chat turn re-sends the whole transcript, so latency grows with it. 64k is
 // the user's trial value; the shipped default comes from the capacity probe (docs/GATE0-DGX-RESULTS.md).
-async function transcriptCap() {
-  let data = null;
-  try {
-    ({ data } = await supabase.from('app_settings').select('key, value')
-      .in('key', ['ple_max_transcript_tokens', 'ple_transcript_warn_pct']));
-  } catch { data = null; } // fail-soft to the documented defaults — this sits on every chat turn
-  const v = Object.fromEntries((Array.isArray(data) ? data : []).map(r => [r.key, Number(r.value)]));
-  const limit = Number.isFinite(v.ple_max_transcript_tokens) && v.ple_max_transcript_tokens > 0 ? Math.round(v.ple_max_transcript_tokens) : 64000;
-  const warnPct = Number.isFinite(v.ple_transcript_warn_pct) ? Math.min(95, Math.max(50, Math.round(v.ple_transcript_warn_pct))) : 80;
-  return { limit, warnPct };
+function transcriptCap() {
+  return cached('transcript_cap', async () => {
+    let data = null, error = null;
+    try {
+      ({ data, error } = await supabase.from('app_settings').select('key, value')
+        .in('key', ['ple_max_transcript_tokens', 'ple_transcript_warn_pct']));
+    } catch (e) { error = e; } // fail-soft to the documented defaults — this sits on every chat turn
+    const v = Object.fromEntries((Array.isArray(data) ? data : []).map(r => [r.key, Number(r.value)]));
+    const limit = Number.isFinite(v.ple_max_transcript_tokens) && v.ple_max_transcript_tokens > 0 ? Math.round(v.ple_max_transcript_tokens) : 64000;
+    const warnPct = Number.isFinite(v.ple_transcript_warn_pct) ? Math.min(95, Math.max(50, Math.round(v.ple_transcript_warn_pct))) : 80;
+    return { value: { limit, warnPct }, error };
+  });
 }
 
 async function minAuditorsPerPle() {
@@ -222,5 +247,5 @@ async function creditSettings() {
 }
 
 module.exports = {
-  chatStreamingEnabled, chatEvidenceMarkerEnabled, chatRouterEnabled,
+  chatStreamingEnabled, chatEvidenceMarkerEnabled, chatRouterEnabled, clearSettingsCache, SETTINGS_CACHE_TTL_MS,
   calibrationRevealLocked, getSetting, getTextSetting, getTextSettingStrict, iccGates, transcriptCap, minAuditorsPerPle, t1RemediationEnabled, privacyReviewRequired, identityVerificationRequired, reflectionRequired, creditSettings, pilotTestMode, clinicalArtifactsEnabled, peerCalibrationEnabled, holdResultUntilAudited };

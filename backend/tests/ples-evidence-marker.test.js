@@ -21,6 +21,7 @@ const request = require('supertest');
 const express = require('express');
 const { __mock: m } = require('../src/lib/supabase');
 const { KNOWN_REASONS } = require('../src/services/superseded-draft');
+const { clearSettingsCache } = require('../src/lib/settings');
 
 const app = express();
 app.use(express.json());
@@ -40,6 +41,7 @@ let settings;
 beforeEach(() => {
   m.reset();
   mockRimplChat.mockReset();
+  clearSettingsCache();   // chat-turn settings are cached (lib/settings.js); each test sets its own
   settings = { chat_evidence_marker: 1, chat_streaming: 0 };
   m.state.caller = { id: 'doc1', role: 'physician', status: 'active', consented_at: '2026-06-07T00:00:00Z', usage_limit_usd: 0.5, usage_cost_usd: 0 };
   m.state.resolve = (table, kind, ctx) => {
@@ -67,6 +69,7 @@ describe('chat_evidence_marker → evidence_marker', () => {
     settings.chat_evidence_marker = 0;
     await send();
     delete settings.chat_evidence_marker;
+    clearSettingsCache();
     await send();
     expect(mockRimplChat.mock.calls.map((c) => c[0].evidence_marker)).toEqual([false, false]);
   });
