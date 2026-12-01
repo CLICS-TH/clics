@@ -286,6 +286,16 @@ async function dualRoleToConsole(page) {
   await settle(page);
 }
 
+// Opens the dashboard's account menu, which holds Sign out and Return to Physician (#549). The sidebar that
+// holds it is a drawer behind "Open menu" at phone width and hidden behind "Expand sidebar" when collapsed.
+async function openAccountMenu(page) {
+  for (const name of ['เปิดเมนู / Open menu', 'แสดงแถบเมนู / Expand sidebar']) {
+    const opener = page.getByRole('button', { name, exact: true });
+    if (await opener.isVisible()) await opener.click();
+  }
+  await page.locator('[data-profile-menu] button[aria-expanded]').click();
+}
+
 // Whether the page shows the marker as text or as a form value.
 function shows(page, marker) {
   return page.evaluate((m) => document.body.innerText.includes(m)
@@ -648,8 +658,7 @@ const SCENARIOS = [
       await page.getByRole('link', { name: /Auditor console/ }).click();
       await page.waitForURL(`${DASH}/auditor/queue`);
       await settle(page);
-      const menu = page.getByRole('button', { name: 'เมนู / Menu' });
-      if (await menu.isVisible()) await menu.click();
+      await openAccountMenu(page);
       await page.getByRole('button', { name: /กลับสู่หน้าแพทย์/ }).click();
       await page.waitForURL(`${PORTAL}/dashboard`);
       await settle(page);
@@ -718,8 +727,7 @@ const SCENARIOS = [
       await page.click('#doneCta');
       await page.waitForURL(`${DASH}/home`);
       await settle(page);
-      const menu = page.getByRole('button', { name: 'เมนู / Menu' });
-      if (await menu.isVisible()) await menu.click();
+      await openAccountMenu(page);
       await page.getByRole('button', { name: /ออกจากระบบ/ }).click();
       await page.waitForURL(`${PORTAL}/login`);
       await settle(page);
@@ -1255,8 +1263,7 @@ const SCENARIOS = [
       await page.waitForURL(`${DASH}/home`);
       await settle(page);
       t.check(!TOKEN_IN_URL.test(page.url()), `handoff left a token in the address bar ${page.url()}`);
-      const menu = page.getByRole('button', { name: 'เมนู / Menu' });
-      if (await menu.isVisible()) await menu.click();
+      await openAccountMenu(page);
       await page.getByRole('button', { name: /ออกจากระบบ/ }).click();
       await page.waitForURL(`${PORTAL}/login`);
       await settle(page);
