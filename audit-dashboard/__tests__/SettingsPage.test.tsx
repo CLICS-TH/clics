@@ -31,6 +31,11 @@ jest.mock('@/components/LocalAiCapacityCard', () => ({
 
 import SettingsPage from '@/app/admin/settings/page';
 
+// The suite renders in the default language, Thai (#551: one language at a time); the English render is the
+// last describe. A Thai phrase followed by " / " and an English word is the stacked pair it never shows.
+const STACKED = /[\u0E00-\u0E7F][^/]* \/ [^/\u0E00-\u0E7F]*[A-Za-z]{3,}/;
+const SAVE_FAILED = 'บันทึกไม่สำเร็จ การตั้งค่าไม่เปลี่ยนแปลง';
+
 type Patch = (body: Record<string, unknown>) => Promise<unknown>;
 // Echoes the write back, which is what the API does on success.
 const echo = (usage: Record<string, unknown>): Patch => (body) => Promise.resolve({ ...usage, ...body });
@@ -47,7 +52,7 @@ const patches = () => mockApiFetch.mock.calls.filter(([, init]) => init?.method 
 const gets = () => mockApiFetch.mock.calls.filter(([path, init]) => path === '/admin/usage-settings' && !init?.method);
 
 async function group() {
-  const g = await screen.findByRole('radiogroup', { name: 'Minimum auditors per PLE' });
+  const g = await screen.findByRole('radiogroup', { name: 'ผู้ตรวจขั้นต่ำต่อ PLE' });
   // Enabled once /admin/usage-settings has loaded.
   await waitFor(() => expect(within(g).getAllByRole('radio')[0]).toBeEnabled());
   return { g, radios: within(g).getAllByRole('radio') };
@@ -74,11 +79,14 @@ describe('settings — access and layout', () => {
     wire({});
     render(<SettingsPage />);
     expect(screen.getByRole('region', { name: 'AI' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: /^กติกา/ })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: /^ส่งออก/ })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'กติกา' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'ส่งออก' })).toBeInTheDocument();
     // Model Lock links to /admin/settings#ai-provider.
     expect(document.getElementById('ai-provider')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId('capacity-usage')).toHaveTextContent('loaded'));
+    expect(screen.getByRole('heading', { level: 1, name: 'การตั้งค่า' })).toBeInTheDocument();
+    // One language at a time (#551): no "ไทย / English" pair anywhere on the page.
+    expect(document.body.textContent).not.toMatch(STACKED);
   });
 });
 
@@ -89,6 +97,7 @@ describe('settings — a failed load', () => {
     const alert = await screen.findByTestId('settings-load-error');
     expect(alert).toHaveAttribute('role', 'alert');
     expect(alert).toHaveTextContent('Supabase unreachable');
+    expect(alert).toHaveTextContent('โหลดการตั้งค่าไม่สำเร็จ');
 
     const switches = screen.getAllByRole('switch');
     expect(switches).toHaveLength(5);
@@ -96,7 +105,7 @@ describe('settings — a failed load', () => {
       expect(s).toBeDisabled();
       expect(s).toHaveAttribute('aria-checked', 'false');
     }
-    const radios = within(screen.getByRole('radiogroup', { name: 'Minimum auditors per PLE' })).getAllByRole('radio');
+    const radios = within(screen.getByRole('radiogroup', { name: 'ผู้ตรวจขั้นต่ำต่อ PLE' })).getAllByRole('radio');
     for (const r of radios) {
       expect(r).toBeDisabled();
       expect(r).toHaveAttribute('aria-checked', 'false');
@@ -216,7 +225,7 @@ describe('settings — Minimum auditors per PLE radiogroup', () => {
     const { g, radios } = await group();
     radios[0].focus();
     fireEvent.keyDown(g, { key: 'ArrowRight' });
-    await waitFor(() => expect(mockToast).toHaveBeenCalledWith(expect.stringContaining('Could not save'), 'error'));
+    await waitFor(() => expect(mockToast).toHaveBeenCalledWith(`${SAVE_FAILED} (nope)`, 'error'));
     expect(radios[0]).toHaveAttribute('aria-checked', 'true');
     expect(radios[1]).toHaveFocus();
     expect(radios[1]).not.toHaveAttribute('aria-disabled');
@@ -234,13 +243,13 @@ describe('settings — Minimum auditors per PLE radiogroup', () => {
   });
 });
 
-// [usage-settings key, the switch's accessible name: its row title, Thai then English (BiLabel)]
-const SWITCHES: [string, RegExp][] = [
-  ['pilot_test_mode', /^โหมดทดสอบ Pilot$/],
-  ['clinical_artifacts_enabled', /^รายงานคลินิกแบบ artifact$/],
-  ['peer_calibration_enabled', /^การปรับเทียบระหว่างผู้ประเมิน$/],
-  ['hold_result_until_audited', /^ระงับผลจนกว่าผู้ตรวจจะให้คะแนน$/],
-  ['calibration_reveal_locked', /^ปิดการเผยคะแนน AI ตลอดรอบสอบเทียบ$/],
+// [usage-settings key, the switch's accessible name (its row title, ai.rule), the start of its description (ai.ruleDesc)]
+const SWITCHES: [string, RegExp, RegExp][] = [
+  ['pilot_test_mode', /^โหมดทดสอบ Pilot$/, /^PLE ใหม่เป็นเซสชันทดสอบ ไม่นับในข้อมูลจริง/],
+  ['clinical_artifacts_enabled', /^รายงานคลินิกแบบ artifact$/, /^AI แสดงตาราง DDx แผนการรักษา/],
+  ['peer_calibration_enabled', /^การปรับเทียบระหว่างผู้ประเมิน$/, /^มอบหมาย PLE เดียวกันให้ผู้ประเมินหลายคน/],
+  ['hold_result_until_audited', /^ระงับผลจนกว่าผู้ตรวจจะให้คะแนน$/, /^แพทย์ไม่เห็นคะแนน PIS-7 จนกว่าผู้ตรวจจะส่งคะแนน/],
+  ['calibration_reveal_locked', /^ปิดการเผยคะแนน AI ตลอดรอบสอบเทียบ$/, /^ผู้ตรวจไม่เห็นคะแนน AI การสนทนากับ AI/],
 ];
 
 async function sw(name: RegExp) {
@@ -254,9 +263,10 @@ describe('settings — the five rule switches', () => {
   it('lists the five rules, each switch described by its own line', async () => {
     wire({});
     render(<SettingsPage />);
-    for (const [, name] of SWITCHES) {
+    for (const [, name, desc] of SWITCHES) {
       const b = await sw(name);
-      expect(b).toHaveAccessibleDescription(/•/);
+      expect(b).toHaveAccessibleDescription(desc);
+      expect(b).not.toHaveAccessibleDescription(/[A-Za-z]{3,} [a-z]{3,} [a-z]{3,}/);   // one language: no English sentence
     }
     expect(screen.getAllByRole('switch')).toHaveLength(5);
   });
@@ -292,7 +302,7 @@ describe('settings — the five rule switches', () => {
     const b = await sw(name);
     b.focus();
     fireEvent.click(b);
-    await waitFor(() => expect(mockToast).toHaveBeenCalledWith(expect.stringContaining('Could not save'), 'error'));
+    await waitFor(() => expect(mockToast).toHaveBeenCalledWith(`${SAVE_FAILED} (nope)`, 'error'));
     await waitFor(() => expect(b).not.toHaveAttribute('aria-disabled'));
     expect(b).toHaveAttribute('aria-checked', 'true');
     expect(b).toHaveFocus();
@@ -303,7 +313,7 @@ describe('settings — the five rule switches', () => {
     render(<SettingsPage />);
     const b = await sw(SWITCHES[0][1]);
     fireEvent.click(b);
-    await waitFor(() => expect(mockToast).toHaveBeenCalledWith(expect.stringContaining('different value'), 'error'));
+    await waitFor(() => expect(mockToast).toHaveBeenCalledWith('บันทึกแล้ว แต่เซิร์ฟเวอร์รายงานค่าที่ต่างจากที่ตั้ง กรุณารีโหลดหน้า', 'error'));
     expect(b).toHaveAttribute('aria-checked', 'false');
   });
 
@@ -332,9 +342,9 @@ describe('settings — export', () => {
     wire({});
     mockApiDownload.mockResolvedValue({});
     render(<SettingsPage />);
-    fireEvent.click(screen.getByRole('button', { name: 'ดาวน์โหลด / Download' }));
+    fireEvent.click(screen.getByRole('button', { name: 'ดาวน์โหลด' }));
     await waitFor(() => expect(mockApiDownload).toHaveBeenCalledWith('/admin/export.xlsx', 'clics-export.xlsx'));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'ดาวน์โหลด / Download' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'ดาวน์โหลด' })).toBeEnabled());
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -342,7 +352,74 @@ describe('settings — export', () => {
     wire({});
     mockApiDownload.mockResolvedValue({ error: 'Export failed (500)' });
     render(<SettingsPage />);
-    fireEvent.click(screen.getByRole('button', { name: 'ดาวน์โหลด / Download' }));
+    fireEvent.click(screen.getByRole('button', { name: 'ดาวน์โหลด' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Export failed (500)');
+  });
+});
+
+describe('settings — in English', () => {
+  beforeAll(() => document.documentElement.setAttribute('lang', 'en'));
+  afterAll(() => document.documentElement.removeAttribute('lang'));
+  // [key, row title, the start of its description]
+  const EN: [string, string, RegExp][] = [
+    ['pilot_test_mode', 'Pilot test mode', /^New PLEs are test sessions outside the real data/],
+    ['clinical_artifacts_enabled', 'Clinical artifacts', /^The AI puts differential tables, care plans and decision flowcharts/],
+    ['peer_calibration_enabled', 'Peer calibration', /^A PLE can go to several auditors/],
+    ['hold_result_until_audited', 'Hold result until audited', /^Physicians see no PIS-7 score until an auditor has scored that PLE/],
+    ['calibration_reveal_locked', 'Lock AI reveal for the round', /^Auditors see no AI score, AI discussion, peer average or AI agreement/],
+  ];
+
+  it('names the sections, the rules and the export in English, with no Thai on the page', async () => {
+    wire({ min_auditors_per_cle: 2 });
+    render(<SettingsPage />);
+    await waitFor(() => expect(screen.getByTestId('capacity-usage')).toHaveTextContent('loaded'));
+    expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'AI' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Rules' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Export' })).toBeInTheDocument();
+    const g = screen.getByRole('radiogroup', { name: 'Minimum auditors per PLE' });
+    expect(g).toHaveAccessibleDescription(/^A target, not a gate/);
+    await waitFor(() => expect(within(g).getByRole('radio', { name: '2' })).toHaveAttribute('aria-checked', 'true'));
+    for (const [, name, desc] of EN) {
+      const b = screen.getByRole('switch', { name });
+      await waitFor(() => expect(b).toBeEnabled());
+      expect(b).toHaveAccessibleDescription(desc);
+    }
+    expect(screen.getAllByRole('switch')).toHaveLength(5);
+    expect(screen.getByText('Pilot data (XLSX)')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Download' })).toBeEnabled();
+    expect(document.body.textContent).not.toMatch(/[\u0E00-\u0E7F]/);
+  });
+
+  it('says a failed load in English, with an English Retry', async () => {
+    wire({ error: 'Supabase unreachable', httpStatus: 503 });
+    render(<SettingsPage />);
+    const alert = await screen.findByTestId('settings-load-error');
+    expect(alert).toHaveTextContent('Could not load the settings.');
+    expect(alert).toHaveTextContent('Supabase unreachable');
+    expect(alert).toHaveTextContent(/stay locked, and do not show the saved values/);
+    expect(within(alert).getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/[\u0E00-\u0E7F]/);
+  });
+
+  it('says a failed save, with or without a reason, and a differing echo, in English', async () => {
+    wire({ pilot_test_mode: true }, () => Promise.resolve({ error: 'nope' }));
+    let r = render(<SettingsPage />);
+    fireEvent.click(await sw(/^Pilot test mode$/));
+    await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Could not save — the setting was not changed. (nope)', 'error'));
+    r.unmount();
+
+    mockToast.mockReset();
+    wire({ pilot_test_mode: true }, () => Promise.resolve(undefined));
+    r = render(<SettingsPage />);
+    fireEvent.click(await sw(/^Pilot test mode$/));
+    await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Could not save — the setting was not changed.', 'error'));
+    r.unmount();
+
+    mockToast.mockReset();
+    wire({ pilot_test_mode: false }, () => Promise.resolve({ pilot_test_mode: false }));
+    render(<SettingsPage />);
+    fireEvent.click(await sw(/^Pilot test mode$/));
+    await waitFor(() => expect(mockToast).toHaveBeenCalledWith(expect.stringContaining('different value'), 'error'));
   });
 });
