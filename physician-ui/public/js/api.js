@@ -91,14 +91,26 @@ async function apiFetch(path, options = {}) {
   // would throw here and leave the caller's awaited button dead/disabled. Return the { error } shape
   // callers already branch on.
   try {
-    return await res.json();
+    return withHttpStatus(await res.json(), res.status);
   } catch {
     return { error: 'เซิร์ฟเวอร์ขัดข้องชั่วคราว กรุณาลองใหม่ / Server error — please try again.', code: 'bad_response' };
   }
 }
 
+// The HTTP status of an answer, readable as `body.httpStatus` so a caller can tell a refusal from a reply
+// whatever the body holds. For a streamed turn it is the status the `done` event carries: the stream itself
+// is always 200, and the route's real status travels in the event (backend/src/lib/sse.js). Not enumerable,
+// so the body still spreads, serialises and compares exactly as the server sent it.
+function withHttpStatus(body, status) {
+  if (body && typeof body === 'object' && Number.isFinite(status)) {
+    try { Object.defineProperty(body, 'httpStatus', { value: status, enumerable: false, configurable: true }); } catch {}
+  }
+  return body;
+}
+
 // Read a server-sent event stream: every named event but `done` (`delta` / `replace` / `status`) goes to
-// onEvent in order, and the final `done` event ({ status, body }) resolves with its body. A stream that
+// onEvent in order, and the final `done` event ({ status, body }) resolves with its body, the event's status
+// on it as `httpStatus` (a refusal after the stream opened arrives this way). A stream that
 // breaks off before `done` is the same "no answer came back" as a dropped request (code network_error):
 // the turn may or may not have been stored, and the caller settles it the same way.
 async function readEventStream(res, onEvent) {
@@ -122,7 +134,8 @@ async function readEventStream(res, onEvent) {
         try { data = JSON.parse(raw); } catch { continue; }
         if (name === 'done') {
           try { reader.cancel(); } catch {}
-          return (data && data.body) || { error: 'เซิร์ฟเวอร์ขัดข้องชั่วคราว กรุณาลองใหม่ / Server error — please try again.', code: 'bad_response' };
+          if (data && data.body) return withHttpStatus(data.body, Number(data.status));
+          return { error: 'เซิร์ฟเวอร์ขัดข้องชั่วคราว กรุณาลองใหม่ / Server error — please try again.', code: 'bad_response' };
         }
         try { onEvent(name, data); } catch {}   // a rendering slip must never lose the turn's outcome
       }
@@ -184,6 +197,10 @@ window.api = {
   // Report an AI reply as wrong or unsafe (the CREC082 safety event log). body = { reason, note? }.
   // Resolves { ok: true } — deliberately nothing else; a repeat report answers the same.
   reportReply: (id, messageId, body) => apiFetch(`/ples/${id}/messages/${messageId}/report`, { method: 'POST', body }),
+  // Reply rating (spec #545): one thumbs up or thumbs down per AI reply, changeable and removable.
+  // rateReply -> 200 { rating }; clearReplyRating -> 204 (resolves null). Anything else is a failure.
+  rateReply: (id, messageId, rating) => apiFetch(`/ples/${id}/messages/${messageId}/rating`, { method: 'PUT', body: { rating } }),
+  clearReplyRating: (id, messageId) => apiFetch(`/ples/${id}/messages/${messageId}/rating`, { method: 'DELETE' }),
   endPle: (id, body) => apiFetch(`/ples/${id}/end`, { method: 'POST', body }),
   // CREC082 ICF §3 step 3. Submitting (or skipping) the reflection is what releases a session from
   // 'ended' into screening — the reflection is part of what gets screened.

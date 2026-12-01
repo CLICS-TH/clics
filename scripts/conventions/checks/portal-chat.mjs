@@ -1,33 +1,39 @@
 // Portal chat (/ple-chat). Rows: docs/convention-checklist.md, ids portal-chat/*.
-import { PENDING } from '../lib/checklist.mjs';
 import { json, stream } from '../lib/portal.mjs';
-import { assertControlFloors } from '../lib/floors.mjs';
+import { assertControlFloors, assertTextFloor } from '../lib/floors.mjs';
 
 const ID = 'conv';
-const REPLY = 'Consider the time course first.\n\n```\nqSOFA >= 2\n```';
+const COMPLAINT = 'ผู้ป่วยชาย 60 ปี <b>ไข้สูง</b> และสับสนมา 2 วัน';
+const CODE = 'if (qSOFA >= 2) {\n  lactate();\n\n  cultures(2);\n}';
+const REPLY = 'Consider the time course first.\n\n```js\n' + CODE + '\n```';
+const now = () => new Date().toISOString();
 const ple = () => ({
-  id: ID, status: 'active', title: 'Convention check', turn_count: 1, token_count: 0,
+  id: ID, status: 'active', title: 'Convention check', chief_complaint: COMPLAINT, turn_count: 1, token_count: 0,
   transcript: { used: 1, limit: 100, pct: 1, warn: false },
   messages: [
-    { id: 'm1', role: 'physician', content: 'ผู้ป่วยชาย 60 ปี ไข้และสับสน', refs: [], socratic_question: null, created_at: new Date().toISOString(), client_turn_id: 'k1' },
-    { id: 'm2', role: 'assistant', content: REPLY, refs: [], socratic_question: null, created_at: new Date().toISOString() },
+    { id: 'm1', role: 'physician', content: 'ผู้ป่วยชาย 60 ปี ไข้และสับสน', refs: [], socratic_question: null, created_at: now(), client_turn_id: 'k1' },
+    { id: 'm2', role: 'assistant', content: REPLY, refs: [], socratic_question: null, created_at: now(), rating: null },
   ],
 });
-const doneBody = (content) => ({ content, refs: [], socratic_question: null, message_id: 'm9', turn_count: 2, token_count: 0 });
+const doneBody = (content, id = 'm9') => ({ content, refs: [], socratic_question: null, ...(id ? { message_id: id } : {}), turn_count: 2, token_count: 0 });
 
-// The stub API for one chat page: GET the PLE, and POST a turn answered by `reply` (or a short JSON reply).
-// Returns the list of turns posted, so a check can see whether a key press sent one.
-function chatApi(portal, reply) {
+// The stub API for one chat page: GET the PLE (`store`, kept across reloads), and POST a turn answered by
+// `reply` (or a short JSON reply). `over(req, res, path)` answers anything else first when it returns true.
+// Returns the turns posted, every request seen, and the store.
+function chatApi(portal, reply, { store = ple(), over = null } = {}) {
   const posted = [];
+  const seen = [];
   portal.setApi(async (req, res, path) => {
-    if (path === `/ples/${ID}` && req.method === 'GET') return json(res, 200, ple());
+    seen.push({ method: req.method, path, body: req.body });
+    if (over && await over(req, res, path)) return;
+    if (path === `/ples/${ID}` && req.method === 'GET') return json(res, 200, store);
     if (path === `/ples/${ID}/message` && req.method === 'POST') {
       posted.push(req.body);
       return reply ? reply(req, res) : json(res, 200, doneBody('Noted.'));
     }
     return json(res, 200, {});
   });
-  return posted;
+  return Object.assign(posted, { seen, store });
 }
 
 async function openChat(portal, opts) {
@@ -44,6 +50,9 @@ async function composerFloors(portal) {
 }
 
 const settle = (ms = 400) => new Promise((r) => setTimeout(r, ms));
+const fail = (msg) => { throw new Error(msg); };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 // Controls inside `root`: buttons and fields, and links other than those in a reply's own text and references
 // (a reply may cite a source). A focusable scroller around a wide code block or table is not a control.
@@ -56,9 +65,116 @@ async function controlsIn(page, root) {
     .map((el) => ({ tag: el.tagName, name: (el.getAttribute('aria-label') || el.textContent || '').trim().replace(/\s+/g, ' '), inPhysician: !!el.closest('.msg-physician, .msg-user') })));
 }
 
-const ALLOWED_REPLY_ACTIONS = [/คัดลอก|copy/i, /รายงาน|report/i];
+// The controls a reply may offer, by accessible name, exactly: Copy, Report, the code block's copy, thumbs up
+// and thumbs down. Anything else in the conversation fails no-edit-regenerate and no-chat-chips.
+const NAMES = {
+  copy: 'คัดลอก / Copy',
+  report: 'รายงานคำตอบนี้ว่าไม่ถูกต้องหรือไม่ปลอดภัย / Report this reply as wrong or unsafe',
+  codeCopy: 'คัดลอกโค้ด / Copy code',
+  up: 'คำตอบนี้มีประโยชน์ / Good response',
+  down: 'คำตอบนี้ไม่มีประโยชน์ / Bad response',
+};
+const ALLOWED_REPLY_ACTIONS = new Set(Object.values(NAMES));
+const byName = (page, name) => page.getByRole('button', { name, exact: true });
 // The composer holds the box and Send; anything else in it is reported.
 const beyondBoxAndSend = (controls) => controls.filter((c) => c.tag !== 'TEXTAREA' && !/send|ส่ง/i.test(c.name));
+
+// Contrast floor (DESIGN.md: 4.5:1) of every element `selector` matches: its text colour over the page's
+// backgrounds beneath it, composited. Throws under the floor; a selector that matches nothing throws too.
+// CONVENTIONS_CONTRAST=1 prints each measured pair.
+async function assertContrast(page, selector, what) {
+  const found = await page.locator(selector).evaluateAll((els) => els.map((el) => {
+    const parse = (c) => { const m = c.match(/[\d.]+/g).map(Number); return { r: m[0], g: m[1], b: m[2], a: m[3] ?? 1 }; };
+    const over = (top, under) => ({ r: top.r * top.a + under.r * (1 - top.a), g: top.g * top.a + under.g * (1 - top.a), b: top.b * top.a + under.b * (1 - top.a), a: 1 });
+    const lum = ({ r, g, b }) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+    const chain = [];
+    for (let n = el; n; n = n.parentElement) chain.unshift(n);
+    let bg = { r: 255, g: 255, b: 255, a: 1 };
+    for (const n of chain) { const c = parse(getComputedStyle(n).backgroundColor); if (c.a > 0) bg = over(c, bg); }
+    const fg = over(parse(getComputedStyle(el).color), bg);
+    const [hi, lo] = [lum(fg), lum(bg)].sort((a, b) => b - a);
+    return { ratio: Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100, text: (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 30) };
+  }));
+  if (!found.length) fail(`contrast: ${selector} matches no element`);
+  const theme = await page.evaluate(() => document.documentElement.getAttribute('data-theme') || 'light');
+  if (process.env.CONVENTIONS_CONTRAST) console.log(`  contrast ${what} (${theme}): ${[...new Set(found.map((f) => f.ratio))].join(', ')}`);
+  const low = found.filter((f) => f.ratio < 4.5);
+  if (low.length) fail(`contrast: ${what} "${low[0].text}" is ${low[0].ratio}:1 in the ${theme} theme, floor 4.5:1`);
+}
+// The same chat page in the dark theme (the stored preference is "system", so the page follows the browser).
+async function openDark(portal, opts) {
+  const page = await openChat(portal, opts);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.reload({ waitUntil: 'load' });
+  await page.locator('.msg-assistant').first().waitFor();
+  if (await page.evaluate(() => document.documentElement.getAttribute('data-theme')) !== 'dark') fail('the page did not take the dark theme');
+  return page;
+}
+
+// A streamed turn, written event by event: [name, data, pause before it in ms].
+async function sse(res, events) {
+  res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+  for (const [name, data, wait] of events) {
+    if (wait) await settle(wait);
+    res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
+  }
+  res.end();
+}
+// Every value #chatLive takes from here on is kept in window.__live.
+const watchLive = (page) => page.evaluate(() => {
+  window.__live = [];
+  const n = document.getElementById('chatLive');
+  new MutationObserver(() => { if (n.textContent) window.__live.push(n.textContent); }).observe(n, { childList: true, characterData: true, subtree: true });
+});
+const said = (page, text) => page.evaluate((t) => window.__live.filter((x) => x.includes(t)).length, text);
+const send = async (page, text) => { await page.fill('#input', text); await page.click('#sendBtn'); };
+const lastNotice = async (page) => ((await page.locator('#messages .msg-system').last().innerText()).replace(/\s+/g, ' ').trim());
+
+// Every refusal POST /ples/:id/message can answer with (backend routes/ples.js: the route, replayKeyedTurn,
+// requireConsent; middleware/auth.js), as the server sends it. `own` is a piece of the page's own line for the
+// code; `retry` whether the notice offers Retry; `link` where its action leads; `locks` the composer; `settles`
+// = an unknown outcome, which the page reads back instead of showing a refusal (answered before a stream opens).
+const SERVER = (code) => `SERVER SENTENCE FOR ${code}`;
+const REFUSALS = [
+  { code: 'consent_required', status: 403, own: 'Informed consent is needed before you can send a message.', retry: false, link: '/dashboard' },
+  { code: 'budget_exceeded', status: 403, extra: { reason: 'cost' }, own: 'AI usage limit reached', retry: false },
+  { code: 'transcript_limit_reached', status: 403, extra: { used: 100, limit: 100 }, own: 'This conversation has reached its length limit', retry: false, locks: true },
+  { code: 'ai_busy', status: 503, extra: { retry_after_s: 20 }, own: 'AI is busy — try again in 20 s', retry: false },
+  { code: 'ai_unavailable', status: 503, own: 'AI temporarily unavailable, your session is saved.', retry: true },
+  { code: 'deidentify_unavailable', status: 503, extra: { retry_after_s: 5 }, own: 'The service is temporarily unavailable and this message was not sent.', retry: true },
+  { code: 'rimpl_unavailable', status: 502, own: 'Could not reach the AI service, so this message was not saved.', retry: true },
+  { code: 'ple_not_active', status: 409, own: 'This session has ended, so this message was not saved.', retry: false, link: `/ple-result?id=${ID}` },
+  { code: 'turn_claim_failed', status: 500, own: 'Could not start sending this message, and nothing was saved.', retry: true },
+  { code: 'turn_lookup_failed', status: 500, own: 'Could not check the status of this message.', retry: true },
+  { code: 'turn_repair_failed', status: 500, own: 'Could not save the reply to this message.', retry: true },
+  { code: 'turn_id_reused', status: 409, own: 'This message could not be sent. Press Retry to send it again.', retry: true },
+  { code: 'pending', status: 403, own: 'Your account is waiting for approval, so messages cannot be sent yet.', retry: false },
+  { code: 'deactivated', status: 403, own: 'This account has been deactivated', retry: false },
+  { code: 'turn_pending', status: 202, extra: { pending: true, retry_after_s: 3 }, own: 'Checking whether your message was saved', settles: true },
+  { code: 'turn_incomplete', status: 409, own: 'Checking whether your message was saved', settles: true },
+];
+// Refusals with no entry on the page: an unknown code and the route's code-less answers show the server's own
+// sentence; a validation object shows its fields as text; only an answer with nothing readable shows the generic line.
+const UNLISTED = [
+  { status: 418, body: { code: 'teapot', error: 'A new refusal the page does not know.' }, want: /^A new refusal the page does not know\.$/ },
+  { status: 400, body: { error: 'PLE not active' }, want: /^PLE not active$/ },
+  { status: 500, body: { error: 'Failed to save the message. Please try again.' }, want: /^Failed to save the message\. Please try again\.$/ },
+  { status: 400, body: { error: { formErrors: [], fieldErrors: { message: ['String must contain at most 4000 character(s)'] } } }, want: /The message was not accepted: message: String must contain at most 4000 character\(s\)$/ },
+  { status: 500, body: { oops: true }, want: /Something went wrong — please try again\.$/ },
+];
+const GENERIC = 'Something went wrong';
+const TYPED = 'What should I check next?';
+// One refused turn on a fresh page: as a plain HTTP answer, or as the last event of a stream that had opened.
+async function refuse(portal, { status, body }, streamed, opts) {
+  const posted = chatApi(portal, (req, res) => (streamed
+    ? sse(res, [['status', { phase: 'thinking' }, 0], ['done', { status, body }, 150]])
+    : json(res, status, body)));
+  const page = await openChat(portal, opts);
+  await send(page, TYPED);
+  await page.locator('#messages .msg-system').first().waitFor({ timeout: 5000 });
+  await page.locator('#messages .typing-dots').waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
+  return { page, posted };
+}
 
 export default {
   // Replies arrive as they are written.
@@ -128,8 +244,10 @@ export default {
     const controls = await controlsIn(page, '#messages');
     const physician = controls.filter((c) => c.inPhysician);
     if (physician.length) throw new Error(`a physician message has controls: ${physician.map((c) => c.name).join(', ')}`);
-    const extra = controls.filter((c) => !c.inPhysician && !ALLOWED_REPLY_ACTIONS.some((re) => re.test(c.name)));
-    if (extra.length) throw new Error(`a reply offers controls beyond Copy and Report: ${extra.map((c) => c.name || c.tag).join(', ')}`);
+    const extra = controls.filter((c) => !c.inPhysician && !ALLOWED_REPLY_ACTIONS.has(c.name));
+    if (extra.length) throw new Error(`a reply offers controls beyond Copy, Report, the code copy and the rating: ${extra.map((c) => c.name || c.tag).join(', ')}`);
+    // Every allowed control is there, so the list above was not empty by accident.
+    for (const name of ALLOWED_REPLY_ACTIONS) if (!controls.some((c) => c.name === name)) throw new Error(`the stored reply does not offer "${name}"`);
   },
 
   // Deliberate deviation: no Stop. While a reply streams, the composer holds only the box and a disabled Send.
@@ -158,7 +276,7 @@ export default {
   },
 
   // Deliberate deviation: no suggestion chips inside the chat. After a reply lands, the conversation holds no
-  // control but a reply's Copy and Report.
+  // control but a reply's own actions (ALLOWED_REPLY_ACTIONS).
   'portal-chat/no-chat-chips': async ({ portal }) => {
     chatApi(portal);
     const page = await openChat(portal);
@@ -167,13 +285,395 @@ export default {
     await page.locator('#messages').getByText('Noted.').waitFor();
     await settle();
     const controls = await controlsIn(page, '#messages');
-    const chips = controls.filter((c) => !ALLOWED_REPLY_ACTIONS.some((re) => re.test(c.name)));
+    const chips = controls.filter((c) => !ALLOWED_REPLY_ACTIONS.has(c.name));
     if (chips.length) throw new Error(`the conversation offers: ${chips.map((c) => c.name || c.tag).join(', ')}`);
   },
 
-  'portal-chat/centred-column': PENDING,
-  'portal-chat/thinking-indicator': PENDING,
-  'portal-chat/code-copy': PENDING,
-  'portal-chat/reply-rating': PENDING,
-  'portal-chat/reply-copy': PENDING,
+  // One centred column, the composer aligned to it; the chief complaint is a case card above the conversation,
+  // not a message, and is never sent.
+  'portal-chat/centred-column': async ({ portal }) => {
+    // A conversation long enough to scroll, so the column is measured with a scrollbar in the list.
+    const long = ple();
+    for (let i = 0; i < 8; i++) {
+      long.messages.push({ id: 'p' + i, role: 'physician', content: 'คำถามต่อเนื่อง ' + 'lorem ipsum dolor sit amet '.repeat(12), refs: [], socratic_question: null, created_at: now(), client_turn_id: 'kk' + i });
+      long.messages.push({ id: 'a' + i, role: 'assistant', content: 'คำตอบ ' + 'lorem ipsum dolor sit amet consectetur '.repeat(20), refs: [], socratic_question: null, created_at: now(), rating: null });
+    }
+    const posted = chatApi(portal, null, { store: long });
+    const page = await openChat(portal);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await settle(300);
+    const measure = () => page.evaluate(() => {
+      const box = (n) => { const r = n.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width, top: r.top, bottom: r.bottom }; };
+      const list = document.getElementById('messages');
+      const bubbles = [...list.querySelectorAll('.msg-physician, .msg-assistant')].map(box);
+      return { vw: window.innerWidth, card: box(document.getElementById('caseCard')), composer: box(document.querySelector('.composer')), list: box(list),
+        win: box(document.querySelector('.chat-window')), scrolls: list.scrollHeight > list.clientHeight + 50,
+        left: Math.min(...bubbles.map((b) => b.left)), right: Math.max(...bubbles.map((b) => b.right)),
+        pageScroll: document.scrollingElement.scrollHeight - window.innerHeight, sideways: document.documentElement.scrollWidth - window.innerWidth };
+    });
+    const wide = await measure();
+    const mid = (b) => (b.left + b.right) / 2;
+    if (!wide.scrolls) fail('the fixture conversation does not scroll, so the column was measured without a scrollbar');
+    if (wide.card.width > 762 || wide.card.width < 700) fail(`at 1440px the column is ${wide.card.width.toFixed(1)}px wide, expected about 760px`);
+    if (Math.abs(mid(wide.card) - mid(wide.win)) > 1) fail(`at 1440px the column is off centre by ${(mid(wide.card) - mid(wide.win)).toFixed(1)}px`);
+    if (Math.abs(wide.card.left - wide.composer.left) > 1 || Math.abs(wide.card.right - wide.composer.right) > 1) fail(`at 1440px the composer (${wide.composer.left.toFixed(1)}-${wide.composer.right.toFixed(1)}) is not aligned to the column (${wide.card.left.toFixed(1)}-${wide.card.right.toFixed(1)})`);
+    if (Math.abs(wide.left - wide.card.left) > 1 || Math.abs(wide.right - wide.card.right) > 1) fail(`at 1440px the messages span ${wide.left.toFixed(1)}-${wide.right.toFixed(1)}, the column ${wide.card.left.toFixed(1)}-${wide.card.right.toFixed(1)}`);
+    if (wide.list.width < wide.win.width - 4) fail('the scrolling list is narrower than the chat card; its scrollbar must stay at the card edge');
+    if (wide.pageScroll > 1 || wide.sideways > 0) fail(`at 1440px the page itself scrolls (${wide.pageScroll}px down, ${wide.sideways}px sideways)`);
+
+    // The case card: the chief complaint as stored text, labelled, not a message.
+    const card = await page.evaluate(() => {
+      const c = document.getElementById('caseCard'), t = c.querySelector('[data-content]'), s = getComputedStyle(c);
+      const list = document.getElementById('messages');
+      return { text: t && t.textContent, tags: c.querySelectorAll('b').length, label: c.textContent.replace(t ? t.textContent : '', '').trim(),
+        msg: !!c.closest('[class*="msg-"]') || !!c.querySelector('[class*="msg-"]'), controls: c.querySelectorAll('button, a, input, textarea').length,
+        first: list.firstElementChild === c, radius: [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius],
+        border: parseFloat(s.borderTopWidth), bg: s.backgroundColor, bubble: getComputedStyle(list.querySelector('.msg-physician')).backgroundColor, chip: c.querySelectorAll('.ai-chip').length };
+    });
+    if (card.text !== COMPLAINT || card.tags) fail(`the case card shows ${JSON.stringify(card.text)} (${card.tags} parsed tags), expected the chief complaint as text`);
+    if (!/อาการสำคัญ/.test(card.label) || !/Chief complaint/.test(card.label)) fail(`the case card is labelled "${card.label}"`);
+    if (card.msg || card.controls || card.chip) fail('the case card carries a message class, a speaker chip or a control');
+    if (!card.first) fail('the case card is not above the conversation');
+    if (new Set(card.radius).size !== 1 || card.border < 1 || card.bg === card.bubble) fail(`the case card is styled as a bubble: ${JSON.stringify(card)}`);
+    // It scrolls away with the conversation, and comes back.
+    const atEnd = await page.evaluate(() => { const l = document.getElementById('messages'); l.scrollTop = l.scrollHeight; return document.getElementById('caseCard').getBoundingClientRect().bottom <= l.getBoundingClientRect().top; });
+    if (!atEnd) fail('the case card stays on screen at the end of a long conversation; it must scroll with it');
+    // Never sent: the first turn after load carries only what the physician typed.
+    await send(page, TYPED);
+    await page.locator('#messages').getByText('Noted.').waitFor();
+    const body = posted[0] || {};
+    const { client_turn_id: key, ...rest } = body;
+    if (!same(rest, { message: TYPED, language: 'en', stream: true }) || !UUID.test(key || '')) fail(`the first POST carried ${JSON.stringify(body)}`);
+    const sentComplaint = posted.seen.filter((r) => r.method !== 'GET' && JSON.stringify(r.body || '').includes('ไข้สูง'));
+    if (sentComplaint.length) fail(`the chief complaint was sent to ${sentComplaint[0].path}`);
+    for (const p of [page, await openDark(portal)]) {
+      await assertContrast(p, '#caseCard .case-card-label', 'case card label');
+      await assertContrast(p, '#caseCard .case-card-text', 'case card text');
+    }
+
+    // Phone: full width, as before; the card's text against the floor; nothing scrolls but the list.
+    chatApi(portal, null, { store: long });
+    const phone = await openChat(portal, { phone: true });
+    const narrow = await phone.evaluate(() => {
+      const box = (n) => { const r = n.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width }; };
+      return { vw: window.innerWidth, card: box(document.getElementById('caseCard')), composer: box(document.querySelector('.composer')), win: box(document.querySelector('.chat-window')),
+        pageScroll: document.scrollingElement.scrollHeight - window.innerHeight, sideways: document.documentElement.scrollWidth - window.innerWidth };
+    });
+    // 16px of list padding and 16px of composer padding on each side of the card, and its 1px border.
+    if (narrow.card.width < narrow.win.width - 36 || narrow.composer.width < narrow.win.width - 36) fail(`at phone width the column is not full width: card ${narrow.card.width}px, composer ${narrow.composer.width}px in a ${narrow.win.width}px chat card`);
+    if (narrow.win.width < narrow.vw - 34) fail(`at phone width the chat card is ${narrow.win.width}px in a ${narrow.vw}px screen`);
+    if (narrow.pageScroll > 1 || narrow.sideways > 0) fail(`at phone width the page itself scrolls (${narrow.pageScroll}px down, ${narrow.sideways}px sideways)`);
+    await assertTextFloor(phone.locator('#caseCard'));
+  },
+
+  // A thinking indicator from send until the first content, streamed or whole, announced once per turn; and
+  // every refusal of a turn shows its own message.
+  'portal-chat/thinking-indicator': async ({ portal }) => {
+    const LINE = '#messages .typing-thinking';
+    const TH = 'กำลังคิด…', EN = 'Thinking…';
+    const shown = async (page) => {
+      const texts = await page.locator(LINE).evaluateAll((els) => els.filter((e) => e.getClientRects().length).map((e) => e.innerText.replace(/\s+/g, ' ').trim()));
+      return { count: texts.length, text: texts[0] || '', dots: await page.locator('#messages .typing-dots').count() };
+    };
+    // dots: the three dots sit above the line until the reply's own bubble opens (its first piece, even a blank one).
+    const up = async (page, when, dots = 1) => {
+      const s = await shown(page);
+      if (s.count !== 1 || !s.text.includes(TH) || !s.text.includes(EN) || s.dots !== dots) fail(`${when}: expected one visible "${TH} / ${EN}" line and ${dots} set(s) of dots, found ${JSON.stringify(s)}`);
+      if (/deeply|เชิงลึก/.test(s.text)) fail(`${when}: the line still reads "${s.text}"`);
+    };
+    // Streamed, one event at a time: the stub writes its next event only when the check lets it (go()).
+    const gates = [];
+    const held = () => new Promise((r) => gates.push(r));
+    const go = async () => { while (!gates.length) await settle(20); gates.shift()(); await settle(250); };
+    let n = 0;
+    chatApi(portal, async (req, res) => {
+      const text = `Streamed answer ${++n}.`;
+      const write = (name, data) => res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+      await held(); write('status', { phase: 'thinking' });
+      await held(); write('delta', { text: '\n' });
+      await held(); write('delta', { text: text.slice(0, 9) });
+      await held(); write('delta', { text: text.slice(9) }); write('done', { status: 200, body: doneBody(text, 's' + n) });
+      res.end();
+    });
+    const page = await openChat(portal, { phone: true });
+    await watchLive(page);
+    for (const turn of [1, 2]) {
+      await send(page, `question ${turn}`);
+      await settle(300);
+      await up(page, `streamed turn ${turn}, after send and before any server event`);
+      if (turn === 1) { await assertTextFloor(page.locator(LINE)); await assertContrast(page, `${LINE}, ${LINE} .bi-en`, 'thinking line'); }
+      await go();
+      await up(page, `streamed turn ${turn}, after status thinking`);
+      await go();
+      await up(page, `streamed turn ${turn}, after a whitespace-only piece`, 0);
+      await go();
+      await page.locator('#messages .msg-stream-body').getByText('Streamed').waitFor({ timeout: 3000 });
+      if ((await shown(page)).count) fail(`streamed turn ${turn}: the indicator is still up after the first content`);
+      await go();
+      await page.locator('#messages').getByText(`Streamed answer ${turn}.`).first().waitFor();
+      await page.locator('#messages .msg-streaming').waitFor({ state: 'detached' });
+      await settle(300);
+      if ((await shown(page)).count || await page.locator('#messages .typing-dots').count()) fail(`streamed turn ${turn}: the indicator outlived the reply`);
+      if (await said(page, EN) !== turn) fail(`streamed turn ${turn}: "${EN}" was announced ${await said(page, EN)} time(s) over ${turn} turn(s), expected once per turn`);
+    }
+    // Answered whole (plain JSON) after 1.5 s: the same indicator, and the "Still working…" line still comes.
+    chatApi(portal, async (req, res) => { await settle(1500); json(res, 200, doneBody('Whole answer.')); });
+    const whole = await openChat(portal);
+    await whole.evaluate(() => { window.AI_SLOW.afterMs = 600; });
+    await watchLive(whole);
+    await send(whole, 'question');
+    await settle(300);
+    await up(whole, 'whole turn, 300 ms after send');
+    await whole.locator('#messages .typing-note:not(.typing-thinking)').getByText('Still working…').waitFor({ timeout: 2000 });
+    await up(whole, 'whole turn, once the slow note is up');
+    await whole.locator('#messages').getByText('Whole answer.').waitFor();
+    await settle(300);
+    if ((await shown(whole)).count || await whole.locator('#messages .typing-dots').count()) fail('whole turn: the indicator outlived the reply');
+    if (await said(whole, EN) !== 1) fail(`whole turn: "${EN}" was announced ${await said(whole, EN)} time(s), expected once`);
+    const dark = await openDark(portal);
+    await send(dark, 'question');
+    await dark.locator(LINE).waitFor();
+    await assertContrast(dark, `${LINE}, ${LINE} .bi-en`, 'thinking line');
+
+    // Refusals: each code's own line, as a plain HTTP answer and as the last event of an open stream.
+    const lines = new Map();
+    for (const r of REFUSALS) for (const streamed of [false, true]) {
+      if (r.settles && streamed) continue;   // answered before the route can open a stream
+      const how = `${r.code} (${streamed ? 'streamed done event' : `HTTP ${r.status}`})`;
+      const { page: p } = await refuse(portal, { status: r.status, body: { error: SERVER(r.code), code: r.code, ...r.extra } }, streamed);
+      const text = await lastNotice(p);
+      if (!text.includes(r.own)) fail(`${how}: shown "${text}", expected its own line ("${r.own}")`);
+      if (!/[฀-๿]/.test(text)) fail(`${how}: "${text}" has no Thai`);
+      if (text.includes(GENERIC) || text.includes(SERVER(r.code))) fail(`${how}: shown the generic error or the server's sentence: "${text}"`);
+      const all = await p.locator('#messages').innerText();
+      if (all.includes(GENERIC)) fail(`${how}: the generic error is on the page`);
+      if (!r.settles) {
+        const seenAs = lines.get(text);
+        if (seenAs && seenAs !== r.code) fail(`${r.code} and ${seenAs} show the same line`);
+        lines.set(text, r.code);
+        const retry = await p.locator('#messages .msg-act-btn', { hasText: 'Retry' }).count();
+        if (retry !== (r.retry ? 1 : 0)) fail(`${how}: ${retry} Retry control(s), expected ${r.retry ? 1 : 0}`);
+        // Refused before anything was stored: the question comes off the screen. Retry: it stays.
+        const bubbles = await p.locator('#messages .msg-physician').count();
+        if (bubbles !== (r.retry ? 2 : 1)) fail(`${how}: ${bubbles} physician bubbles, expected ${r.retry ? 2 : 1}`);
+        const link = await p.locator('#messages .msg-system a[href]').evaluateAll((as) => as.map((a) => a.getAttribute('href')));
+        if (!same(link, r.link ? [r.link] : [])) fail(`${how}: links ${JSON.stringify(link)}, expected ${JSON.stringify(r.link ? [r.link] : [])}`);
+        if (r.locks ? !(await p.locator('#input').isDisabled()) : await p.inputValue('#input') !== TYPED) fail(`${how}: the composer is ${r.locks ? 'not locked' : `left with "${await p.inputValue('#input')}"`}`);
+      } else {
+        if (await p.locator('#messages .msg-act-btn', { hasText: 'Retry' }).count()) fail(`${how}: Retry offered before the episode was read back`);
+      }
+    }
+    for (const u of UNLISTED) for (const streamed of [false, true]) {
+      const how = `${JSON.stringify(u.body)} (${streamed ? 'streamed done event' : `HTTP ${u.status}`})`;
+      const { page: p } = await refuse(portal, u, streamed);
+      const text = (await lastNotice(p)).replace(/^ระบบ \/ System:\s*/, '').replace(/\s*ลองใหม่ \/ Retry.*$/, '');
+      if (!u.want.test(text)) fail(`${how}: shown "${text}", expected ${u.want}`);
+      if (/\[object Object\]|undefined/.test(text)) fail(`${how}: reads "${text}"`);
+      if (await p.locator('#messages .msg-act-btn', { hasText: 'Retry' }).count() !== 1) fail(`${how}: no Retry`);
+    }
+    // The controls a refusal adds, at phone width: the consent link and Retry, floors and contrast.
+    const consent = REFUSALS[0];
+    const { page: c } = await refuse(portal, { status: consent.status, body: { error: SERVER(consent.code), code: consent.code } }, false, { phone: true });
+    await assertControlFloors(c.locator('#messages .msg-system a[href="/dashboard"]'));
+    await assertContrast(c, '#messages .msg-system a[href="/dashboard"]', 'consent link');
+    await assertTextFloor(c.locator('#messages .msg-system').last());
+    if (await c.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) fail('the consent refusal overflows sideways at phone width');
+    await c.locator('#messages .msg-system a[href="/dashboard"]').click();
+    await c.waitForURL(portal.origin + '/dashboard');
+    const { page: f } = await refuse(portal, { status: 502, body: { error: 'x', code: 'rimpl_unavailable' } }, true, { phone: true });
+    await assertControlFloors(f.locator('#messages .msg-act-btn', { hasText: 'Retry' }));
+    await assertContrast(f, '#messages .msg-system .msg-act-btn span', 'Retry');
+  },
+
+  // Each code block has a copy button that copies the block's exact text.
+  'portal-chat/code-copy': async ({ portal }) => {
+    const SECOND = '  SELECT *\n\tFROM labs;';
+    const STREAMED = 'Two blocks.\n\n```\n' + CODE + '\n```\n\nAnd:\n\n```sql\n' + SECOND + '\n```';
+    chatApi(portal, (req, res) => stream(res, [STREAMED.slice(0, 40), STREAMED.slice(40)], doneBody(STREAMED), 300));
+    const page = await openChat(portal);
+    const clip = () => page.evaluate(() => navigator.clipboard.readText());
+    await watchLive(page);
+    // Loaded history: one block, one button, by its accessible name.
+    const button = byName(page, NAMES.codeCopy);
+    if (await button.count() !== 1 || await page.locator('#messages pre').count() !== 1) fail(`${await button.count()} "${NAMES.codeCopy}" button(s) for ${await page.locator('#messages pre').count()} code block(s)`);
+    await page.evaluate(() => navigator.clipboard.writeText('stale'));
+    await button.click();
+    await page.locator('.code-copy-btn', { hasText: 'Copied' }).waitFor({ timeout: 1000 });
+    if (await clip() !== CODE) fail(`the clipboard holds ${JSON.stringify(await clip())}, expected ${JSON.stringify(CODE)}`);
+    await page.waitForFunction(() => window.__live.some((t) => t.includes('Code copied')), null, { timeout: 2000 }).catch(() => fail('the copy was not announced through #chatLive'));
+    await button.waitFor({ timeout: 4000 });   // the short "copied" state ends
+    // A streamed reply: no button while it is written, one per block once it settles, each copying its own block.
+    await send(page, 'show me');
+    await page.locator('#messages .msg-streaming').waitFor();
+    if (await page.locator('#messages .msg-streaming button').count()) fail('the reply being written has a button');
+    await page.locator('#messages .msg-streaming').waitFor({ state: 'detached' });
+    const last = page.locator('#messages .msg-assistant').last();
+    if (await last.locator('pre').count() !== 2 || await last.locator('.code-copy-btn').count() !== 2) fail(`the settled reply has ${await last.locator('.code-copy-btn').count()} copy button(s) for ${await last.locator('pre').count()} blocks`);
+    for (const [i, want] of [CODE, SECOND].entries()) {
+      await last.locator('.code-copy-btn').nth(i).click();
+      await settle(100);
+      if (await clip() !== want) fail(`block ${i + 1}: the clipboard holds ${JSON.stringify(await clip())}, expected ${JSON.stringify(want)}`);
+    }
+    // The button is outside the part that scrolls sideways, and takes no part in the reply's Copy.
+    const inside = await page.locator('#messages .code-copy-btn').evaluateAll((bs) => bs.filter((b) => b.closest('.md-scroll, pre')).length);
+    if (inside) fail('a copy button sits inside the scrolling code');
+    await assertContrast(page, '#messages .code-copy-btn', 'code copy');
+    const dark = await openDark(portal, { phone: true });
+    await assertContrast(dark, '#messages .code-copy-btn', 'code copy');
+    await assertControlFloors(dark.locator('#messages .code-copy-btn'));
+    await dark.locator('#messages .code-copy-btn').tap();
+    await dark.locator('.code-copy-btn', { hasText: 'Copied' }).waitFor({ timeout: 1000 });
+    await assertContrast(dark, '#messages .code-copy-btn', 'code copy (copied)');
+    await assertControlFloors(dark.locator('#messages .code-copy-btn'));
+    if (await dark.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) fail('a code block overflows sideways at phone width');
+  },
+
+  // Thumbs up and thumbs down under each stored reply, against a stub of the spec's contract (#545):
+  //   PUT    /ples/:id/messages/:messageId/rating  { "rating": "up" | "down" }  -> 200 { "rating": … }
+  //   DELETE /ples/:id/messages/:messageId/rating                               -> 204
+  //   only an assistant message of that PLE, anything else 404; an invalid body 400;
+  //   GET /ples/:id carries rating: "up" | "down" | null on each assistant message.
+  'portal-chat/reply-rating': async ({ portal }) => {
+    const store = ple();
+    const calls = [];
+    let failing = false;
+    const contract = (req, res, path) => {
+      const m = /^\/ples\/([^/]+)\/messages\/([^/]+)\/rating$/.exec(path);
+      if (!m) return false;
+      calls.push({ method: req.method, path, body: req.body });
+      if (failing) { json(res, 500, { error: 'Database error' }); return true; }
+      const msg = m[1] === ID && store.messages.find((x) => x.id === m[2] && x.role === 'assistant');
+      if (!msg || !['PUT', 'DELETE'].includes(req.method)) { json(res, 404, { error: 'Not found' }); return true; }
+      if (req.method === 'DELETE') { msg.rating = null; res.writeHead(204).end(); return true; }
+      if (!req.body || !['up', 'down'].includes(req.body.rating) || Object.keys(req.body).length !== 1) { json(res, 400, { error: 'Invalid rating' }); return true; }
+      msg.rating = req.body.rating;
+      json(res, 200, { rating: msg.rating });
+      return true;
+    };
+    const api = () => chatApi(portal, (req, res) => {
+      // A new stored turn: its reply gets a message row, so it can be rated.
+      store.messages.push({ id: 'm8', role: 'physician', content: req.body.message, refs: [], socratic_question: null, created_at: now(), client_turn_id: req.body.client_turn_id });
+      store.messages.push({ id: 'm9', role: 'assistant', content: 'A streamed reply.', refs: [], socratic_question: null, created_at: now(), rating: null });
+      return stream(res, ['A streamed ', 'reply.'], doneBody('A streamed reply.'), 200);
+    }, { store, over: contract });
+    const RATING = `/ples/${ID}/messages/m2/rating`;
+    const pressed = (page, bubble = 0) => page.locator('#messages .msg-assistant').nth(bubble).locator('.msg-rate-btn').evaluateAll((bs) => bs.map((b) => `${b.dataset.rating}:${b.getAttribute('aria-pressed')}`).join(' '));
+    const expectState = async (page, want, when, bubble) => { await settle(250); const got = await pressed(page, bubble); if (got !== want) fail(`${when}: the thumbs read "${got}", expected "${want}"`); };
+    const expectCall = (want, when) => { const got = calls.splice(0); if (!same(got, want)) fail(`${when}: the page sent ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`); };
+    const NONE = 'up:false down:false', UP = 'up:true down:false', DOWN = 'up:false down:true';
+
+    api();
+    let page = await openChat(portal);
+    const thumbs = page.locator('#messages .msg-assistant').first().locator('.msg-rate-btn');
+    if (await thumbs.count() !== 2 || await byName(page, NAMES.up).count() !== 1 || await byName(page, NAMES.down).count() !== 1) fail('a stored reply needs one thumbs-up and one thumbs-down button, named');
+    const beside = await page.locator('#messages .msg-assistant').first().locator('.msg-actions > *').evaluateAll((els) => els.map((e) => (e.getAttribute('aria-label') || e.textContent).trim()));
+    if (!same(beside, [NAMES.copy, NAMES.report, NAMES.up, NAMES.down])) fail(`the reply's action row reads ${JSON.stringify(beside)}`);
+    await expectState(page, NONE, 'loaded with no rating');
+    // Set.
+    await byName(page, NAMES.up).click();
+    await expectState(page, UP, 'after thumbs up');
+    expectCall([{ method: 'PUT', path: RATING, body: { rating: 'up' } }], 'set');
+    // Thumbs down opens no form.
+    await byName(page, NAMES.down).click();
+    await expectState(page, DOWN, 'after thumbs down');
+    expectCall([{ method: 'PUT', path: RATING, body: { rating: 'down' } }], 'change');
+    if (await page.locator('.modal-overlay, [role=dialog], #messages form, #messages textarea').count()) fail('thumbs down opened a form');
+    // Restored from the message list after a reload.
+    page = await openChat(portal);
+    await expectState(page, DOWN, 'after a reload');
+    expectCall([], 'reload');
+    // Remove: pressing the pressed thumb.
+    await byName(page, NAMES.down).click();
+    await expectState(page, NONE, 'after pressing the pressed thumb');
+    expectCall([{ method: 'DELETE', path: RATING, body: null }], 'remove');
+    page = await openChat(portal);
+    await expectState(page, NONE, 'after a reload with the rating removed');
+    // A failed call puts the previous state back and says so: on set, on change and on remove.
+    const toastSays = async (when) => {
+      const t = page.locator('.toast', { hasText: 'Could not save your rating' });
+      await t.first().waitFor({ timeout: 2000 }).catch(() => fail(`${when}: no message told the physician the rating was not saved`));
+      if (await t.first().getAttribute('role') !== 'alert') fail(`${when}: the failure message is not an alert`);
+      await page.evaluate(() => document.querySelectorAll('.toast').forEach((n) => n.remove()));
+    };
+    failing = true;
+    await byName(page, NAMES.up).click();
+    await toastSays('failed set');
+    await expectState(page, NONE, 'after a failed set');
+    expectCall([{ method: 'PUT', path: RATING, body: { rating: 'up' } }], 'failed set');
+    failing = false;
+    await byName(page, NAMES.up).click();
+    await expectState(page, UP, 'set again');
+    calls.length = 0;
+    failing = true;
+    await byName(page, NAMES.down).click();
+    await toastSays('failed change');
+    await expectState(page, UP, 'after a failed change');
+    expectCall([{ method: 'PUT', path: RATING, body: { rating: 'down' } }], 'failed change');
+    await byName(page, NAMES.up).click();
+    await toastSays('failed remove');
+    await expectState(page, UP, 'after a failed remove');
+    expectCall([{ method: 'DELETE', path: RATING, body: null }], 'failed remove');
+    failing = false;
+    if (store.messages[1].rating !== 'up') fail(`the stub holds ${store.messages[1].rating}, expected up`);
+    // A rated older reply keeps its row visible; a streamed reply gets its thumbs when `done` gives its id.
+    const posted = api();
+    page = await openChat(portal);
+    await send(page, 'next');
+    await page.locator('#messages .msg-streaming').waitFor();
+    if (await page.locator('#messages .msg-streaming .msg-rate-btn').count()) fail('the reply being written already has thumbs');
+    await page.locator('#messages .msg-streaming').waitFor({ state: 'detached' });
+    await page.mouse.move(5, 5);
+    const older = await page.locator('#messages .msg-assistant').first().locator('.msg-actions').evaluate((n) => getComputedStyle(n).opacity);
+    if (older !== '1') fail(`a rated reply's action row has opacity ${older} once a newer reply arrives`);
+    await page.locator('#messages .msg-assistant').last().locator('.msg-rate-btn[data-rating="down"]').click();
+    await expectState(page, DOWN, 'the streamed reply, after thumbs down', 1);
+    expectCall([{ method: 'PUT', path: `/ples/${ID}/messages/m9/rating`, body: { rating: 'down' } }], 'the streamed reply');
+    if (Object.keys(posted[0]).sort().join() !== 'client_turn_id,language,message,stream') fail(`the turn carried ${JSON.stringify(posted[0])}`);
+    // A reply with no message row cannot be rated.
+    chatApi(portal, (req, res) => json(res, 200, doneBody('No row.', null)), { over: contract });
+    const bare = await openChat(portal);
+    await send(bare, 'next');
+    await bare.locator('#messages').getByText('No row.').waitFor();
+    if (await bare.locator('#messages .msg-assistant').last().locator('.msg-rate-btn').count()) fail('a reply with no message id offers thumbs');
+    // Floors and contrast, pressed and not, light and dark, at phone width.
+    api();
+    const phone = await openChat(portal, { phone: true });
+    await assertControlFloors(phone.locator('#messages .msg-rate-btn'));
+    await assertContrast(phone, '#messages .msg-rate-btn', 'thumbs');
+    const dark = await openDark(portal, { phone: true });
+    await assertControlFloors(dark.locator('#messages .msg-rate-btn'));
+    await assertContrast(dark, '#messages .msg-rate-btn', 'thumbs');
+    if (await dark.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) fail('the action row overflows sideways at phone width');
+  },
+
+  // Each AI reply has a Copy action that copies its text; the whole action row meets the floors.
+  'portal-chat/reply-copy': async ({ portal }) => {
+    chatApi(portal, (req, res) => stream(res, ['Second ', 'reply.'], doneBody('Second reply.'), 150));
+    const page = await openChat(portal);
+    const clip = () => page.evaluate(() => navigator.clipboard.readText());
+    await page.evaluate(() => navigator.clipboard.writeText('stale'));
+    await byName(page, NAMES.copy).click();
+    await page.locator('.toast', { hasText: 'Copied' }).waitFor({ timeout: 2000 });
+    if (await clip() !== REPLY) fail(`Copy put ${JSON.stringify(await clip())} on the clipboard, expected the reply as written`);
+    // A new reply gets its own Copy, which copies that reply.
+    await send(page, 'and then?');
+    await page.locator('#messages .msg-assistant').nth(1).locator('.msg-actions').waitFor();   // the settled reply, not the one being written
+    await page.locator('#messages').getByText('Second reply.').waitFor();
+    if (await byName(page, NAMES.copy).count() !== 2) fail(`${await byName(page, NAMES.copy).count()} Copy buttons for two replies`);
+    await page.locator('#messages .msg-assistant').last().getByRole('button', { name: NAMES.copy, exact: true }).click();
+    await settle(150);
+    if (await clip() !== 'Second reply.') fail(`the second Copy put ${JSON.stringify(await clip())} on the clipboard`);
+    // The physician's own message offers nothing.
+    if (await page.locator('#messages .msg-physician button, #messages .msg-physician a').count()) fail('a physician message has a control');
+    // The whole row (Copy, Report, thumbs up, thumbs down) at phone width: text size, touch target, contrast.
+    for (const open of [openChat, openDark]) {
+      const phone = await open(portal, { phone: true });
+      const row = phone.locator('#messages .msg-assistant .msg-actions .msg-act-btn');
+      if (await row.count() !== 4) fail(`the action row holds ${await row.count()} controls at phone width, expected Copy, Report and two thumbs`);
+      await assertControlFloors(row);
+      await assertContrast(phone, '#messages .msg-assistant .msg-actions .msg-act-btn, #messages .msg-assistant .msg-actions .msg-act-btn span', 'action row');
+      if (await phone.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) fail('the action row overflows sideways at phone width');
+    }
+  },
 };

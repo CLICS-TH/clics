@@ -119,8 +119,9 @@ const PORTAL_PAGES = [
   { path: '/ple-reflect?id=00000000-0000-4000-8000-000000000000', token: true },
   { path: '/identity', token: true },
   { path: '/acceptability', token: true }, { path: '/dashboard', token: true },
-  // /ple-new is not listed: it redirects to the start screen (/dashboard, above), and this audit reports a
-  // page that lands somewhere else as a ROUTE fault.
+  // /ple-new redirects to the start screen: `lands` names where, so the audit follows the redirect, scores the
+  // page it lands on, and still reports a ROUTE fault if it lands anywhere else (or stops redirecting).
+  { path: '/ple-new', token: true, lands: '/dashboard' },
   { path: '/lpdp', token: true },
   { path: '/payment', token: true }, { path: '/login', token: false },
   // Also carry class="sub" and were missed in the first pass — .sub is now a global rule,
@@ -424,7 +425,7 @@ let checked = 0;
 const only = (process.env.READABILITY_ONLY || '').split(',').map((s) => s.trim()).filter(Boolean);
 const wanted = (label) => !only.length || only.some((s) => label.includes(s));
 
-async function run(url, label, token, manualLang, { role = null, expect = [], widths = WIDTHS } = {}) {
+async function run(url, label, token, manualLang, { role = null, expect = [], widths = WIDTHS, lands = null } = {}) {
   if (!wanted(label)) return;
   for (const { w, h } of widths) {
     for (const theme of THEMES) {
@@ -471,6 +472,8 @@ async function run(url, label, token, manualLang, { role = null, expect = [], wi
         // slow stylesheet stalls domcontentloaded. Retried once before it counts as an error.
         await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 })
           .catch(() => page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 }));
+        // A page that redirects in the browser: wait for the page it names, so that is the one measured.
+        if (lands) await page.waitForURL((u) => (u.pathname.replace(/\.html$/, '').replace(/\/$/, '') || '/') === lands, { waitUntil: 'domcontentloaded', timeout: 10000 }).catch(() => {});
         // The stored preference must resolve to the theme on its own, before the line below forces it.
         if (!label.startsWith('dash')) {
           const resolved = await resolvedTheme(page);
@@ -497,7 +500,7 @@ async function run(url, label, token, manualLang, { role = null, expect = [], wi
         // Did the render measure the page it was asked for? A client-side role gate or a stale
         // fixture redirects, and the redirect target is then scored under this page's name.
         const landed = new URL(page.url()).pathname.replace(/\.html$/, '').replace(/\/$/, '') || '/';
-        const asked = new URL(url).pathname.replace(/\/$/, '') || '/';
+        const asked = lands ?? (new URL(url).pathname.replace(/\/$/, '') || '/');
         if (landed !== asked) findings.push({ kind: 'ROUTE', where, text: `${label}: landed on ${landed}` });
         // Did it render the STATE this page is in the gate for? (see DASH_PAGES `expect`)
         const missing = await page.evaluate((markers) => markers.filter((m) => {
@@ -521,7 +524,7 @@ async function run(url, label, token, manualLang, { role = null, expect = [], wi
   }
 }
 
-for (const p of PORTAL_PAGES) await run(base + p.path, `portal${p.path}`, p.token);
+for (const p of PORTAL_PAGES) await run(base + p.path, `portal${p.path}`, p.token, null, { lands: p.lands });
 // The manual again, in English. Same widths, same themes — a second full pass, because a
 // translation is new text in the same boxes and the boxes are what fail.
 await run(base + '/manual', 'portal/manual[en]', false, 'en');
