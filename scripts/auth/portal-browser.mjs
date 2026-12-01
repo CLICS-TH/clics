@@ -1273,6 +1273,45 @@ const SCENARIOS = [
     },
   },
   {
+    name: 'the chosen language survives a dashboard Sign out (#551)',
+    async run(t, page) {
+      await page.goto(`${PORTAL}/forgot`);
+      await emailSignIn(page, USERS.admin);
+      await page.waitForURL(`${DASH}/home`);
+      await settle(page);
+      await page.evaluate(() => localStorage.setItem('clics_lang', 'en'));
+      const left = [];
+      page.on('framenavigated', (f) => { if (f === page.mainFrame()) left.push(f.url()); });
+      await openAccountMenu(page);
+      await page.locator('[data-profile-menu] [data-sign-out]').click();
+      await page.waitForURL(`${PORTAL}/login`);
+      await settle(page);
+      t.check(left.some((u) => u.startsWith(`${PORTAL}/login?logout=1`)), `dashboard Sign out never reached /login?logout=1: ${left.join(' -> ')}`);
+      const lang = await page.evaluate(() => localStorage.getItem('clics_lang'));
+      t.check(lang === 'en', `after a dashboard Sign out clics_lang is ${lang}, not en`);
+    },
+  },
+  {
+    name: 'the chosen language survives a Portal Sign out and /?logout=1 (#551)',
+    async run(t, page) {
+      await page.goto(`${PORTAL}/forgot`);
+      await emailSignIn(page, USERS.physician);
+      await page.waitForURL(`${PORTAL}/dashboard`);
+      await settle(page);
+      await page.evaluate(() => localStorage.setItem('clics_lang', 'en'));
+      await page.click('#logoutBtn');
+      await page.waitForURL(`${PORTAL}/login`);
+      await settle(page);
+      const lang = await page.evaluate(() => localStorage.getItem('clics_lang'));
+      t.check(lang === 'en', `after a Portal Sign out clics_lang is ${lang}, not en`);
+      // The root's handler, which a deployed dashboard may still sign out through (ADR 0003).
+      await page.goto(`${PORTAL}/?logout=1`);
+      await settle(page);
+      const kept = await page.evaluate(() => localStorage.getItem('clics_lang'));
+      t.check(kept === 'en', `after /?logout=1 clics_lang is ${kept}, not en`);
+    },
+  },
+  {
     name: 'signed-in physician: Back from /dashboard skips /login (#176)',
     async run(t, page) {
       await page.goto(`${PORTAL}/forgot`);
