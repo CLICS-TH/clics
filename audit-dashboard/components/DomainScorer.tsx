@@ -6,7 +6,8 @@
 // SAME definition the AI uses. An unset domain stays visibly "to score" (no silent 0 default).
 import { PIS7_RUBRIC, PIS7_SCALE, PIS7_EVIDENCE_NOTE, PIS7_PRINCIPLE, COMMENT_EXPECTED_LEVELS } from "@/lib/pis7-rubric";
 import { WEIGHTS } from "@/lib/labels";
-import { BiLabel } from "@/components/BiLabel";
+import { auditor as m } from "@/lib/i18n/messages/auditor";
+import { useT } from "@/lib/i18n/use-t";
 import { cn } from "@/lib/utils";
 import { radioKeys } from "@/lib/radio-keys";
 
@@ -18,11 +19,12 @@ import { radioKeys } from "@/lib/radio-keys";
 // MIRRORS backend/src/lib/schemas.js ANCHOR_CLARITY, which is also mirrored a THIRD time as the
 // CHECK constraints in db/migration-auditor-assessment-form.sql. All three are checked against each
 // other by __tests__/backend-mirrors.test.ts — a value that drifts here is accepted by the form and
-// refused by the API, or accepted by the API and refused by the column.
+// refused by the API, or accepted by the API and refused by the column. Each option's `th` and `en` come from
+// the dictionary (auditor.clarity).
 export const ANCHOR_CLARITY = [
-  { value: "clear", th: "ชัด", en: "Clear" },
-  { value: "moderate", th: "ปานกลาง", en: "Moderate" },
-  { value: "ambiguous", th: "ยาก/ก้ำกึ่ง", en: "Ambiguous" },
+  { value: "clear", ...m.clarity.clear },
+  { value: "moderate", ...m.clarity.moderate },
+  { value: "ambiguous", ...m.clarity.ambiguous },
 ] as const;
 
 const ANCHOR_VALUES = ANCHOR_CLARITY.map((a) => a.value);
@@ -37,14 +39,18 @@ interface Props {
   disabled?: boolean;
 }
 
+// The rubric is data in two languages (lib/pis7-rubric.ts): the scale, the principle, the domain names and the
+// anchors are shown in the reader's language, as written there. `criterion`, `floor` and the evidence note exist
+// in one language and are shown as they are.
 export function DomainScorer({ scores, onChange, anchors, onAnchorChange, disabled }: Props) {
+  const { lang, t } = useT();
+  const short = lang === "en" ? "shortEn" : "shortTh";
   return (
     <div className="space-y-5">
       {/* The governing principle, stated once where it cannot be missed. It is the difference
           between rating an episode and rating a physician. */}
       <p className="rounded-lg border border-dashed p-3 text-sm leading-relaxed text-muted-foreground">
-        {PIS7_PRINCIPLE.th}
-        <span className="mt-1 block">{PIS7_PRINCIPLE.en}</span>
+        {PIS7_PRINCIPLE[lang]}
       </p>
       {PIS7_RUBRIC.map((d) => {
         const val = scores[d.key];
@@ -53,16 +59,16 @@ export function DomainScorer({ scores, onChange, anchors, onAnchorChange, disabl
         return (
           <div key={d.key} className={cn("rounded-lg border p-4", !picked && !disabled && "border-dashed")}>
             <div className="mb-2 flex items-baseline justify-between gap-2">
-              <BiLabel th={d.th} en={d.en} className="text-sm font-medium" />
+              <span className="text-sm font-medium">{d[lang]}</span>
               <span className="shrink-0 text-xs text-muted-foreground">
                 {Math.round(WEIGHTS[d.key] * 100)}%
-                {picked ? <> · <strong className="text-foreground tabular-nums">{val}/5</strong></> : <> · <span className="text-coral-on-tint">ยังไม่ให้คะแนน</span></>}
+                {picked ? <> · <strong className="text-foreground tabular-nums">{val}/5</strong></> : <> · <span className="text-coral-on-tint">{t(m.scorer.notScored)}</span></>}
               </span>
             </div>
             <div
               className="grid grid-cols-3 gap-1.5 sm:grid-cols-6"
               role="radiogroup"
-              aria-label={`${d.en} (0–5)`}
+              aria-label={`${d[lang]} (0–5)`}
               onKeyDown={radioKeys(LEVELS, picked ? val : null, (lv) => { if (!disabled) onChange(d.key, lv); })}
             >
               {PIS7_SCALE.map((s) => (
@@ -71,7 +77,7 @@ export function DomainScorer({ scores, onChange, anchors, onAnchorChange, disabl
                   type="button"
                   role="radio"
                   aria-checked={val === s.level}
-                  aria-label={`${s.level} — ${s.en}`}
+                  aria-label={`${s.level} — ${s[lang]}`}
                   // Roving tab stop: ONE stop for the whole group, on the selection (or the first
                   // option when nothing is chosen). Six stops per domain — 42 on this page — is what
                   // made keyboard use impractical.
@@ -90,8 +96,8 @@ export function DomainScorer({ scores, onChange, anchors, onAnchorChange, disabl
               ))}
             </div>
             <div className="mt-1.5 flex justify-between px-0.5 text-xs text-muted-foreground">
-              <span>{PIS7_SCALE[0].shortTh} · {PIS7_SCALE[0].shortEn}</span>
-              <span>{PIS7_SCALE[5].shortTh} · {PIS7_SCALE[5].shortEn}</span>
+              <span>{PIS7_SCALE[0][short]}</span>
+              <span>{PIS7_SCALE[5][short]}</span>
             </div>
             <div className="mt-3 rounded-md bg-muted/60 p-3 text-xs leading-relaxed">
               {/* The CREC-approved 0→3→5 anchors for THIS domain, always visible — a rater choosing
@@ -99,7 +105,7 @@ export function DomainScorer({ scores, onChange, anchors, onAnchorChange, disabl
               <div className="mb-2 grid gap-1 @min-[520px]:grid-cols-3">
                 {([0, 3, 5] as const).map((lv, i) => (
                   <p key={lv} className={cn("rounded px-1.5 py-1", val === lv ? "bg-background text-foreground" : "text-muted-foreground")}>
-                    <strong className="tabular-nums">{lv}</strong> {d.anchors.en[i]}
+                    <strong className="tabular-nums">{lv}</strong> {d.anchors[lang][i]}
                   </p>
                 ))}
               </div>
@@ -107,16 +113,16 @@ export function DomainScorer({ scores, onChange, anchors, onAnchorChange, disabl
               <p className="mt-1 text-muted-foreground">{d.floor}</p>
               {picked && anchor && (
                 <p className="mt-2 border-l-2 border-coral-active pl-2 text-foreground">
-                  <strong>{anchor.level} · {anchor.shortEn}</strong> — {anchor.en}
+                  <strong>{anchor.level} · {anchor[short]}</strong> — {anchor[lang]}
                   {anchor.level >= 4 ? ` ${PIS7_EVIDENCE_NOTE}` : ""}
                 </p>
               )}
-              {/* "Comment ควรบันทึกเมื่อคะแนน extreme, borderline หรือ anchor ไม่ชัด" — the approved
-                  document asks for a comment at the extremes. Prompted, never enforced: a rater
+              {/* The approved document asks for a comment at the extremes, on a borderline call, or when
+                  the anchor is unclear (lib/pis7-rubric.ts COMMENT_EXPECTED_LEVELS). Prompted, never enforced: a rater
                   blocked from submitting will write "n/a" and the record is worse than silence. */}
               {picked && COMMENT_EXPECTED_LEVELS.includes(val) && (
                 <p className="mt-2 text-sm text-coral-on-tint">
-                  ควรบันทึกเหตุผลสำหรับคะแนนนี้ / A comment is expected at this level.
+                  {t(m.scorer.commentExpected)}
                 </p>
               )}
             </div>
@@ -124,11 +130,11 @@ export function DomainScorer({ scores, onChange, anchors, onAnchorChange, disabl
                 would let a field that only informs later rubric work block an assessment entirely. */}
             {onAnchorChange && (
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <span className="text-xs text-muted-foreground">ความชัดเจนของ anchor / Anchor clarity</span>
+                <span className="text-xs text-muted-foreground">{t(m.scorer.anchorClarity)}</span>
                 <div
                   className="flex flex-wrap gap-1.5"
                   role="radiogroup"
-                  aria-label={`Anchor clarity for ${d.en}`}
+                  aria-label={t(m.scorer.anchorGroupAria, { domain: d[lang] })}
                   onKeyDown={radioKeys(
                     ANCHOR_VALUES,
                     anchors?.[`${d.key}_anchor`] ?? null,
@@ -143,7 +149,7 @@ export function DomainScorer({ scores, onChange, anchors, onAnchorChange, disabl
                         type="button"
                         role="radio"
                         aria-checked={on}
-                        aria-label={`${d.en} anchor ${a.en}`}
+                        aria-label={t(m.scorer.anchorOptionAria, { domain: d[lang], clarity: a[lang] })}
                         tabIndex={on || (!anchors?.[`${d.key}_anchor`] && a.value === ANCHOR_VALUES[0]) ? 0 : -1}
                         disabled={disabled}
                         onClick={() => onAnchorChange(`${d.key}_anchor`, a.value)}
@@ -152,7 +158,7 @@ export function DomainScorer({ scores, onChange, anchors, onAnchorChange, disabl
                           on ? "border-coral-active bg-coral-active text-white" : "border-border bg-background hover:bg-muted"
                         )}
                       >
-                        {a.th} · {a.en}
+                        {a[lang]}
                       </button>
                     );
                   })}

@@ -18,6 +18,8 @@
 import type { Components } from "react-markdown";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { auditor as m } from "@/lib/i18n/messages/auditor";
+import { useT } from "@/lib/i18n/use-t";
 
 // Visual style per ORIGINAL level (what the author meant), applied to the SHIFTED element.
 // rem steps only, never px: the body is text-sm (15.36px below 1280, 16.52px at 1280), and a px size
@@ -35,6 +37,30 @@ function clean<T extends { node?: unknown }>(p: T): Omit<T, "node"> {
   return rest;
 }
 
+// No size of its own: cells inherit the body's text-sm. It was text-[13px], so a Thai table in an
+// AI reply read under the body floor at every width. Wide tables scroll inside this group.
+const ScrollTable: NonNullable<Components["table"]> = (p) => {
+  const { t } = useT();
+  return (
+    <div
+      role="group"
+      tabIndex={0}
+      aria-label={t(m.markdown.table)}
+      className="my-3 max-w-full overflow-x-auto"
+    >
+      <table
+        className="w-full border-collapse [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:px-2.5 [&_th]:py-2 [&_th]:text-left [&_th]:font-semibold [&_td]:border [&_td]:border-border [&_td]:px-2.5 [&_td]:py-2 [&_td]:align-top"
+        {...clean(p)}
+      />
+    </div>
+  );
+};
+
+const CodeBlock: NonNullable<Components["pre"]> = (p) => {
+  const { t } = useT();
+  return <pre role="group" tabIndex={0} aria-label={t(m.markdown.code)} {...clean(p)} />;
+};
+
 // h1->h3, h2->h4, h3->h5, h4..h6->h6.
 const COMPONENTS: Components = {
   h1: (p) => <h3 className={H1} {...clean(p)} />,
@@ -43,31 +69,17 @@ const COMPONENTS: Components = {
   h4: (p) => <h6 className={H3} {...clean(p)} />,
   h5: (p) => <h6 className={H3} {...clean(p)} />,
   h6: (p) => <h6 className={H3} {...clean(p)} />,
-  // No size of its own: cells inherit the body's text-sm. It was text-[13px], so a Thai table in an
-  // AI reply read under the body floor at every width. Wide tables scroll inside this group.
-  table: (p) => (
-    <div
-      role="group"
-      tabIndex={0}
-      aria-label="ตาราง / Table"
-      className="my-3 max-w-full overflow-x-auto"
-    >
-      <table
-        className="w-full border-collapse [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:px-2.5 [&_th]:py-2 [&_th]:text-left [&_th]:font-semibold [&_td]:border [&_td]:border-border [&_td]:px-2.5 [&_td]:py-2 [&_td]:align-top"
-        {...clean(p)}
-      />
-    </div>
-  ),
+  table: ScrollTable,
   // The src is never used: no <img>, no preload, no request. Only the alt survives, as text.
   img: ({ alt }) => (alt ? <span data-md-img-alt="">{alt}</span> : null),
-  pre: (p) => (
-    <pre role="group" tabIndex={0} aria-label="โค้ด / Code" {...clean(p)} />
-  ),
+  pre: CodeBlock,
 };
 
+// Everything this renders is stored text (an AI reply, a transcript turn), so the root carries data-content.
 export function Markdown({ children }: { children: string }) {
   return (
     <div
+      data-content
       className="text-sm leading-relaxed [&>:first-child]:mt-0 [&>:last-child]:mb-0
         [&_p]:my-2.5 [&_ul]:my-2.5 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-2.5 [&_ol]:list-decimal [&_ol]:pl-5
         [&_li]:my-1.5 [&_li]:marker:text-primary [&_strong]:font-semibold [&_strong]:text-foreground

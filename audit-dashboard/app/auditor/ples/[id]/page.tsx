@@ -1,5 +1,5 @@
 'use client';
-import { useT } from '@/lib/i18n/use-t';
+import { tNow, useT } from '@/lib/i18n/use-t';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api';
@@ -21,6 +21,12 @@ import { ConsistencyChip } from '@/components/ConsistencyChip';
 import { confirmDialog, toast } from '@/components/Overlays';
 import type { AuditorPle, ApiResult } from '@/lib/types';
 import { Check } from 'lucide-react';
+import { auditor } from '@/lib/i18n/messages/auditor';
+import { shell } from '@/lib/i18n/messages/shell';
+
+const m = auditor.score;
+const toastMsg = auditor.scoreToast;
+const consent = auditor.consent;
 
 const EMPTY_SCORES: Record<string, number | null> = { d1:null,d2:null,d3:null,d4:null,d5:null,d6:null,d7:null };
 
@@ -72,7 +78,7 @@ export default function AuditorScorePage() {
         PIS7_RUBRIC.map((dd) => [`${dd.key}_anchor`, d.audit_score?.[`${dd.key}_anchor` as 'd1_anchor'] ?? undefined])
       ));
     }
-  }).catch(() => setData({ error: 'โหลดข้อมูลไม่สำเร็จ / Could not load this session.' })), [id]);
+  }).catch(() => setData({ error: tNow(m.loadError) })), [id]);
 
   useEffect(() => { loadData(); }, [loadData]);
 
@@ -81,14 +87,14 @@ export default function AuditorScorePage() {
 
   async function submit() {
     // Every domain must be explicitly picked (no silent 0 default) — this is what protects ICC.
-    if (!allSet) { toast('กรุณาให้คะแนนครบทุกหมวดก่อนส่ง / Score every domain before submitting.', 'error'); return; }
+    if (!allSet) { toast(tNow(toastMsg.needAllDomains), 'error'); return; }
     // An intentional all-zeros score is still extreme + irreversible — confirm it.
     const composite = computeComposite(scores as Record<string, number>);
     if (composite === 0) {
       const ok = await confirmDialog({
-        title: 'ให้ 0 ทุกหมวด? / Score 0 for every domain?',
-        body: 'คะแนนรวมจะเป็น 0/100 และแก้ไขไม่ได้ภายหลัง / The total will be 0/100 and cannot be changed.',
-        danger: true, confirmLabel: 'ยืนยัน / Confirm',
+        title: tNow(toastMsg.zeroTitle),
+        body: tNow(toastMsg.zeroBody),
+        danger: true, confirmLabel: tNow(shell.overlay.confirm),
       });
       if (!ok) return;
     }
@@ -103,16 +109,16 @@ export default function AuditorScorePage() {
         // Already scored (409, e.g. a concurrent double-submit): localize and flip to read-only with
         // the existing score, instead of a raw English alert on an editable-but-locked form.
         if (/already scored/i.test(String(res.error))) {
-          toast('คุณให้คะแนนเซสชันนี้ไปแล้ว / You have already scored this session.', 'error');
+          toast(tNow(toastMsg.alreadyScored), 'error');
           setSubmitted(true); loadData(); return;
         }
-        toast(`ส่งไม่สำเร็จ / Submit failed: ${String(res.error)}`, 'error');
+        toast(tNow(toastMsg.submitFailed, { error: String(res.error) }), 'error');
         return;
       }
       setSubmitted(true);
       loadData();
     } catch {
-      toast('เกิดข้อผิดพลาด กรุณาลองใหม่ / Something went wrong. Please try again.', 'error');
+      toast(tNow(toastMsg.failed), 'error');
     } finally {
       setSubmitting(false);
     }
@@ -124,11 +130,11 @@ export default function AuditorScorePage() {
       const res = await apiFetch<ApiResult<unknown>>(`/auditor/ples/${id}/privacy-concern`, {
         method: 'POST', body: JSON.stringify({ note: concern.trim() }),
       });
-      if (res?.error) { toast(`ส่งรายงานไม่สำเร็จ / Report failed: ${String(res.error)}`, 'error'); return; }
-      toast('ส่งรายงานแล้ว เซสชันถูกกักไว้เพื่อตรวจสอบ / Reported. The session is quarantined for review.', 'success');
+      if (res?.error) { toast(tNow(toastMsg.reportFailed, { error: String(res.error) }), 'error'); return; }
+      toast(tNow(toastMsg.reported), 'success');
       router.push('/auditor/queue');
     } catch {
-      toast('เกิดข้อผิดพลาด กรุณาลองใหม่ / Something went wrong. Please try again.', 'error');
+      toast(tNow(toastMsg.failed), 'error');
     } finally {
       setSubmitting(false);
     }
@@ -144,25 +150,25 @@ export default function AuditorScorePage() {
       }),
     });
     if (r && !(r as { error?: string }).error) { setNeedsConsent(false); submit(); }
-    else toast('บันทึกความยินยอมไม่สำเร็จ / Could not record consent.', 'error');
+    else toast(tNow(toastMsg.consentFailed), 'error');
   }
 
   // Re-fetch in place (no page reload): back to the loading state, then whatever the server says now.
   function retryLoad() { setData(null); void loadData(); }
 
-  if (!data) return <div className="mx-auto max-w-3xl p-6 md:p-10"><StateMessage kind="loading" center title="กำลังโหลด… / Loading…" /></div>;
+  if (!data) return <div className="mx-auto max-w-3xl p-6 md:p-10"><StateMessage kind="loading" center title={t(auditor.loading)} /></div>;
 
   // A failed load resolves with the JSON error body — explain it instead of rendering an empty
   // scoring UI the auditor could submit against. Which explanation depends on WHY (loadFailure).
   if (data.error) {
     const failure = loadFailure(data);
     const backToQueue = (
-      <Button variant="outline" onClick={() => router.push('/auditor/queue')}>← กลับไปที่คิว / Back to queue</Button>
+      <Button variant="outline" onClick={() => router.push('/auditor/queue')}>{t(m.backToQueue)}</Button>
     );
     if (failure === 'not_found') return (
       <div className="max-w-3xl mx-auto p-6 md:p-10">
-        <StateMessage kind="error" center title="ไม่พบเซสชันนี้ หรือคุณไม่ได้รับมอบหมายให้ตรวจ">
-          This session could not be found, or it is not assigned to you. ({String(data.error)})
+        <StateMessage kind="error" center title={t(m.notFoundTitle)}>
+          ({String(data.error)})
           <div className="mt-3">{backToQueue}</div>
         </StateMessage>
       </div>
@@ -171,23 +177,19 @@ export default function AuditorScorePage() {
       <div className="max-w-3xl mx-auto p-6 md:p-10">
         <StateMessage kind="error"
           title={failure === 'outage'
-            ? 'การแสดงบทสนทนาขัดข้องชั่วคราว / The transcript is temporarily unavailable'
-            : 'โหลดเซสชันนี้ไม่สำเร็จ / Could not load this session'}>
+            ? t(m.outageTitle)
+            : t(m.failedTitle)}>
           {/* text-base, not the primitive's text-sm: this is body copy and must clear the Thai floor. */}
           {failure === 'outage' ? (
             <div className="space-y-2 text-base">
-              <p>ระบบปกปิดข้อมูลที่ระบุตัวบุคคลขัดข้องชั่วคราว จึงงดแสดงบทสนทนาไว้ก่อน ไม่มีข้อมูลใดสูญหาย
-                งานที่ได้รับมอบหมายและคะแนนที่ส่งแล้วยังอยู่ครบ กรุณาลองใหม่อีกครั้งใน
-                {/* Keep "อีกสักครู่" whole: at 320px it otherwise splits สัก|ครู่, orphaning ครู่. */}
-                <span className="whitespace-nowrap">อีกสักครู่</span></p>
-              <p>The service that masks identifying details is briefly unavailable, so the transcript is held
-                back rather than shown unmasked. Nothing was lost — your assignment and any score you
-                submitted are kept. Please try again in a moment.</p>
+              {/* The closing phrase stays whole: at 320px the Thai one otherwise splits inside a word. Thai
+                  joins it to the sentence with no space; English needs one. */}
+              <p>{t(m.outageBody)}{lang === 'en' ? ' ' : ''}<span className="whitespace-nowrap">{t(m.outageSoon)}</span></p>
             </div>
           ) : (
             <div className="space-y-1 text-base">
-              <p>ไม่มีข้อมูลใดสูญหาย กรุณาลองใหม่อีกครั้ง / Nothing was lost. Please try again.</p>
-              <p>รายละเอียด / Detail: {String(data.error)}</p>
+              <p>{t(m.failedBody)}</p>
+              <p>{t(m.failedDetail)} {String(data.error)}</p>
             </div>
           )}
           <div className="mt-4 flex flex-wrap gap-2">
@@ -207,10 +209,10 @@ export default function AuditorScorePage() {
   return (
     <div className="max-w-6xl mx-auto p-6 md:p-10 space-y-6">
       <PageIntro
-        eyebrow="Auditor · Blind Scoring"
-        title="ประเมิน PLE"
-        subtitle="Score the transcript on PIS-7 — the AI's score stays hidden until you submit"
-        action={<Button variant="outline" onClick={() => router.push('/auditor/queue')}>← กลับ</Button>}
+        eyebrow={t(m.eyebrow)}
+        title={t(m.title)}
+        subtitle={t(m.subtitle)}
+        action={<Button variant="outline" onClick={() => router.push('/auditor/queue')}>{t(m.back)}</Button>}
       />
       {/* Two-pane: the transcript stays sticky beside the scorer so raters don't scroll up to re-read.
           grid-cols-1 (not bare `grid`) gives a shrinkable minmax(0,1fr) column on mobile so a wide
@@ -221,30 +223,30 @@ export default function AuditorScorePage() {
         </div>
         <div className="space-y-6">
           <div className="border rounded-xl p-5">
-            <h2 className="font-sans text-xl font-semibold mb-1">การให้คะแนน PIS-7</h2>
-            <p className="text-sm text-muted-foreground mb-4">แตะระดับ 0–5 ของแต่ละหมวด — ใช้คำอธิบายระดับเป็นเกณฑ์ร่วม / Tap a 0–5 level per domain; the descriptors are the shared scale.</p>
+            <h2 className="font-sans text-xl font-semibold mb-1">{t(m.scoringTitle)}</h2>
+            <p className="text-sm text-muted-foreground mb-4">{t(m.scoringHint)}</p>
             <DomainScorer
               scores={scores} onChange={(k,v) => setScores(s => ({...s,[k]:v}))}
               anchors={anchors} onAnchorChange={(k,v) => setAnchors(a => ({...a,[k]:v}))}
               disabled={submitted} />
             <div className="mt-4 flex items-baseline justify-end gap-2">
-              <span className="text-sm text-muted-foreground">คะแนนรวม / Total</span>
+              <span className="text-sm text-muted-foreground">{t(m.total)}</span>
               <span className="text-3xl font-semibold text-primary tabular-nums">{composite != null ? composite.toFixed(1) : '—'}</span>
               <span className="text-sm text-muted-foreground">/ 100</span>
             </div>
             <Textarea className="mt-3 p-3" rows={3}
-              aria-label="หมายเหตุ / Notes"
-              placeholder="หมายเหตุ / Notes (optional)" value={notes}
+              aria-label={t(m.notesAria)}
+              placeholder={t(m.notesPlaceholder)} value={notes}
               onChange={e => setNotes(e.target.value)} disabled={submitted} />
             {!submitted && (
               <fieldset className="mt-4 rounded-lg border p-3">
-                <legend className="px-1 text-xs font-medium">ยืนยันก่อนส่ง / Confirm before submitting</legend>
+                <legend className="px-1 text-xs font-medium">{t(m.attestLegend)}</legend>
                 <div className="space-y-2">
                   {ATTESTATIONS.map((a) => (
                     <label key={a.key} className="flex gap-2 text-sm">
                       <Checkbox className="mt-0.5" checked={!!attest[a.key]}
                         onChange={e => setAttest(s => ({ ...s, [a.key]: e.target.checked }))} />
-                      <span>{a.th} / {a.en}</span>
+                      <span>{a[lang]}</span>
                     </label>
                   ))}
                 </div>
@@ -252,12 +254,9 @@ export default function AuditorScorePage() {
             )}
             {!submitted
               ? <Button className="w-full mt-3" onClick={submit} disabled={submitting || !allSet || !attestAll}>
-                  {submitting ? 'กำลังบันทึก…'
-                    : !allSet ? 'ให้คะแนนให้ครบทุกหมวด / Score all 7 domains'
-                    : !attestAll ? 'ยืนยันให้ครบทุกข้อ / Confirm every item above'
-                    : 'ส่งคะแนน / Submit score'}
+                  {t(submitting ? m.saving : !allSet ? m.needAllDomains : !attestAll ? m.needAttest : m.submit)}
                 </Button>
-              : <p className="text-[var(--ok)] font-medium mt-3 flex items-center justify-center gap-1.5"><Check className="size-4" /> บันทึกแล้ว / Submitted</p>
+              : <p className="text-[var(--ok)] font-medium mt-3 flex items-center justify-center gap-1.5"><Check className="size-4" /> {t(m.submitted)}</p>
             }
             {/* The approved form tells a rater who sees possible patient data to stop and notify the
                 research team. Without this the only options were to score it anyway or say nothing. */}
@@ -266,26 +265,25 @@ export default function AuditorScorePage() {
                 {!reporting ? (
                   <button type="button" onClick={() => setReporting(true)}
                     className="text-sm text-danger underline underline-offset-2">
-                    พบข้อมูลที่อาจระบุตัวบุคคล — หยุดและแจ้งผู้วิจัย / Report a suspected identifier instead of scoring
+                    {t(m.reportLink)}
                   </button>
                 ) : (
                   <div className="space-y-2">
                     <label htmlFor="concern" className="block text-sm font-medium">
-                      ระบุตำแหน่งและลักษณะของข้อมูล / Where in the transcript, and what kind
+                      {t(m.concernLabel)}
                     </label>
                     <Textarea id="concern" rows={3} value={concern} onChange={e => setConcern(e.target.value)}
                       className="p-3"
-                      placeholder="เช่น เทิร์นที่ 3 ระบุชื่อโรงพยาบาลและวันที่ / e.g. turn 3 names a hospital and a date" />
+                      placeholder={t(m.concernPlaceholder)} />
                     <p className="text-sm text-muted-foreground">
-                      เซสชันนี้จะถูกกักไว้เพื่อตรวจสอบและออกจากคิวของคุณ ไม่มีการบันทึกคะแนน /
-                      The session is quarantined for review and leaves your queue. No score is recorded.
+                      {t(m.concernNote)}
                     </p>
                     <div className="flex gap-2">
                       <Button variant="destructive" disabled={!concern.trim() || submitting} onClick={reportConcern}>
-                        ส่งรายงาน / Send report
+                        {t(m.sendReport)}
                       </Button>
                       <Button variant="outline" onClick={() => { setReporting(false); setConcern(''); }}>
-                        ยกเลิก / Cancel
+                        {t(shell.overlay.cancel)}
                       </Button>
                     </div>
                   </div>
@@ -298,13 +296,9 @@ export default function AuditorScorePage() {
               nothing below would render and the rater would be left guessing. */}
           {submitted && data.reveal_locked && (
             <StateMessage kind="locked" heading="h2" aria-describedby="reveal-lock-why"
-              title="ปิดการเผยคะแนนไว้ระหว่างรอบสอบเทียบ / AI reveal locked for this round">
+              title={t(m.revealLockedTitle)}>
               <p id="reveal-lock-why" className="text-muted-foreground">
-                คะแนนของคุณถูกบันทึกเรียบร้อยแล้ว ระหว่างรอบสอบเทียบระบบจะยังไม่แสดงคะแนน AI ค่าเฉลี่ยของผู้ตรวจท่านอื่น
-                และการสนทนากับ AI เพื่อให้การให้คะแนน PLE ถัดไปเป็นอิสระจากกัน ผู้ประสานงานจะเปิดให้ดูเมื่อทุกท่านให้คะแนนครบแล้ว •
-                Your score is saved. For the duration of this calibration round the AI score, the auditor
-                average and the AI discussion stay hidden so that each session is scored independently of
-                the last. The coordinator opens them once every rater has finished.
+                {t(m.revealLockedBody)}
               </p>
             </StateMessage>
           )}
@@ -320,13 +314,13 @@ export default function AuditorScorePage() {
                     {/* Repeat-scoring metadata, when RIMPL recorded it. Renders nothing otherwise; display only. */}
                     <ConsistencyChip provenance={data.ai_evaluation.provenance} />
                   </div>
-                  <p className="mt-1 text-xs">เปิดเผยหลังส่งคะแนน / Revealed after you submit</p>
+                  <p className="mt-1 text-xs">{t(m.revealedAfter)}</p>
                 </AiOutput>
-                <p className="mt-2 text-sm text-muted-foreground">คะแนนของคุณ / Yours: {composite != null ? composite.toFixed(1) : '—'}</p>
+                <p className="mt-2 text-sm text-muted-foreground">{t(m.yours, { score: composite != null ? composite.toFixed(1) : '—' })}</p>
               </div>
               {/* Per-domain comparison: where you scored above/below the AI across the 7 PIS-7 axes. */}
               <div>
-                <h3 className="font-sans text-base font-medium mb-1">เทียบกับ AI รายหมวด PIS-7 / PIS-7 by domain — vs AI</h3>
+                <h3 className="font-sans text-base font-medium mb-1">{t(m.vsAiTitle)}</h3>
                 <Pis7Radar ai={data.ai_evaluation} human={scores} />
                 <p className="text-sm text-muted-foreground mt-2 leading-relaxed">{pis7Conclusion(data.ai_evaluation, scores, lang)}</p>
               </div>
@@ -335,10 +329,10 @@ export default function AuditorScorePage() {
               {data.peer_avg && (data.peer_n ?? 0) >= 1 && (
                 <div>
                   <h3 className="font-sans text-base font-medium mb-1">{onePeer
-                    ? 'เทียบกับผู้ประเมินอีกคน / vs the other auditor'
-                    : <>เทียบกับค่าเฉลี่ยผู้ประเมินคนอื่น / vs Other auditors <span className="font-normal text-muted-foreground">· n={data.peer_n}</span></>}</h3>
-                  <Pis7Radar peer={data.peer_avg} human={scores} label={onePeer ? 'อีกคน / Other' : undefined} />
-                  <p className="text-sm text-muted-foreground mt-2 leading-relaxed">{pis7Conclusion(data.peer_avg, scores, lang, onePeer ? { th: 'ผู้ประเมินอีกคน', en: 'the other auditor' } : { th: 'ค่าเฉลี่ยผู้ประเมิน', en: 'the auditor average' })}</p>
+                    ? t(m.vsOtherTitle)
+                    : <>{t(m.vsPeersTitle)} <span className="font-normal text-muted-foreground">· n={data.peer_n}</span></>}</h3>
+                  <Pis7Radar peer={data.peer_avg} human={scores} label={onePeer ? t(m.otherSeries) : undefined} />
+                  <p className="text-sm text-muted-foreground mt-2 leading-relaxed">{pis7Conclusion(data.peer_avg, scores, lang, onePeer ? m.refOther : m.refPeers)}</p>
                 </div>
               )}
               {/* Discuss the evaluation with an AI tutor — metered against the auditor's own pool. */}
@@ -349,14 +343,14 @@ export default function AuditorScorePage() {
       </div>
 
       {needsConsent && (
-        <Modal title="ความยินยอมผู้เชี่ยวชาญประเมิน / Expert Auditor Consent" onClose={() => setNeedsConsent(false)}>
-          <p className="text-sm text-muted-foreground">ก่อนให้คะแนน กรุณายืนยันข้อตกลงด้านความลับและผลประโยชน์ทับซ้อน (Appendix 04/15) / Before scoring, confirm the confidentiality + COI terms.</p>
-          <label className="flex gap-2 text-sm"><Checkbox className="mt-0.5" checked={conf} onChange={e => setConf(e.target.checked)} /> รักษาความลับของ transcript คะแนน และข้อมูลวิจัย ไม่บันทึก/ดาวน์โหลด/ส่งต่อ / I will keep transcripts, scores, and research data confidential — no screenshots, downloads, or sharing.</label>
-          <label className="flex gap-2 text-sm"><Checkbox className="mt-0.5" checked={calib} onChange={e => setCalib(e.target.checked)} /> เข้าใจ rubric/behavioral anchors และจะประเมินตามเกณฑ์มาตรฐานเดียวกัน / I understand the PIS-7 rubric/anchors and will score by the calibrated standard.</label>
-          <label className="flex gap-2 text-sm"><Checkbox className="mt-0.5" checked={coiNone} onChange={e => setCoiNone(e.target.checked)} /> ไม่มีผลประโยชน์ทับซ้อนกับผู้เข้าร่วมวิจัยรายนี้ และจะแจ้งทันทีหากพบภายหลัง / I have no conflict of interest with this participant and will report any that arises.</label>
+        <Modal title={t(consent.title)} onClose={() => setNeedsConsent(false)}>
+          <p className="text-sm text-muted-foreground">{t(consent.intro)}</p>
+          <label className="flex gap-2 text-sm"><Checkbox className="mt-0.5" checked={conf} onChange={e => setConf(e.target.checked)} /> {t(consent.confidentiality)}</label>
+          <label className="flex gap-2 text-sm"><Checkbox className="mt-0.5" checked={calib} onChange={e => setCalib(e.target.checked)} /> {t(consent.calibration)}</label>
+          <label className="flex gap-2 text-sm"><Checkbox className="mt-0.5" checked={coiNone} onChange={e => setCoiNone(e.target.checked)} /> {t(consent.coiNone)}</label>
           <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" onClick={() => setNeedsConsent(false)}>ยกเลิก / Cancel</Button>
-            <Button disabled={!consentReady} onClick={recordConsent}>ยินยอมและส่งคะแนน / Consent &amp; submit</Button>
+            <Button variant="outline" onClick={() => setNeedsConsent(false)}>{t(shell.overlay.cancel)}</Button>
+            <Button disabled={!consentReady} onClick={recordConsent}>{t(consent.submit)}</Button>
           </div>
         </Modal>
       )}

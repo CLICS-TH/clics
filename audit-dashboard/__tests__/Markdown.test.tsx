@@ -2,6 +2,7 @@
 // are about what it actually emits: images are never rendered, headings never outrank h3, and tables
 // and code scroll inside a labelled, focusable region. Link behaviour must not have changed.
 import { render } from '@testing-library/react';
+import '@testing-library/jest-dom';
 import { Markdown } from '@/components/Markdown';
 
 const html = (md: string) => render(<Markdown>{md}</Markdown>).container;
@@ -60,7 +61,7 @@ describe('scroll groups', () => {
     const region = c.querySelector('[role="group"]') as HTMLElement;
     expect(region).not.toBeNull();
     expect(region.getAttribute('tabindex')).toBe('0');
-    expect(region.getAttribute('aria-label')).toBe('ตาราง / Table');
+    expect(region.getAttribute('aria-label')).toBe('ตาราง');
     expect(region).toHaveClass('overflow-x-auto');
     expect(region.querySelector('table')).not.toBeNull();
     expect(region.querySelector('table')).not.toHaveAttribute('node');
@@ -71,13 +72,30 @@ describe('scroll groups', () => {
     const pre = html('```\nconst a = 1;\n```').querySelector('pre') as HTMLElement;
     expect(pre.getAttribute('role')).toBe('group');
     expect(pre.getAttribute('tabindex')).toBe('0');
-    expect(pre.getAttribute('aria-label')).toBe('โค้ด / Code');
+    expect(pre.getAttribute('aria-label')).toBe('โค้ด');
     expect(pre).not.toHaveAttribute('node');
     expect(pre.textContent).toContain('const a = 1;');
   });
 
   it('inline code is not turned into a scroll group', () => {
     expect(html('use `x` here').querySelector('[role="group"]')).toBeNull();
+  });
+});
+
+describe('language and stored content', () => {
+  it('the whole reply is marked as stored content', () => {
+    expect(html('a reply').firstElementChild).toHaveAttribute('data-content');
+  });
+
+  it('in English the scroll groups are named in English', () => {
+    document.documentElement.setAttribute('lang', 'en');
+    try {
+      const c = html('| a | b |\n|---|---|\n| 1 | 2 |\n\n```\nx\n```');
+      expect(c.querySelector('div[role="group"]')!.getAttribute('aria-label')).toBe('Table');
+      expect(c.querySelector('pre')!.getAttribute('aria-label')).toBe('Code');
+    } finally {
+      document.documentElement.removeAttribute('lang');
+    }
   });
 });
 
