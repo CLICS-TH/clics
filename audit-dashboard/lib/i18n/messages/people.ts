@@ -96,7 +96,6 @@ export const people = {
 
     // The edit panel.
     edit: { th: 'แก้ไข', en: 'Edit' },
-    editAria: { th: 'แก้ไขผู้ใช้ — {name}', en: 'Edit user — {name}' },
     limitLabel: { th: 'ขีดจำกัด AI ($)', en: 'AI usage limit ($)' },
     limitPlaceholder: { th: 'ขีดจำกัดการใช้งาน AI ($) — เว้นว่าง = ใช้ค่ามาตรฐาน', en: 'AI usage limit ($) — blank = standard' },
     limitHint: { th: 'เว้นว่างเพื่อใช้ค่ามาตรฐาน (${std})', en: 'Leave blank to use the standard limit (${std}).' },

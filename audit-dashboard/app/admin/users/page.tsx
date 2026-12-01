@@ -828,15 +828,15 @@ export default function UsersPage() {
       {editing && (
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4"
           onClick={() => setEditing(null)}>
-        <div role="dialog" aria-modal="true" aria-label={t(m.editAria, { name: editing.full_name_en })}
+        <div role="dialog" aria-modal="true" aria-labelledby="edit-user-title"
           className="w-full max-w-lg my-8 border rounded-xl bg-card p-5 space-y-3 shadow-xl animate-in fade-in zoom-in-95 duration-150"
           onClick={e => e.stopPropagation()}>
-          <p className="font-medium">{t(m.edit)} — <span data-content>{editing.full_name_en}</span></p>
-          <input className="w-full border rounded-lg px-3 py-2 text-sm" value={editing.full_name_th}
+          <p id="edit-user-title" className="font-medium">{t(m.edit)} — <span data-content>{editing.full_name_en}</span></p>
+          <input data-content className="w-full border rounded-lg px-3 py-2 text-sm" value={editing.full_name_th}
             placeholder={t(m.nameTh)} onChange={e => setEditing(u => u && ({ ...u, full_name_th: e.target.value }))} />
-          <input className="w-full border rounded-lg px-3 py-2 text-sm" value={editing.full_name_en}
+          <input data-content className="w-full border rounded-lg px-3 py-2 text-sm" value={editing.full_name_en}
             placeholder={t(m.nameEn)} onChange={e => setEditing(u => u && ({ ...u, full_name_en: e.target.value }))} />
-          <input className="w-full border rounded-lg px-3 py-2 text-sm" value={editing.license_number ?? ''}
+          <input data-content className="w-full border rounded-lg px-3 py-2 text-sm" value={editing.license_number ?? ''}
             placeholder={t(m.licenseNo)} onChange={e => setEditing(u => u && ({ ...u, license_number: e.target.value }))} />
           {/* Per-user ceilings, $ beside tokens. grid-cols-1 first: a bare `grid` overflows a phone. */}
           {editing.role === 'physician' && (

@@ -62,7 +62,7 @@ export const oversight = {
     filterInProgress: { th: 'กำลังดำเนินการ', en: 'In progress' },
     assigned: { th: 'มอบหมายแล้ว', en: 'Assigned' },
     assignedCount: { th: 'มอบหมายแล้ว ({n})', en: 'Assigned ({n})' },
-    assignAria: { th: 'มอบหมายผู้ตรวจ — {name}', en: 'Assign an auditor — {name}' },
+    assignAria: { th: 'มอบหมายผู้ตรวจ', en: 'Assign an auditor' },
     addAuditor: { th: 'เพิ่มผู้ประเมิน…', en: 'Add auditor…' },
     pickAuditor: { th: 'เลือก Auditor...', en: 'Choose an auditor…' },
     assignError: { th: 'เกิดข้อผิดพลาด', en: 'Error assigning auditor' },

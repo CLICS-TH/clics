@@ -83,8 +83,19 @@ describe('scroll groups', () => {
 });
 
 describe('language and stored content', () => {
-  it('the whole reply is marked as stored content', () => {
-    expect(html('a reply').firstElementChild).toHaveAttribute('data-content');
+  // Every text node of a reply sits inside data-content; the labels around a table and a code block do not.
+  it('every block of a reply is stored content, and the scroll groups\' own labels are not', () => {
+    const c = html('# หัวข้อ\n\nย่อหน้า `โค้ด` **หนา**\n\n- รายการ\n\n1. ลำดับ\n\n> อ้างอิง\n\n| ก | ข |\n|---|---|\n| ค | ง |\n\n```\nบล็อก\n```\n\n![ภาพ](https://x.example/a.png)');
+    const walker = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+    const loose: string[] = [];
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (n.nodeValue?.trim() && !n.parentElement?.closest('[data-content]')) loose.push(n.nodeValue);
+    }
+    expect(loose).toEqual([]);
+    const groups = [...c.querySelectorAll('[role="group"][aria-label]')];
+    expect(groups).toHaveLength(2);
+    for (const g of groups) expect(g.hasAttribute('data-content') || g.parentElement?.closest('[data-content]')).toBeFalsy();
+    expect(c.firstElementChild).not.toHaveAttribute('data-content');
   });
 
   it('in English the scroll groups are named in English', () => {

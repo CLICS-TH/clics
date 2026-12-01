@@ -9,6 +9,7 @@ import { useIsMobile } from '@/components/ViewportProvider';
 import { oversight } from '@/lib/i18n/messages/oversight';
 import { useT } from '@/lib/i18n/use-t';
 import { dateLocale } from '@/lib/i18n/format';
+import { ROLE_LABELS } from '@/lib/labels';
 
 const m = oversight.ethics;
 
@@ -23,6 +24,10 @@ export default function EthicsPage() {
   const router = useRouter();
   const mobile = useIsMobile();
   const { t, lang } = useT();
+  // A known role reads as its label. A value the dashboard has no label for is shown as recorded and marked.
+  const roleOf = (r?: string | null) => (!r ? '—' : ROLE_LABELS[r] ? t(ROLE_LABELS[r]) : <span data-content>{r}</span>);
+  // The action and the target's type are the log's own codes, the same in either language; the id is stored.
+  const targetOf = (e: Ev) => (e.target_type ? <>{e.target_type}:<span data-content>{e.target_id ?? ''}</span></> : null);
   const [log, setLog] = useState<LogResp | null>(null);
   useEffect(() => {
     const role = getUser()?.role;
@@ -44,10 +49,10 @@ export default function EthicsPage() {
         <div className="space-y-3">
           {log.events.map((e) => (
             <div key={e.id} className="rounded-xl border border-border p-4 space-y-1">
-              <p className="font-mono text-sm break-all" data-content>{e.action}</p>
+              <p className="font-mono text-sm break-all">{e.action}</p>
               <p className="text-xs tabular-nums text-muted-foreground">{new Date(e.created_at).toLocaleString(dateLocale(lang))}</p>
-              <p className="text-xs text-muted-foreground" data-content>
-                {e.actor_role ?? '—'}{e.target_type ? ` · ${e.target_type}:${e.target_id ?? ''}` : ''}
+              <p className="text-xs text-muted-foreground">
+                {roleOf(e.actor_role)}{e.target_type ? <> · {targetOf(e)}</> : null}
               </p>
             </div>
           ))}
@@ -68,9 +73,9 @@ export default function EthicsPage() {
               {log.events.map((e) => (
                 <tr key={e.id} className="border-t">
                   <td className="p-3 tabular-nums text-muted-foreground whitespace-nowrap">{new Date(e.created_at).toLocaleString(dateLocale(lang))}</td>
-                  <td className="p-3" data-content>{e.actor_role ?? '—'}</td>
-                  <td className="p-3 font-mono" data-content>{e.action}</td>
-                  <td className="p-3 text-muted-foreground" data-content>{e.target_type ? `${e.target_type}:${e.target_id ?? ''}` : '—'}</td>
+                  <td className="p-3">{roleOf(e.actor_role)}</td>
+                  <td className="p-3 font-mono">{e.action}</td>
+                  <td className="p-3 text-muted-foreground">{targetOf(e) ?? '—'}</td>
                 </tr>
               ))}
             </tbody>

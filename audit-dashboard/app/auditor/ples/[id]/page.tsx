@@ -235,7 +235,8 @@ export default function AuditorScorePage() {
               <span className="text-3xl font-semibold text-primary tabular-nums">{composite != null ? composite.toFixed(1) : '—'}</span>
               <span className="text-sm text-muted-foreground">/ 100</span>
             </div>
-            <Textarea className="mt-3 p-3" rows={3}
+            {/* After a submit the note is the stored one: the marker covers the value, not the label. */}
+            <Textarea className="mt-3 p-3" rows={3} data-content
               aria-label={t(m.notesAria)}
               placeholder={t(m.notesPlaceholder)} value={notes}
               onChange={e => setNotes(e.target.value)} disabled={submitted} />

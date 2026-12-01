@@ -49,6 +49,7 @@ const ScrollTable: NonNullable<Components["table"]> = (p) => {
       className="my-3 max-w-full overflow-x-auto"
     >
       <table
+        data-content
         className="w-full border-collapse [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:px-2.5 [&_th]:py-2 [&_th]:text-left [&_th]:font-semibold [&_td]:border [&_td]:border-border [&_td]:px-2.5 [&_td]:py-2 [&_td]:align-top"
         {...clean(p)}
       />
@@ -61,25 +62,30 @@ const CodeBlock: NonNullable<Components["pre"]> = (p) => {
   return <pre role="group" tabIndex={0} aria-label={t(m.markdown.code)} {...clean(p)} />;
 };
 
+// Everything a reply holds is stored text, marked data-content block by block and not on the root: the labels
+// this file puts around a table and a code block are interface text, and the language scan must still read them.
 // h1->h3, h2->h4, h3->h5, h4..h6->h6.
 const COMPONENTS: Components = {
-  h1: (p) => <h3 className={H1} {...clean(p)} />,
-  h2: (p) => <h4 className={H2} {...clean(p)} />,
-  h3: (p) => <h5 className={H3} {...clean(p)} />,
-  h4: (p) => <h6 className={H3} {...clean(p)} />,
-  h5: (p) => <h6 className={H3} {...clean(p)} />,
-  h6: (p) => <h6 className={H3} {...clean(p)} />,
+  h1: (p) => <h3 data-content className={H1} {...clean(p)} />,
+  h2: (p) => <h4 data-content className={H2} {...clean(p)} />,
+  h3: (p) => <h5 data-content className={H3} {...clean(p)} />,
+  h4: (p) => <h6 data-content className={H3} {...clean(p)} />,
+  h5: (p) => <h6 data-content className={H3} {...clean(p)} />,
+  h6: (p) => <h6 data-content className={H3} {...clean(p)} />,
+  p: (p) => <p data-content {...clean(p)} />,
+  ul: (p) => <ul data-content {...clean(p)} />,
+  ol: (p) => <ol data-content {...clean(p)} />,
+  blockquote: (p) => <blockquote data-content {...clean(p)} />,
+  code: (p) => <code data-content {...clean(p)} />,
   table: ScrollTable,
   // The src is never used: no <img>, no preload, no request. Only the alt survives, as text.
   img: ({ alt }) => (alt ? <span data-md-img-alt="">{alt}</span> : null),
   pre: CodeBlock,
 };
 
-// Everything this renders is stored text (an AI reply, a transcript turn), so the root carries data-content.
 export function Markdown({ children }: { children: string }) {
   return (
     <div
-      data-content
       className="text-sm leading-relaxed [&>:first-child]:mt-0 [&>:last-child]:mb-0
         [&_p]:my-2.5 [&_ul]:my-2.5 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-2.5 [&_ol]:list-decimal [&_ol]:pl-5
         [&_li]:my-1.5 [&_li]:marker:text-primary [&_strong]:font-semibold [&_strong]:text-foreground

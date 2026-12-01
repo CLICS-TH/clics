@@ -134,8 +134,8 @@ export default function GovernancePage() {
                     {tg.action === 'delete' ? t(m.actionDelete) : t(m.actionClear, { columns: tg.columns?.join(', ') ?? '' })}
                   </span>{' '}
                   <span className="text-muted-foreground tabular-nums">{t(m.rows, { rows: tg.rows ?? '?' })}</span>
-                  {/* The server's explanation, shown as it sends it. */}
-                  <p data-content className="text-muted-foreground">{tg.why}</p>
+                  {/* The server's explanation: interface text it words in English only, shown as sent. */}
+                  <p className="text-muted-foreground">{tg.why}</p>
                 </li>
               ))}
             </ul>
@@ -145,7 +145,7 @@ export default function GovernancePage() {
               {plan.excluded.map(e => (
                 <li key={e.table} className="text-xs">
                   <span className="font-mono">{e.table}</span>
-                  <p data-content className="text-muted-foreground">{e.why}</p>
+                  <p className="text-muted-foreground">{e.why}</p>
                 </li>
               ))}
             </ul>

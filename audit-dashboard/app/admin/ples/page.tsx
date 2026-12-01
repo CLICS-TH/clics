@@ -93,7 +93,9 @@ function AdminClesContent() {
     return c ? <span data-content>{pickStored(lang, c.name_th, c.name_en)}</span> : '—';
   };
   const dateOf = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(lang));
-  const physicianName = (p: CleRow) => (p.professionals?.full_name_th ? <span data-content>{p.professionals.full_name_th}</span> : '—');
+  // The id lets the row's assign control point at the name (aria-describedby) and keep its own label interface-only.
+  const whoId = (p: CleRow) => `ple-who-${p.id}`;
+  const physicianName = (p: CleRow) => (p.professionals?.full_name_th ? <span data-content id={whoId(p)}>{p.professionals.full_name_th}</span> : '—');
   const testMark = <span className="ml-2 text-xs uppercase tracking-wide text-muted-foreground border border-border rounded px-1">{t(m.testMark)}</span>;
 
   // Filter chips mirror the Stats page categories so the drill-down highlights the right one.
@@ -121,7 +123,7 @@ function AdminClesContent() {
         )}
         {showPicker && (
           <Select className="max-w-[200px] px-2 py-1.5 text-xs"
-            aria-label={t(m.assignAria, { name: p.professionals?.full_name_th ?? p.id })}
+            aria-label={t(m.assignAria)} aria-describedby={p.professionals?.full_name_th ? whoId(p) : undefined}
             value=""
             onChange={e => e.target.value && assign(p.id, e.target.value)}>
             <option value="">{assigned > 0 ? t(m.addAuditor) : t(m.pickAuditor)}</option>
