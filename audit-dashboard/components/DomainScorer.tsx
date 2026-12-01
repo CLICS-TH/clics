@@ -112,7 +112,7 @@ export function DomainScorer({ scores, onChange, anchors, onAnchorChange, disabl
               <p className="text-foreground">{d.criterion}</p>
               <p className="mt-1 text-muted-foreground">{d.floor}</p>
               {picked && anchor && (
-                <p className="mt-2 border-l-2 border-coral-active pl-2 text-foreground">
+                <p className="mt-2 border-l-2 border-coral-active pl-2 text-sm text-foreground">
                   <strong>{anchor.level} · {anchor[short]}</strong> — {anchor[lang]}
                   {anchor.level >= 4 ? ` ${PIS7_EVIDENCE_NOTE}` : ""}
                 </p>

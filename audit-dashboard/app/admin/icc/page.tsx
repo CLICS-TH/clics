@@ -119,7 +119,7 @@ export default function IccPage() {
             ].filter(x => x.r).map(({ r, sub }) => (
               <div key={r!.model ?? 'icc'} className="rounded-xl border p-4">
                 <p className="text-sm font-medium">{r!.model ?? t(m.model)}{r!.model_alt ? <span className="text-muted-foreground font-normal"> · {r!.model_alt}</span> : null}</p>
-                <p className="text-xs text-muted-foreground">{sub}</p>
+                <p className="text-sm text-muted-foreground">{sub}</p>
                 <p className={`mt-1 text-2xl font-bold ${r!.icc == null ? 'text-muted-foreground' : r!.icc >= 0.75 ? 'text-[var(--ok)]' : 'text-destructive'}`}>
                   {r!.icc?.toFixed(3) ?? '—'}
                 </p>
