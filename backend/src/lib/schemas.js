@@ -18,6 +18,9 @@ const ReportReplySchema = z.object({
     .transform((v) => v?.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim() || undefined),
 });
 
+// Reply rating (#545): exactly { rating: 'up' | 'down' }. Anything else, an extra key included, is a 400.
+const RateReplySchema = z.object({ rating: z.enum(['up', 'down']) }).strict();
+
 const MessageSchema = z.object({
   message: z.string().min(1).max(5000),
   language: z.enum(['th', 'en']).default('th'),
@@ -127,7 +130,7 @@ const ReflectionSchema = z.object({
 });
 
 module.exports = {
-  MessageSchema, ReportReplySchema, REPORT_REASONS, REPORT_NOTE_MAX, ScoreSchema, CreateCleSchema, AssignSchema, ReflectionSchema,
+  MessageSchema, ReportReplySchema, RateReplySchema, REPORT_REASONS, REPORT_NOTE_MAX, ScoreSchema, CreateCleSchema, AssignSchema, ReflectionSchema,
   PrivacyConcernSchema, SCORE_ATTESTATIONS, ANCHOR_CLARITY,
   CreateFolderSchema, UpdateFolderSchema, UpdateCleSchema,
 };

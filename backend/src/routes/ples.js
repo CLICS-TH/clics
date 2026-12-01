@@ -1,7 +1,7 @@
 const { Router } = require('express');
 const { supabase } = require('../lib/supabase');
 const { verifyJwt, requireRole } = require('../middleware/auth');
-const { MessageSchema, ReportReplySchema, CreateCleSchema, UpdateCleSchema, ReflectionSchema } = require('../lib/schemas');
+const { MessageSchema, ReportReplySchema, RateReplySchema, CreateCleSchema, UpdateCleSchema, ReflectionSchema } = require('../lib/schemas');
 const { computeTier1, hasScorableContent, clampDuration } = require('../services/ple-gate');
 const { rimplChat } = require('../services/rimpl-client');
 const { fetchOwnedPle, ownsFolder, sendDbError } = require('../lib/db-helpers');
@@ -404,11 +404,27 @@ router.get('/:id', async (req, res) => {
     return rest;
   });
 
-  // The private patient identifier is read ONLY here, scoped to the owning physician.
-  const { data: ref } = await supabase.from('ple_patient_refs')
-    .select('patient_ref').eq('ple_id', req.params.id).eq('physician_id', req.user.id).maybeSingle();
+  // The private patient identifier is read ONLY here, scoped to the owning physician. Beside it, this
+  // physician's own reply ratings (message_ratings): never anyone else's, and nowhere but here.
+  const assistantIds = messages.filter((m) => m.role === 'assistant').map((m) => m.id);
+  const [{ data: ref }, ratingsRead, cap] = await Promise.all([
+    supabase.from('ple_patient_refs')
+      .select('patient_ref').eq('ple_id', req.params.id).eq('physician_id', req.user.id).maybeSingle(),
+    assistantIds.length
+      ? supabase.from('message_ratings').select('message_id, rating').in('message_id', assistantIds).eq('physician_id', req.user.id)
+      : { data: [], error: null },
+    transcriptCap(),
+  ]);
+  let ratingOf = new Map();
+  if (ratingsRead.error) {
+    // Before db/migration-message-ratings.sql the table is not there: every rating reads null.
+    if (!turnIdem.isMissingSchema(ratingsRead.error)) return sendDbError(res, ratingsRead.error);
+    logMissingRatings(ratingsRead.error);
+  } else {
+    ratingOf = new Map((ratingsRead.data ?? []).map((r) => [r.message_id, r.rating]));
+  }
+  messages = messages.map((m) => (m.role === 'assistant' ? { ...m, rating: ratingOf.get(m.id) ?? null } : m));
 
-  const cap = await transcriptCap();
   res.json({ ...physicianPle(ple), patient_ref: ref?.patient_ref ?? null, messages: messages ?? [],
     transcript: transcriptBlock(Number(ple.context_tokens ?? 0), cap),
     // How long one chat turn can still be in flight on the server (RIMPL_CHAT_TIMEOUT_MS + margin): the
@@ -1076,6 +1092,55 @@ router.post('/:id/messages/:messageId/report', reportLimiter, async (req, res) =
   }
 
   res.json({ ok: true });
+});
+
+// Reply rating (#545): a physician's thumbs up or thumbs down on an AI reply, set or changed with PUT and
+// removed with DELETE. One rating per (message, physician) in message_ratings. Only the physician who owns
+// the PLE, only on an assistant message of that PLE: anything else answers the same 404, so a message id
+// that is not yours and one that does not exist cannot be told apart.
+//
+// Not behind requireConsent / requireBudget: it creates no study data and calls no AI. A rating is not part
+// of the transcript: GET /ples/:id is the only reader, for this physician. Nothing else in the backend reads
+// message_ratings — not the evaluator, /end, the auditor or admin routes, nor the exports.
+async function findRatableReply(req) {
+  if (!UUID_RE.test(req.params.messageId)) return {};   // a malformed id is "not found", not a uuid-cast 500
+  const { data: ple } = await fetchOwnedPle(req.params.id, req.user.id, 'id');
+  if (!ple) return {};
+  const { data: msg, error } = await supabase.from('messages').select('id, role')
+    .eq('id', req.params.messageId).eq('ple_id', ple.id).maybeSingle();
+  if (error) return { error };
+  return msg?.role === 'assistant' ? { msg } : {};
+}
+
+let ratingsMissingLoggedAt = 0;
+function logMissingRatings(err) {
+  const now = Date.now();
+  if (now - ratingsMissingLoggedAt < 60_000) return;
+  ratingsMissingLoggedAt = now;
+  console.error(`[ples] missing table public.message_ratings — ratings read as null until db/migration-message-ratings.sql is applied: ${err.message}`);
+}
+
+router.put('/:id/messages/:messageId/rating', async (req, res) => {
+  const parsed = RateReplySchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+  const { msg, error: findErr } = await findRatableReply(req);
+  if (sendDbError(res, findErr)) return;
+  if (!msg) return res.status(404).json({ error: 'Not found' });
+  const { error } = await supabase.from('message_ratings').upsert({
+    message_id: msg.id, physician_id: req.user.id, rating: parsed.data.rating, updated_at: new Date().toISOString(),
+  }, { onConflict: 'message_id,physician_id' });
+  if (sendDbError(res, error)) return;
+  res.json({ rating: parsed.data.rating });
+});
+
+router.delete('/:id/messages/:messageId/rating', async (req, res) => {
+  const { msg, error: findErr } = await findRatableReply(req);
+  if (sendDbError(res, findErr)) return;
+  if (!msg) return res.status(404).json({ error: 'Not found' });
+  const { error } = await supabase.from('message_ratings').delete()
+    .eq('message_id', msg.id).eq('physician_id', req.user.id);
+  if (sendDbError(res, error)) return;
+  res.status(204).end();
 });
 
 // End session and run PLE quality gate
