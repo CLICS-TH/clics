@@ -1,7 +1,7 @@
 import { clearSession } from '@/lib/auth';
 import { common } from '@/lib/i18n/messages/common';
 import { tNow } from '@/lib/i18n/use-t';
-import { langSnapshot } from '@/lib/i18n/lang';
+import { langNow } from '@/lib/i18n/lang';
 import { localizeServerMessage } from '@/lib/server-message';
 import { stripBasePath } from '@/lib/base-path';
 import { PORTAL } from '@/lib/portal';
@@ -14,7 +14,6 @@ const E = common.apiError;
 
 // The backend's own error text, which may be one stacked "Thai / English" string: the half on screen.
 const serverMessage = (text: string) => localizeServerMessage(text, langNow());
-const langNow = () => (typeof document === 'undefined' ? 'th' : langSnapshot());
 
 export function getToken(): string | null {
   if (typeof window === 'undefined') return null;

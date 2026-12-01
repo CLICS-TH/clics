@@ -15,11 +15,11 @@ export const PENDING_ATTR = 'data-lang-pending';
 // the real string. The server always renders Thai, so for an English reader it sets `lang` and hides the body
 // until components/LangReady.tsx sees the English render; the timeout shows the page anyway if the bundle fails.
 export const LANG_BOOT =
-  "try{var h=document.documentElement,l=localStorage.getItem('clics_lang');" +
-  "if(l!=='th'&&l!=='en'){var o=localStorage.getItem('clics_manual_lang');" +
-  "if(o==='th'||o==='en'){l=o;localStorage.setItem('clics_lang',o);}}" +
-  "if(l==='en'){h.setAttribute('lang','en');h.setAttribute('data-lang-pending','');" +
-  "setTimeout(function(){h.removeAttribute('data-lang-pending');},4000);}}catch(e){}";
+  `try{var h=document.documentElement,l=localStorage.getItem('${LANG_KEY}');` +
+  `if(l!=='th'&&l!=='en'){var o=localStorage.getItem('${LEGACY_LANG_KEY}');` +
+  `if(o==='th'||o==='en'){l=o;localStorage.setItem('${LANG_KEY}',o);}}` +
+  `if(l==='en'){h.setAttribute('lang','en');h.setAttribute('${PENDING_ATTR}','');` +
+  `setTimeout(function(){h.removeAttribute('${PENDING_ATTR}');},4000);}}catch(e){}`;
 
 export function subscribeLang(onChange: () => void): () => void {
   const obs = new MutationObserver(onChange);
@@ -30,6 +30,11 @@ export function subscribeLang(onChange: () => void): () => void {
 /** Thai unless the attribute says English: an absent or unknown value means Thai. */
 export function langSnapshot(): Lang {
   return document.documentElement.getAttribute('lang') === 'en' ? 'en' : 'th';
+}
+
+/** The language on screen at event time, outside React: Thai where there is no document. Never during render. */
+export function langNow(): Lang {
+  return typeof document === 'undefined' ? 'th' : langSnapshot();
 }
 
 /** What the server renders, and so the first client render: Thai. LANG_BOOT covers the English reader. */
