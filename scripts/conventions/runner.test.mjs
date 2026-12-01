@@ -1,0 +1,121 @@
+// The runner's own guards: the checklist and the check files must stay in step, and each floor assertion must
+// fail on an undersized control. Run: node --test scripts/conventions/runner.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile, writeFile, mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import { CHECKLIST, parseChecklist, loadRegistry, validate } from './lib/checklist.mjs';
+import { assertTextFloor, assertTouchTarget } from './lib/floors.mjs';
+
+const RUN = fileURLToPath(new URL('./run.mjs', import.meta.url));
+const original = await readFile(CHECKLIST, 'utf8');
+const { registry } = await loadRegistry();
+
+// Runs the real CLI on a broken copy of the checklist, so the failure shown is the one CI would show.
+async function runOn(markdown) {
+  const dir = await mkdtemp(join(tmpdir(), 'conventions-'));
+  const path = join(dir, 'checklist.md');
+  await writeFile(path, markdown);
+  try {
+    const { stdout } = await promisify(execFile)(process.execPath, [RUN, '--checklist', path, '--validate-only']);
+    return { code: 0, stdout };
+  } catch (e) {
+    return { code: e.code, stdout: e.stdout };
+  }
+}
+
+test('the committed checklist and the check files are in step', async () => {
+  assert.deepEqual(validate(parseChecklist(original), registry), []);
+  assert.equal((await runOn(original)).code, 0);
+});
+
+test('a row with no check fails the run', async () => {
+  const broken = original.replace('`portal-chat/no-stop`', '`portal-chat/no-stop-renamed`');
+  assert.notEqual(broken, original);
+  const r = await runOn(broken);
+  assert.equal(r.code, 1);
+  assert.match(r.stdout, /portal-chat\/no-stop-renamed\): row has no check/);
+});
+
+test('a check with no row fails the run', async () => {
+  const broken = original.split('\n').filter((l) => !l.includes('`portal-chat/no-stop`')).join('\n');
+  const r = await runOn(broken);
+  assert.equal(r.code, 1);
+  assert.match(r.stdout, /check portal-chat\/no-stop has no checklist row/);
+});
+
+test('a pending row that names no ticket fails the run', async () => {
+  const line = original.split('\n').find((l) => l.includes('`start-screen/example-prompts`'));
+  const broken = original.replace(line, line.replace(/pending #\d+/, 'pending'));
+  assert.notEqual(broken, original);
+  const r = await runOn(broken);
+  assert.equal(r.code, 1);
+  assert.match(r.stdout, /start-screen\/example-prompts\): pending row names no ticket/);
+});
+
+test('a row whose state disagrees with its check fails the run', () => {
+  const rows = parseChecklist(original).map((r) => (r.check === 'portal-chat/no-stop' ? { ...r, state: 'pending #548' } : r));
+  assert.match(validate(rows, registry).join('\n'), /no-stop\): row is pending but its check is implemented/);
+});
+
+// ---- floors: each assertion fails on an undersized control and passes on one that meets the floor ----
+const browser = await chromium.launch({ headless: true });
+test.after(() => browser.close());
+
+async function phonePage(html) {
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true });
+  const page = await ctx.newPage();
+  await page.setContent(`<!doctype html><meta name=viewport content="width=device-width"><body style="margin:0;font-family:sans-serif">${html}</body>`);
+  return page;
+}
+
+test('Thai text floor: fails at 14px Thai, passes at 15.36px', async () => {
+  const page = await phonePage('<button id=small style="font-size:14px;min-height:44px">บันทึก</button><button id=ok style="font-size:15.36px;min-height:44px">บันทึก</button>');
+  await assert.rejects(assertTextFloor(page.locator('#small')), /text floor: .*14px, floor 15.36px/);
+  await assertTextFloor(page.locator('#ok'));
+});
+
+test('Thai text floor: measures text nested inside a control', async () => {
+  const page = await phonePage('<a id=l href="#" style="font-size:16px">ดู<span style="font-size:13px">เพิ่ม</span></a>');
+  await assert.rejects(assertTextFloor(page.locator('#l')), /"เพิ่ม" is 13px/);
+});
+
+test('micro text floor: fails at 11px, passes at 12px', async () => {
+  const page = await phonePage('<span id=small style="font-size:11px">ล่าสุด</span><span id=ok style="font-size:12px">ล่าสุด</span>');
+  await assert.rejects(assertTextFloor(page.locator('#small'), { micro: true }), /11px, floor 12px/);
+  await assertTextFloor(page.locator('#ok'), { micro: true });
+});
+
+test('touch target: fails on a 32px button, passes at 44px', async () => {
+  const page = await phonePage('<button id=small style="width:32px;height:32px">x</button><button id=ok style="width:44px;height:44px">x</button>');
+  await assert.rejects(assertTouchTarget(page.locator('#small')), /hit area 32\.0x32\.0px/);
+  await assertTouchTarget(page.locator('#ok'));
+});
+
+test('touch target: no exemption for a plain link', async () => {
+  const page = await phonePage('<p style="font-size:16px">อ่าน <a id=l href="#">นโยบาย</a> ก่อน</p>');
+  await assert.rejects(assertTouchTarget(page.locator('#l')), /touch target: <a#l>/);
+});
+
+test('touch target: no exemption for a checkbox; its label counts toward the hit area', async () => {
+  const page = await phonePage('<input id=bare type=checkbox><label style="display:flex;align-items:center;min-height:44px;width:200px"><input id=labelled type=checkbox>ยินยอม</label>');
+  await assert.rejects(assertTouchTarget(page.locator('#bare')), /touch target: <input#bare>/);
+  await assertTouchTarget(page.locator('#labelled'));
+});
+
+test('touch target: refuses to measure above phone width', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage();
+  await page.setContent('<button id=b style="width:60px;height:60px">x</button>');
+  await assert.rejects(assertTouchTarget(page.locator('#b')), /measured at 1280px/);
+});
+
+test('a floor assertion on a control the page lacks fails', async () => {
+  const page = await phonePage('<p>nothing here</p>');
+  await assert.rejects(assertTouchTarget(page.locator('#missing')), /matches no element/);
+});

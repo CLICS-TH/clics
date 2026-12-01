@@ -542,6 +542,13 @@ jobs:
       - name: Chat turn-settle smoke
         if: ${{ env.RUN_RESPONSIVE == 'true' }}
         run: npm run test:chat-settle
+      # Convention checklist (#546): docs/convention-checklist.md row by row against the Portal, plus the runner's own
+      # guards (row without check, check without row, pending row without ticket, each floor assertion). Hermetic.
+      - name: Convention checklist
+        if: ${{ env.RUN_RESPONSIVE == 'true' }}
+        run: |
+          npm run test:conventions
+          npm run test:conventions-selftest
       - name: Booth kiosk harness (1080x1920, coarse pointer)
         if: ${{ env.RUN_BOOTH_KIOSK == 'true' }}
         run: npm run test:booth

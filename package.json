@@ -17,6 +17,8 @@
     "test:readability": "node scripts/readability/audit.mjs",
     "test:chat-settle": "node scripts/chat/turn-settle-smoke.mjs",
     "test:chat-scroll": "node scripts/responsive/chat-scroll-guard.mjs",
+    "test:conventions": "node scripts/conventions/run.mjs",
+    "test:conventions-selftest": "node --test scripts/conventions/runner.test.mjs",
     "test:booth": "node scripts/booth/harness.mjs",
     "test:booth-scripts": "node --test scripts/booth/score-latency.test.mjs scripts/booth/purge-summary.test.mjs scripts/booth/sandbox-verdict.test.mjs scripts/booth/sandbox-noise.test.mjs scripts/booth/sandbox.test.mjs scripts/booth/path-table.test.mjs scripts/booth/reply-cache-calibration.test.mjs scripts/booth/path-fit.test.mjs scripts/booth/open-dataset.test.mjs scripts/booth/booth-sw.test.mjs",
     "test:portal-browser": "node scripts/auth/portal-browser.mjs",
