@@ -11,9 +11,10 @@ data sits on commercial cloud, and no doc or CREC-facing text may say it is in T
 | `move.sh` | The move, run on vm1: preflight, the restore stream (Supabase to the data host, never on a disk), the verify report; also `backup` and `drill` for the nightly dump |
 | `run-move.sh` | The move's one entry under CME's rules: sudo runs it, it asks for the Supabase URL and the data host's superuser password at the terminal, and runs `move.sh preflight`, `move` or `verify` in a throwaway container. No file holds either secret |
 | `roles.sql` | The data host's roles after the move: the app's logins checked not superuser; `clics_analyst`, a read-only rater/analyst role that reads numbers, times, codes and pseudonyms, never free text or an identity table; and `clics_backup`, the nightly backup's login, which reads every row and writes nothing, so no file on vm1 holds a superuser's password after the move |
+| `definers.sql` | Right after `roles.sql`: the two `SECURITY DEFINER` functions (`get_my_role()`, `audit_log_chain()`) go from the superuser that ran the restore to `clics_definer`, a role that cannot log in and can read only the four columns their bodies read. It stops on any other `SECURITY DEFINER` function in `public` |
 | `prepare-plain-pg.sql` | Only for a data host on plain PostgreSQL (not the `supabase/postgres` image): the roles, the `auth` schema and the (empty) `extensions` schema the image would have, before GoTrue's first start |
 | `backup.sh` | The nightly encrypted dump, run on vm1 from cron |
-| [`scripts/db/db-move-test.sh`](../../../scripts/db/db-move-test.sh) | The hermetic test of all three, against two throwaway PostgreSQL clusters (CI job `fast-checks`, step `db-move`) |
+| [`scripts/db/db-move-test.sh`](../../../scripts/db/db-move-test.sh) | The hermetic test of the kit, against throwaway PostgreSQL clusters (CI job `fast-checks`, step `db-move`) |
 
 ## Under CME's rules (25 Nov 2026)
 
@@ -33,7 +34,7 @@ So the move runs like this:
 
 | What | Who | How |
 |---|---|---|
-| The data host: build, `prepare-plain-pg.sql`, `\password`, emptying it, `roles.sql`, `setup.sh lock` | CME, on cme-dev | the files from the branch |
+| The data host: build, `prepare-plain-pg.sql`, `\password`, emptying it, `roles.sql`, `definers.sql`, `setup.sh lock` | CME, on cme-dev | the files from the branch |
 | The access probe (*Before the window*, 2) | CME | sends its output for the PR |
 | The kit on vm1: `run-move.sh`, `move.sh`, `backup.sh`, `db-move.conf`, the sudo entries | CME, as root | from the reviewed main (*Before the window*, 3) |
 | `preflight`, `move`, `verify` | the CLICS operator types the Supabase URL; the holder of the data host's superuser password types it, at the same terminal | `sudo /usr/local/lib/clics-db-move/run-move.sh preflight` (or `move`, `verify`) |
@@ -143,7 +144,13 @@ The printed pin must equal the file's third line. Only then does it go into `db-
 `--no-owner` makes the restoring superuser the owner of every object.
 A `SECURITY DEFINER` function (`audit_log_chain()`, `get_my_role()`) then runs as a
 superuser after the move. On Supabase it runs as `postgres`, which is not one. The code is the reviewed
-code, but a flaw in it would reach further on the data host.
+code, but a flaw in it, or a body a later migration replaces, would reach further on the data host.
+`definers.sql` (window step 5) closes that: both functions go to `clics_definer`, which is no superuser,
+cannot log in, and reads only `professionals.id`, `professionals.role`, `audit_log.seq` and
+`audit_log.row_hash`. It bypasses RLS, as `postgres` does on Supabase by owning those tables; its column
+grants are what limit it. A backup carries the two owners and `clics_definer`'s BYPASSRLS (pg_dump
+carries no role attributes, so the stream sets it from the source), and the restore drill restores both:
+without BYPASSRLS every audit insert in the restored copy would collide on `seq` 1.
 
 ## What the move does
 
@@ -183,8 +190,9 @@ version (`CLICS_PG_IMAGE` in `db-move.conf`, so its `pg_dump` is not older than 
    of them ran the restore owns what it made. A privilege two grantors gave counts once. The grants
    `roles.sql` makes on the data host are counted, not failed, so `verify` still passes after window step 5
    (Roles): `clics_analyst` reading a column its allow list names and using the schema, `clics_backup`
-   running `audit_log_head()`. Any other grant to those two fails, a free-text column or an identity table's
-   column too. `move.sh` keeps a copy of that allow list (it runs where `roles.sql` is not), and
+   running `audit_log_head()`, and `definers.sql`'s owners and grants for `clics_definer`. Any other grant
+   to those three fails, a free-text column or an identity table's column too, and so does any other
+   function given to `clics_definer`. `move.sh` keeps a copy of that allow list (it runs where `roles.sql` is not), and
    `db-move-test.sh` fails if the two differ.
    `postgrest_exposure()` lists nothing. It ends `VERIFY: PASS` or `VERIFY: FAIL (n problems)`, and exits
    1 on a FAIL.
@@ -412,14 +420,17 @@ installs one (`../README.md`, *Under CME's rules*). Each is marked **(CME or the
 5. **Roles. (CME)** On the data host, as the move's superuser, in the target database:
    `psql -X -v ON_ERROR_STOP=1 -d DBNAME -f roles.sql` (from the branch), then `\password clics_analyst`
    and `\password clics_backup`. It must end `COMMIT` with no error: the app's roles are not superusers,
-   `clics_backup` can write nothing, and `postgrest_exposure()` lists nothing.
+   `clics_backup` can write nothing, and `postgrest_exposure()` lists nothing. Then, the same way,
+   `psql -X -v ON_ERROR_STOP=1 -d DBNAME -f definers.sql`: it must end `COMMIT`, and it stops on a
+   `SECURITY DEFINER` function in `public` it does not name. Run both again after any later migration.
 6. **Switch the services to the data host. (CME or the deploy entry)**
    - Start the sign-in services for good, wherever they run. On vm1:
      `docker compose -p clics -f docker-compose.yml -f docker-compose.auth.yml up -d --wait gotrue postgrest supabase-gw`;
      on CME's host, CME starts its GoTrue, PostgREST and gateway against the target database.
-   - Mint the keys from GoTrue's secret (`../README.md`, *Self-hosted sign-in*) and, in `backend.env` and
-     `rimpl.env`: `SUPABASE_URL=http://supabase-gw:8080`, the new `SUPABASE_ANON_KEY` and
-     `SUPABASE_SERVICE_ROLE_KEY`. Remove `CLICS_MAINTENANCE=1`.
+   - Mint the keys from GoTrue's secret (`../README.md`, *Self-hosted sign-in*:
+     `sudo /usr/local/lib/clics-auth/mint-role-keys.sh --replace` writes the new `SUPABASE_ANON_KEY` and
+     `SUPABASE_SERVICE_ROLE_KEY` into `backend.env` and `rimpl.env`) and, in both files:
+     `SUPABASE_URL=http://supabase-gw:8080`. Remove `CLICS_MAINTENANCE=1`.
    - The Portal's `CLICS_SUPABASE_URL` and anon key point at `https://clics.ccme.or.th`, and nginx's
      `/auth/v1` location is installed (`../rehearsal/README.md`, *What only the owner can run*, 1).
    - From the Mac: `deploy.sh --rollback CURRENT_SHA` (or a deploy of the release carrying the Portal

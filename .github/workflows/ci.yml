@@ -294,6 +294,8 @@ jobs:
           done
           node --check deploy/vm1/health-gate.cjs
           node --check deploy/vm1/auth-role-keys.cjs
+          bash -n deploy/vm1/mint-role-keys.sh
+          shellcheck deploy/vm1/mint-role-keys.sh
           node --check deploy/vm1/rehearsal/auth-paths.mjs
           node --check deploy/vm1/rehearsal/failure-probes.mjs
           node --check deploy/vm1/rehearsal/fake-google.mjs

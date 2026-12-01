@@ -34,6 +34,7 @@ to this origin (cutover step 4).
 | `health-gate.cjs` | The two health gates, run inside the backend image on the compose network |
 | `docker-compose.auth.yml` | Self-hosted sign-in, built and not switched on: `gotrue` (loopback 3102), `postgrest` and `supabase-gw` (no host port). See *Self-hosted sign-in* |
 | `gotrue.env.example`, `postgrest.env.example`, `auth-role-keys.cjs` | Their env names, and the tool that mints the anon and service-role keys from GoTrue's JWT secret |
+| `mint-role-keys.sh` | The key tool's entry under CME's rules: sudo runs it, it mints both keys in a container with no network and no log and writes them into `backend.env` and `rimpl.env`, printing only the anon key (public) and a sha256 prefix of the service-role key |
 | `supabase-gw.conf`, `auth-templates/` | The internal gateway (`/auth/v1`, `/rest/v1`) and GoTrue's mail templates |
 | `rehearsal/` | The sign-in rehearsal: hermetic in CI, and on vm1 against a copy of production (`rehearsal/README.md`) |
 
@@ -509,7 +510,24 @@ prints `SUPABASE_ANON_KEY=` and `SUPABASE_SERVICE_ROLE_KEY=` lines. `--log-drive
 Docker also writes what a container prints into its log on vm1's disk, and the service-role key is a
 credential. They go into
 `backend.env` and `rimpl.env` **at the move (#432)**, not before: today those files still hold the hosted
-project's keys. The preflight (and activate again) refuses:
+project's keys.
+
+Under CME's rules the CLICS operator has no `docker run`, so CME installs the tool as a sudo entry instead,
+from the reviewed main, root-owned: `/usr/local/lib/clics-auth/` (root, 755) holding `mint-role-keys.sh`
+(755), `auth-role-keys.cjs` (644) and `mint-role-keys.conf` (644: `CLICS_NODE_IMAGE=node:22-slim@sha256:...`,
+and `CLICS_ENV_DIR` if not `/opt/clics/env`), with one sudoers line for the operator's account,
+`NOPASSWD: NOLOG_OUTPUT: /usr/local/lib/clics-auth/mint-role-keys.sh, /usr/local/lib/clics-auth/mint-role-keys.sh --replace`.
+`sudo /usr/local/lib/clics-auth/mint-role-keys.sh --replace` then writes both keys into the env files in
+place (mode and every other line kept) and prints the anon key and the service-role key's sha256
+prefix, never the key. Without `--replace` it refuses files that already hold a key. Root does nothing
+inside `/opt/clics/env`, which `clics` can write: the script reads and rewrites the env files as the
+directory's owner, through `setpriv` and `setsid` (util-linux), so a file swapped for a symlink reaches only
+what `clics` could reach already, and that process never holds the operator's terminal. The image must be
+pinned by digest (a tag is refused), and the container runs as uid 48432, which no account on vm1 may use
+(`getent passwd 48432` prints nothing). `scripts/deploy/vm1-mint-keys.test.mjs` tests it (the `setpriv`
+path runs only as root on Linux).
+
+The preflight (and activate again) refuses:
 
 - a GoTrue or PostgREST name in `backend.env` or `rimpl.env`;
 - one service's name in the other's file;

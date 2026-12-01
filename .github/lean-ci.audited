@@ -1,10 +1,12 @@
-workflows: 25db27af55f6d77abdd1e9aeb5e817b4f8e54311
-date: 2026-11-14
+workflows: 0888ee190c35b158aaf323c173d46b401594259d
+date: 2026-12-01
 # billed minutes per case (skipped jobs excluded: GitHub bills no runner for them)
-# case                                          before  after (est.)
-docs-only PR (#492)                             1       1
-booth case PR, booth-cases only (#478)          31      ~27
-portal-only PR (physician-ui/public/js/ple-chat.js, synthetic)  43  ~28
-booth-sw PR, everything selected (#491)         45      45
-rimpl PR (#431 readiness)                       14      14
-default-branch push (master)                    45      45
+# case                                              before  after (est.)
+docs-only PR (#tidy-2026-11-29, run 46234322343)    1       1
+vm1 + db-move PR (#544, run 46428698806)            8       8
+booth PR, everything selected (#541, run 45929710540)  56   56
+booth-steps-only PR (synthetic)                     ~52     ~54  (backend test now runs: it owns the booth-steps check)
+default-branch push (master, run 46566287974)       58      58
+# delta audited: #500 #515 #518 #526 added db-move (fast-checks, pg), booth-steps (test, backend),
+# db-move syntax checks + hermetic-data-host (deploy-vm1, vm1). Only gap: backend rule lacked
+# physician-ui/public/booth-steps/. No new fold, build-once or draft-skip opportunity.
