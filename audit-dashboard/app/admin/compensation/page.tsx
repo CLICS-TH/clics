@@ -15,6 +15,7 @@ import type { PayoutReport, PayoutRecipient, ApiResult } from '@/lib/types';
 import { people } from '@/lib/i18n/messages/people';
 import { shell } from '@/lib/i18n/messages/shell';
 import { useT, type T } from '@/lib/i18n/use-t';
+import { common } from '@/lib/i18n/messages/common';
 
 const m = people.comp;
 
@@ -187,7 +188,7 @@ export default function CompensationPage() {
             <Input type="number" min={0} step={1} className="w-32 tabular-nums"
               value={capInput} onChange={e => setCapInput(e.target.value)} />
           </label>
-          <Button onClick={saveSettings} disabled={!settings}>{t(people.shared.save)}</Button>
+          <Button onClick={saveSettings} disabled={!settings}>{t(common.ui.save)}</Button>
         </div>
       </div>
 

@@ -12,6 +12,7 @@ import { StateMessage } from '@/components/ui/state-message';
 import { auditor } from '@/lib/i18n/messages/auditor';
 import { useT } from '@/lib/i18n/use-t';
 import { dateLocale } from '@/lib/i18n/format';
+import { common } from '@/lib/i18n/messages/common';
 
 const m = auditor.queue;
 
@@ -96,7 +97,7 @@ export default function AuditorQueue() {
             {t(m.loadFailedBody)}
           </StateMessage>
         : ples === null
-        ? <StateMessage kind="loading" center title={t(auditor.loading)} />
+        ? <StateMessage kind="loading" center title={t(common.ui.loading)} />
         : list.length === 0
         ? <StateMessage kind="empty" center title={t(m.empty)} />
         : visible.length === 0

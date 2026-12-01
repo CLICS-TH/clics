@@ -3,8 +3,6 @@
 import type { MsgGroup } from '../types';
 
 export const booth = {
-  loading: { th: 'กำลังโหลด…', en: 'Loading…' },
-  saving: { th: 'กำลังบันทึก…', en: 'Saving…' },
   exporting: { th: 'กำลังส่งออก…', en: 'Exporting…' },
 
   // A participant as the kiosk names them (physician-ui/public/js/booth-copy.js tagText). `head` and `tail` are
@@ -44,7 +42,6 @@ export const booth = {
       th: 'ฝึกให้คะแนน ไม่นับในงานวิจัยนำร่อง คะแนนสาธิตจะแสดงหลังส่งคะแนน',
       en: 'Practice scoring, not counted in the pilot. The demo score stays hidden until you submit.',
     },
-    back: { th: '← กลับ', en: '← Back' },
     loadFailedShort: { th: 'โหลดไม่สำเร็จ', en: 'Could not load.' },
     loadFailed: { th: 'โหลดกรณีศึกษาไม่สำเร็จ', en: 'Could not load this case study.' },
     notFound: { th: 'ไม่พบกรณีศึกษานี้', en: 'This case study could not be found.' },
@@ -95,7 +92,6 @@ export const booth = {
     closesAt: { th: 'เวลาปิด', en: 'Closes at' },
     ceiling: { th: 'เพดานต่อการเล่น ($)', en: 'Per-play ceiling ($)' },
     timeHint: { th: 'เวลาประเทศไทย (UTC+07:00)', en: 'Bangkok time, saved with an explicit +07:00 offset.' },
-    save: { th: 'บันทึก', en: 'Save' },
     totals: { th: 'ยอดรวมของบูธ', en: 'Booth totals' },
     plays: { th: 'การเล่น', en: 'Plays' },
     scored: { th: 'ให้คะแนนแล้ว', en: 'Scored' },

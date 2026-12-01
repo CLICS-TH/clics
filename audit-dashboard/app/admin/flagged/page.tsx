@@ -9,6 +9,7 @@ import type { CleRow, ApiResult } from '@/lib/types';
 import { Check, X } from 'lucide-react';
 import { oversight } from '@/lib/i18n/messages/oversight';
 import { useT } from '@/lib/i18n/use-t';
+import { common } from '@/lib/i18n/messages/common';
 
 const m = oversight.flagged;
 
@@ -34,7 +35,7 @@ export default function FlaggedPage() {
       const res = await apiFetch<ApiResult<unknown>>(`/admin/ples/${id}/approve`, { method: 'POST' });
       // A second approve now 409s with { error: 'Already processed' } — surface it, then
       // refresh so the stale row leaves the queue.
-      if (res?.error) { toast(t(m.failed, { error: String(res.error) }), 'error'); load(); return; }
+      if (res?.error) { toast(t(common.ui.failed, { error: String(res.error) }), 'error'); load(); return; }
       load();
     } catch { toast(t(m.approveError), 'error'); }
     finally { setActingId(null); }
@@ -51,7 +52,7 @@ export default function FlaggedPage() {
     setActingId(id);
     try {
       const res = await apiFetch<ApiResult<unknown>>(`/admin/ples/${id}/reject`, { method: 'POST' });
-      if (res?.error) { toast(t(m.failed, { error: String(res.error) }), 'error'); load(); return; }
+      if (res?.error) { toast(t(common.ui.failed, { error: String(res.error) }), 'error'); load(); return; }
       load();
     } catch { toast(t(m.rejectError), 'error'); }
     finally { setActingId(null); }
@@ -68,14 +69,14 @@ export default function FlaggedPage() {
       {err
         ? <StateMessage kind="error" center onRetry={load} title={t(m.loadError)} />
         : ples === null
-        ? <StateMessage kind="loading" center title={t(m.loading)} />
+        ? <StateMessage kind="loading" center title={t(common.ui.loading)} />
         : ples.length === 0
         ? <StateMessage kind="empty" center title={t(m.empty)} />
         : ples.map(p => (
           <div key={p.id} className="border rounded-xl p-5 mb-3">
             <div className="flex flex-col gap-3 @min-[520px]:flex-row @min-[520px]:items-start @min-[520px]:justify-between">
               <div className="min-w-0">
-                <p className="font-semibold break-words">{p.professionals?.full_name_th ? <span data-content>{p.professionals.full_name_th}</span> : t(m.unknownName)}</p>
+                <p className="font-semibold break-words">{p.professionals?.full_name_th ? <span data-content>{p.professionals.full_name_th}</span> : t(common.ui.unknownName)}</p>
                 <p className="text-xs text-muted-foreground">{t(m.meta, { turns: p.turn_count ?? 0, tokens: p.token_count ?? 0 })}</p>
                 <div className="flex gap-3 mt-2 text-xs">
                   {['c4','c5','c6'].map(c => (
@@ -87,10 +88,10 @@ export default function FlaggedPage() {
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
                 <Button size="sm" disabled={actingId !== null} onClick={() => approve(p.id)}>
-                  {actingId === p.id ? t(m.saving) : <><Check className="size-4" /> {t(m.approve)}</>}
+                  {actingId === p.id ? t(common.ui.saving) : <><Check className="size-4" /> {t(m.approve)}</>}
                 </Button>
                 <Button size="sm" variant="destructive" disabled={actingId !== null} onClick={() => reject(p.id)}>
-                  {actingId === p.id ? t(m.saving) : <><X className="size-4" /> {t(m.reject)}</>}
+                  {actingId === p.id ? t(common.ui.saving) : <><X className="size-4" /> {t(m.reject)}</>}
                 </Button>
               </div>
             </div>

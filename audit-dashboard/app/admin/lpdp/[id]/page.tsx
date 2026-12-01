@@ -12,6 +12,7 @@ import { STATUS_MAP, caseCategory } from '@/lib/labels';
 import type { PhysicianProfile, ProfileSession } from '@/lib/types';
 import { dateLocale, pickStored } from '@/lib/i18n/format';
 import { oversight } from '@/lib/i18n/messages/oversight';
+import { common } from '@/lib/i18n/messages/common';
 
 const m = oversight.lpdp;
 
@@ -31,7 +32,7 @@ export default function PhysicianProfilePage() {
   }, [id]);
 
   if (!profile) return (
-    <div className="max-w-3xl mx-auto p-6 md:p-10"><p className="text-muted-foreground">{t(m.loading)}</p></div>
+    <div className="max-w-3xl mx-auto p-6 md:p-10"><p className="text-muted-foreground">{t(common.ui.loading)}</p></div>
   );
 
   if (!profile.physician) return (
@@ -108,7 +109,7 @@ export default function PhysicianProfilePage() {
                       {(s.audits ?? []).map((a, i) => (
                         <span key={i}>
                           {i > 0 ? ' · ' : ''}
-                          {a.auditor_name ? <span data-content>{a.auditor_name}</span> : t(m.unknownName)} ({round(Number(a.composite_score))})
+                          {a.auditor_name ? <span data-content>{a.auditor_name}</span> : t(common.ui.unknownName)} ({round(Number(a.composite_score))})
                         </span>
                       ))}
                     </p>

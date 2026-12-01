@@ -23,6 +23,7 @@ import type { AuditorPle, ApiResult } from '@/lib/types';
 import { Check } from 'lucide-react';
 import { auditor } from '@/lib/i18n/messages/auditor';
 import { shell } from '@/lib/i18n/messages/shell';
+import { common } from '@/lib/i18n/messages/common';
 
 const m = auditor.score;
 const toastMsg = auditor.scoreToast;
@@ -156,7 +157,7 @@ export default function AuditorScorePage() {
   // Re-fetch in place (no page reload): back to the loading state, then whatever the server says now.
   function retryLoad() { setData(null); void loadData(); }
 
-  if (!data) return <div className="mx-auto max-w-3xl p-6 md:p-10"><StateMessage kind="loading" center title={t(auditor.loading)} /></div>;
+  if (!data) return <div className="mx-auto max-w-3xl p-6 md:p-10"><StateMessage kind="loading" center title={t(common.ui.loading)} /></div>;
 
   // A failed load resolves with the JSON error body — explain it instead of rendering an empty
   // scoring UI the auditor could submit against. Which explanation depends on WHY (loadFailure).
@@ -212,7 +213,7 @@ export default function AuditorScorePage() {
         eyebrow={t(m.eyebrow)}
         title={t(m.title)}
         subtitle={t(m.subtitle)}
-        action={<Button variant="outline" onClick={() => router.push('/auditor/queue')}>{t(m.back)}</Button>}
+        action={<Button variant="outline" onClick={() => router.push('/auditor/queue')}>{t(common.ui.back)}</Button>}
       />
       {/* Two-pane: the transcript stays sticky beside the scorer so raters don't scroll up to re-read.
           grid-cols-1 (not bare `grid`) gives a shrinkable minmax(0,1fr) column on mobile so a wide
@@ -254,7 +255,7 @@ export default function AuditorScorePage() {
             )}
             {!submitted
               ? <Button className="w-full mt-3" onClick={submit} disabled={submitting || !allSet || !attestAll}>
-                  {t(submitting ? m.saving : !allSet ? m.needAllDomains : !attestAll ? m.needAttest : m.submit)}
+                  {t(submitting ? common.ui.saving : !allSet ? m.needAllDomains : !attestAll ? m.needAttest : m.submit)}
                 </Button>
               : <p className="text-[var(--ok)] font-medium mt-3 flex items-center justify-center gap-1.5"><Check className="size-4" /> {t(m.submitted)}</p>
             }

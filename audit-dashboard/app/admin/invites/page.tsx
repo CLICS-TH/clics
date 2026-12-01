@@ -15,6 +15,7 @@ import { confirmDialog } from '@/components/Overlays';
 import { Check, Copy, Mail, Building2 } from 'lucide-react';
 import { dateLocale, pickStored } from '@/lib/i18n/format';
 import { people } from '@/lib/i18n/messages/people';
+import { common } from '@/lib/i18n/messages/common';
 
 const m = people.invites;
 const sh = people.shared;
@@ -277,7 +278,7 @@ export default function InvitesPage() {
       {loadErr ? (
         <StateMessage kind="error" center onRetry={load} title={t(m.loadFailed)} />
       ) : invites === null ? (
-        <StateMessage kind="loading" center title={t(sh.loading)} />
+        <StateMessage kind="loading" center title={t(common.ui.loading)} />
       ) : invites.length === 0 ? (
         <StateMessage kind="empty" center title={t(m.empty)} />
       ) : mobile ? (

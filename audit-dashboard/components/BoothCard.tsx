@@ -20,6 +20,7 @@ import { tNow, useT } from '@/lib/i18n/use-t';
 import { DOMAIN_LABELS } from '@/lib/labels';
 import { PIS7_RUBRIC } from '@/lib/pis7-rubric';
 import { type ApiResult, type BoothAuditSummary, type BoothSettings, type BoothState, formatApiError } from '@/lib/types';
+import { common } from '@/lib/i18n/messages/common';
 
 // Thailand has no daylight saving, so a fixed offset is exact.
 const BANGKOK_OFFSET = '+07:00';
@@ -227,7 +228,7 @@ export function BoothCard() {
               <p className="min-w-0 flex-[1_1_20rem] text-sm text-muted-foreground">{t(m.card.timeHint)}</p>
               <button type="button" onClick={save} disabled={!dirty || busy}
                 className="shrink-0 rounded-md border border-field px-3 py-1.5 text-sm font-medium text-foreground hover:bg-secondary disabled:opacity-50">
-                {t(saving ? m.saving : m.card.save)}
+                {t(saving ? common.ui.saving : common.ui.save)}
               </button>
             </div>
             {formError && <p role="alert" className="text-sm text-danger">{formError}</p>}

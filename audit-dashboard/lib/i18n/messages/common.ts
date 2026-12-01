@@ -3,6 +3,19 @@
 import type { MsgGroup } from '../types';
 
 export const common = {
+  // Wording every area uses as it is.
+  ui: {
+    loading: { th: 'กำลังโหลด…', en: 'Loading…' },
+    saving: { th: 'กำลังบันทึก…', en: 'Saving…' },
+    save: { th: 'บันทึก', en: 'Save' },
+    saved: { th: 'บันทึกแล้ว', en: 'Saved' },
+    failed: { th: 'ไม่สำเร็จ: {error}', en: 'Failed: {error}' },
+    back: { th: '← กลับ', en: '← Back' },
+    showing: { th: 'แสดง {shown} จาก {total}', en: 'Showing {shown} of {total}' },
+    loadMore: { th: 'โหลดเพิ่ม', en: 'Load more' },
+    unknownName: { th: 'ไม่ทราบชื่อ', en: 'Unknown' },
+    greeting: { th: 'สวัสดี,', en: 'Hello,' },
+  },
   status: {
     active: { th: 'กำลังดำเนินการ', en: 'In progress' },
     ended: { th: 'สิ้นสุด', en: 'Ended' },

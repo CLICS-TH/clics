@@ -15,6 +15,7 @@ import type { ApiResult } from '@/lib/types';
 import { useT } from '@/lib/i18n/use-t';
 import { oversight } from '@/lib/i18n/messages/oversight';
 import { ShieldAlert, CalendarClock, Lock } from 'lucide-react';
+import { common } from '@/lib/i18n/messages/common';
 
 interface Target { table: string; action: 'delete' | 'nullify'; columns?: string[]; why: string; rows: number | null }
 interface Excluded { table: string; why: string }
@@ -62,7 +63,7 @@ export default function GovernancePage() {
         method: 'PATCH', body: JSON.stringify({ project_end_date: endDate || null }),
       });
       if (res?.error) { toast(String(res.error), 'error'); return; }
-      toast(t(m.saved), 'success'); load();
+      toast(t(common.ui.saved), 'success'); load();
     } finally { setBusy(false); }
   }
 
@@ -114,7 +115,7 @@ export default function GovernancePage() {
               When the row wraps there is no field to match, so a fine pointer keeps sm's 28px; it is
               pointer-fine only, because a bare min-h-7 utility would beat the 44px touch floor in
               globals.css and shrink the touch target to 28px. */}
-          <Button size="sm" variant="outline" className="h-auto pointer-fine:min-h-7" disabled={busy} onClick={savePolicy}>{t(m.save)}</Button>
+          <Button size="sm" variant="outline" className="h-auto pointer-fine:min-h-7" disabled={busy} onClick={savePolicy}>{t(common.ui.save)}</Button>
         </div>
         <p className="mt-2 text-sm">
           {plan?.due_at
@@ -195,7 +196,7 @@ export default function GovernancePage() {
         <Button size="sm" className="mt-4" disabled={busy} onClick={saveReview}>{t(m.recordReview)}</Button>
 
         <h3 className="mt-6 text-base font-medium">{t(m.history)}</h3>
-        {reviews === null ? <p className="mt-2 text-sm text-muted-foreground">{t(m.loading)}</p>
+        {reviews === null ? <p className="mt-2 text-sm text-muted-foreground">{t(common.ui.loading)}</p>
           : reviews.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">{t(m.noReviews)}</p>
           : (
             <ul className="mt-2 space-y-2">

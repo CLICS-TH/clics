@@ -4,7 +4,6 @@
 import type { MsgGroup } from '../types';
 
 export const auditor = {
-  loading: { th: 'กำลังโหลด…', en: 'Loading…' },
 
   queue: {
     eyebrow: { th: 'Auditor · Scoring Queue', en: 'Auditor · Scoring Queue' },
@@ -38,7 +37,6 @@ export const auditor = {
       th: 'ให้คะแนนบทสนทนาตาม PIS-7 คะแนน AI จะซ่อนไว้จนกว่าคุณจะส่งคะแนน',
       en: "Score the transcript on PIS-7 — the AI's score stays hidden until you submit",
     },
-    back: { th: '← กลับ', en: '← Back' },
     backToQueue: { th: '← กลับไปที่คิว', en: '← Back to queue' },
     loadError: { th: 'โหลดข้อมูลไม่สำเร็จ', en: 'Could not load this session.' },
     notFoundTitle: { th: 'ไม่พบเซสชันนี้ หรือคุณไม่ได้รับมอบหมายให้ตรวจ', en: 'This session could not be found, or it is not assigned to you.' },
@@ -61,7 +59,6 @@ export const auditor = {
     notesAria: { th: 'หมายเหตุ', en: 'Notes' },
     notesPlaceholder: { th: 'หมายเหตุ (ถ้ามี)', en: 'Notes (optional)' },
     attestLegend: { th: 'ยืนยันก่อนส่ง', en: 'Confirm before submitting' },
-    saving: { th: 'กำลังบันทึก…', en: 'Saving…' },
     needAllDomains: { th: 'ให้คะแนนให้ครบทุกหมวด', en: 'Score all 7 domains' },
     needAttest: { th: 'ยืนยันให้ครบทุกข้อ', en: 'Confirm every item above' },
     submit: { th: 'ส่งคะแนน', en: 'Submit score' },

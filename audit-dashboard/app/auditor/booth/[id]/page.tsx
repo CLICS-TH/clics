@@ -18,6 +18,7 @@ import { pickStored } from '@/lib/i18n/format';
 import { booth as m } from '@/lib/i18n/messages/booth';
 import { tNow, useT } from '@/lib/i18n/use-t';
 import { type ApiError, type BoothStudy, formatApiError } from '@/lib/types';
+import { common } from '@/lib/i18n/messages/common';
 
 const EMPTY_SCORES: Record<string, number | null> = { d1: null, d2: null, d3: null, d4: null, d5: null, d6: null, d7: null };
 
@@ -81,11 +82,11 @@ export default function BoothStudyPage() {
   }
 
   const backToList = (
-    <Link href="/auditor/booth" className="text-sm font-medium text-link underline underline-offset-2">{t(m.study.back)}</Link>
+    <Link href="/auditor/booth" className="text-sm font-medium text-link underline underline-offset-2">{t(common.ui.back)}</Link>
   );
 
   if (view.kind === 'loading') {
-    return <div className="mx-auto max-w-3xl p-6 md:p-10"><StateMessage kind="loading" center title={t(m.loading)} /></div>;
+    return <div className="mx-auto max-w-3xl p-6 md:p-10"><StateMessage kind="loading" center title={t(common.ui.loading)} /></div>;
   }
   if (view.kind === 'not_found') {
     return (
@@ -143,7 +144,7 @@ export default function BoothStudyPage() {
             {revealed
               ? <p className="mt-3 flex items-center justify-center gap-1.5 font-medium text-[var(--ok)]"><Check className="size-4" /> {t(m.study.submitted)}</p>
               : <Button className="mt-3 w-full" onClick={submit} disabled={submitting || !allSet}>
-                  {t(submitting ? m.saving : !allSet ? m.study.scoreAll : m.study.submit)}
+                  {t(submitting ? common.ui.saving : !allSet ? m.study.scoreAll : m.study.submit)}
                 </Button>}
           </div>
           {study.state === 'revealed' && (

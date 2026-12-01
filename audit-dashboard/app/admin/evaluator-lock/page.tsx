@@ -36,6 +36,7 @@ import {
   postOutcome, shortSha, validate, TIMEOUT_CODE,
   type DecodingKey, type DriftView, type LockForm, type TextKey,
 } from '@/lib/evaluator-lock';
+import { common } from '@/lib/i18n/messages/common';
 
 type LoadBody = EvaluatorLockState & { error?: ApiError; code?: string; httpStatus?: number; detail?: string };
 type Load =
@@ -365,7 +366,7 @@ export default function EvaluatorLockPage() {
           <div className="space-y-2">
             <Button type="submit" disabled={!canSubmit} aria-describedby="lock-submit-hint">
               <Lock className="size-4" aria-hidden="true" />
-              {t(busy ? c.saving : relockPhrase ? m.submitReplace : m.submitFreeze)}
+              {t(busy ? common.ui.saving : relockPhrase ? m.submitReplace : m.submitFreeze)}
             </Button>
             <p id="lock-submit-hint" className="text-sm break-words text-muted-foreground">
               {problems > 0

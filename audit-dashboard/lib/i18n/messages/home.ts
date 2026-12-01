@@ -2,7 +2,6 @@
 import type { MsgGroup } from '../types';
 
 export const home = {
-  greeting: { th: 'สวัสดี,', en: 'Hello,' },
   admin: {
     eyebrow: { th: 'Admin · ภาพรวมของสภา', en: 'Admin · Council overview' },
     subtitle: { th: 'จัดการ pilot cohort — PLEs · QA · คำเชิญ', en: "Manage your council's PLEs, QA queue and invites." },

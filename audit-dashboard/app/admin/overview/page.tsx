@@ -22,6 +22,7 @@ import { useAuthUser } from '@/lib/client-store';
 import { type ApiResult, type CleStats, type UsageSettings, formatApiError } from '@/lib/types';
 import { pickStored } from '@/lib/i18n/format';
 import { oversight } from '@/lib/i18n/messages/oversight';
+import { common } from '@/lib/i18n/messages/common';
 
 const m = oversight.overview;
 
@@ -80,7 +81,7 @@ export default function OverviewPage() {
 
   // ---- ① Headline cards — the shared /admin/stats card set (reconciles to the total) ----
   // The name is stored content: shown as stored, marked data-content.
-  const greeting = <>{t(m.greeting)} <span data-content>{me ? pickStored(lang, me.full_name_th, me.full_name_en) : ''}</span></>;
+  const greeting = <>{t(common.ui.greeting)} <span data-content>{me ? pickStored(lang, me.full_name_th, me.full_name_en) : ''}</span></>;
   const headlineStats: Stat[] = pleStatusCards(stats).map(c => ({
     value: c.value,
     label: t(c.label),

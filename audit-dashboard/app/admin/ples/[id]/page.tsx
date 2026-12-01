@@ -10,6 +10,7 @@ import { STATUS_MAP } from '@/lib/labels';
 import type { CleTranscript } from '@/lib/types';
 import { pickStored } from '@/lib/i18n/format';
 import { oversight } from '@/lib/i18n/messages/oversight';
+import { common } from '@/lib/i18n/messages/common';
 
 const m = oversight.pleDetail;
 
@@ -29,11 +30,11 @@ export default function AdminTranscriptPage() {
   if (notFound) return (
     <div className="max-w-3xl mx-auto p-6 md:p-10">
       <p className="text-muted-foreground">{t(m.notFound)}</p>
-      <Button variant="outline" className="mt-4" onClick={() => history.back()}>{t(m.back)}</Button>
+      <Button variant="outline" className="mt-4" onClick={() => history.back()}>{t(common.ui.back)}</Button>
     </div>
   );
   if (!data) return (
-    <div className="max-w-3xl mx-auto p-6 md:p-10"><p className="text-muted-foreground">{t(m.loading)}</p></div>
+    <div className="max-w-3xl mx-auto p-6 md:p-10"><p className="text-muted-foreground">{t(common.ui.loading)}</p></div>
   );
 
   const { ple, messages = [] } = data;
@@ -54,7 +55,7 @@ export default function AdminTranscriptPage() {
         subtitle={<><span data-content>{who}</span> — {STATUS_MAP[ple.status] ? t(STATUS_MAP[ple.status]) : ple.status} · {t(m.turns, { n: ple.turn_count ?? 0 })}</>}
       />
       <div className="mb-4">
-        <Button variant="outline" size="sm" onClick={() => history.back()}>{t(m.back)}</Button>
+        <Button variant="outline" size="sm" onClick={() => history.back()}>{t(common.ui.back)}</Button>
       </div>
       {messages.length === 0
         ? <p className="text-muted-foreground text-sm py-8 text-center">{t(m.noMessages)}</p>

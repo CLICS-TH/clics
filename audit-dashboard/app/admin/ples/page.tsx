@@ -18,6 +18,7 @@ import { tNow } from '@/lib/i18n/use-t';
 import { toast } from '@/components/Overlays';
 import type { CleRow, Auditor, Council, ApiResult } from '@/lib/types';
 import { Check } from 'lucide-react';
+import { common } from '@/lib/i18n/messages/common';
 
 const m = oversight.ples;
 const PAGE_SIZE = 50;
@@ -134,7 +135,7 @@ function AdminClesContent() {
   async function assign(pleId: string, auditorId: string) {
     try {
       const res = await apiFetch<ApiResult<unknown>>(`/admin/ples/${pleId}/assign`, { method: 'POST', body: JSON.stringify({ auditor_id: auditorId }) });
-      if (res?.error) { toast(tNow(m.failed, { error: String(res.error) }), 'error'); return; }
+      if (res?.error) { toast(tNow(common.ui.failed, { error: String(res.error) }), 'error'); return; }
       // Re-fetch the currently-loaded range (newest-first, same filter) to reflect the assignment.
       const lim = Math.min(Math.max(ples.length, PAGE_SIZE), 200);
       const qs = new URLSearchParams({ limit: String(lim), offset: '0' });
@@ -163,7 +164,7 @@ function AdminClesContent() {
 
       {/* Loaded-vs-total for the active (server-side) filter. */}
       <p className="mb-5 text-xs text-muted-foreground">
-        {t(m.showing, { shown: ples.length, total })}
+        {t(common.ui.showing, { shown: ples.length, total })}
       </p>
 
       {mobile ? (
@@ -213,7 +214,7 @@ function AdminClesContent() {
       {ples.length < total && (
         <div className="mt-5 flex justify-center">
           <Button variant="outline" onClick={loadMore} disabled={loadingMore}>
-            {loadingMore ? t(m.loading) : t(m.loadMore)}
+            {loadingMore ? t(common.ui.loading) : t(common.ui.loadMore)}
           </Button>
         </div>
       )}

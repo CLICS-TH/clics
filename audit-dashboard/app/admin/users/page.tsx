@@ -18,6 +18,7 @@ import { dateLocale, pickStored } from '@/lib/i18n/format';
 import { people } from '@/lib/i18n/messages/people';
 import { shell } from '@/lib/i18n/messages/shell';
 import type { Msg } from '@/lib/i18n/types';
+import { common } from '@/lib/i18n/messages/common';
 
 const m = people.users;
 const sh = people.shared;
@@ -728,7 +729,7 @@ export default function UsersPage() {
             <input type="number" min={0} step="1"
               className="w-28 border rounded-md px-2 py-1 text-sm bg-background"
               placeholder={t(m.poolPlaceholder)} value={poolLimit} onChange={e => setPoolLimit(e.target.value)} />
-            <Button variant="outline" className="text-xs px-3 py-1 h-auto" onClick={savePool}>{t(sh.save)}</Button>
+            <Button variant="outline" className="text-xs px-3 py-1 h-auto" onClick={savePool}>{t(common.ui.save)}</Button>
           </div>
         </div>
         <p className="text-sm text-muted-foreground mt-1.5">
@@ -745,7 +746,7 @@ export default function UsersPage() {
           <input type="number" min={0} step="0.05"
             className="w-24 self-stretch border rounded-md px-2 py-1 text-sm bg-background"
             value={stdLimit} onChange={e => setStdLimit(e.target.value)} />
-          <Button variant="outline" className="text-xs px-3 py-1 h-auto self-stretch" onClick={saveStdLimit}>{t(sh.save)}</Button>
+          <Button variant="outline" className="text-xs px-3 py-1 h-auto self-stretch" onClick={saveStdLimit}>{t(common.ui.save)}</Button>
         </div>
       </div>
 
@@ -761,7 +762,7 @@ export default function UsersPage() {
           <input type="number" min={0} step="0.05"
             className="w-24 self-stretch border rounded-md px-2 py-1 text-sm bg-background"
             value={auditorStdLimit} onChange={e => setAuditorStdLimit(e.target.value)} />
-          <Button variant="outline" className="text-xs px-3 py-1 h-auto self-stretch" onClick={saveAuditorStdLimit}>{t(sh.save)}</Button>
+          <Button variant="outline" className="text-xs px-3 py-1 h-auto self-stretch" onClick={saveAuditorStdLimit}>{t(common.ui.save)}</Button>
         </div>
       </div>
       </>)}
@@ -915,7 +916,7 @@ export default function UsersPage() {
             </>
           )}
           <div className="flex gap-2">
-            <Button onClick={saveEdit} disabled={saving}>{saving ? t(m.saving) : t(sh.save)}</Button>
+            <Button onClick={saveEdit} disabled={saving}>{saving ? t(common.ui.saving) : t(common.ui.save)}</Button>
             <Button variant="outline" onClick={() => setEditing(null)}>{t(shell.overlay.cancel)}</Button>
           </div>
         </div>
@@ -1027,7 +1028,7 @@ export default function UsersPage() {
 
       {/* Loaded-vs-total count for the user list (respects the active status filter). */}
       <p className="mb-3 text-xs text-muted-foreground">
-        {t(m.showing, { shown: users.length, total })}
+        {t(common.ui.showing, { shown: users.length, total })}
       </p>
 
       {tableAsCards ? (
@@ -1095,7 +1096,7 @@ export default function UsersPage() {
       {users.length < total && (
         <div className="mt-5 flex justify-center">
           <Button variant="outline" onClick={loadMore} disabled={loadingMore}>
-            {loadingMore ? t(sh.loading) : t(m.loadMore)}
+            {loadingMore ? t(common.ui.loading) : t(common.ui.loadMore)}
           </Button>
         </div>
       )}

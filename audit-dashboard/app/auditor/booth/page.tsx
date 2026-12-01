@@ -12,6 +12,7 @@ import { pickStored } from '@/lib/i18n/format';
 import { booth as m } from '@/lib/i18n/messages/booth';
 import { useT } from '@/lib/i18n/use-t';
 import type { BoothQueueItem } from '@/lib/types';
+import { common } from '@/lib/i18n/messages/common';
 
 // The backend serves the queue 50 plays a page.
 const PER_PAGE = 50;
@@ -56,7 +57,7 @@ export default function BoothQueuePage() {
       {err
         ? <StateMessage kind="error" center onRetry={retry} title={t(m.queue.loadFailed)} />
         : queue === null
-        ? <StateMessage kind="loading" center title={t(m.loading)} />
+        ? <StateMessage kind="loading" center title={t(common.ui.loading)} />
         : queue.total === 0
         ? <StateMessage kind="empty" center title={t(m.queue.empty)} />
         : (

@@ -30,6 +30,7 @@ import { dateLocale } from '@/lib/i18n/format';
 import { langSnapshot } from '@/lib/i18n/lang';
 import type { Msg } from '@/lib/i18n/types';
 import { type ApiResult, type EvalQueueStatus, type HealthDeep, type UsageSettings, formatApiError } from '@/lib/types';
+import { common } from '@/lib/i18n/messages/common';
 
 type NumericKey =
   | 'standard_limit_tokens' | 'auditor_standard_limit_tokens'
@@ -77,7 +78,7 @@ function SaveButton({ field, busy, disabled, onClick }: { field: Msg; busy: bool
       aria-label={t(m.saveAria, { field: t(field) })}
       className="shrink-0 self-stretch rounded-md border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary disabled:opacity-50"
     >
-      {t(busy ? shared.saving : shared.save)}
+      {t(busy ? common.ui.saving : common.ui.save)}
     </button>
   );
 }
@@ -225,7 +226,7 @@ export function LocalAiCapacityCard({ usage, onChange }: { usage: UsageSettings 
                 <label htmlFor={id} className="block text-sm font-medium"><BiLabel m={ai.capacityField[f.key]} /></label>
                 <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
                   {t(shared.current)}: <span className="text-foreground">{currentText}</span>
-                  {savedKey === f.key && <span className="ml-2 text-ok">{t(shared.saved)}</span>}
+                  {savedKey === f.key && <span className="ml-2 text-ok">{t(common.ui.saved)}</span>}
                 </p>
                 <div className="mt-2 flex items-center gap-2">
                   <input
@@ -253,7 +254,7 @@ export function LocalAiCapacityCard({ usage, onChange }: { usage: UsageSettings 
             </label>
             <p className="mt-0.5 text-xs text-muted-foreground">
               {t(shared.current)}: <span className="font-mono text-foreground">{current.eval_drain_exclude_councils || t(m.none)}</span>
-              {savedKey === CODES_KEY && <span className="ml-2 text-ok">{t(shared.saved)}</span>}
+              {savedKey === CODES_KEY && <span className="ml-2 text-ok">{t(common.ui.saved)}</span>}
             </p>
             <div className="mt-2 flex items-center gap-2">
               <input

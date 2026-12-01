@@ -9,9 +9,6 @@ export const ai = {
   confirm: {
     typeBefore: { th: 'พิมพ์', en: 'Type' },
     typeAfter: { th: 'เพื่อยืนยัน', en: 'to confirm' },
-    saving: { th: 'กำลังบันทึก…', en: 'Saving…' },
-    save: { th: 'บันทึก', en: 'Save' },
-    saved: { th: 'บันทึกแล้ว', en: 'Saved' },
     saveFailed: { th: 'บันทึกไม่สำเร็จ', en: 'Could not save.' },
     current: { th: 'ปัจจุบัน', en: 'Current' },
     evaluator: { th: 'ผู้ให้คะแนน', en: 'Evaluator' },

@@ -17,6 +17,7 @@ import { StateMessage } from '@/components/ui/state-message';
 import { pickStored } from '@/lib/i18n/format';
 import { home as m } from '@/lib/i18n/messages/home';
 import { useT } from '@/lib/i18n/use-t';
+import { common } from '@/lib/i18n/messages/common';
 
 type IccResp = { icc: number | null; n: number; locked?: boolean };
 type QueueItem = { id: string; scored?: boolean };
@@ -56,7 +57,7 @@ export default function HomePage() {
   }, [role, router, load]);
 
   // The name is stored content: shown as stored, marked data-content.
-  const greeting = <>{t(m.greeting)} <span data-content>{user ? pickStored(lang, user.full_name_th, user.full_name_en) : ''}</span></>;
+  const greeting = <>{t(common.ui.greeting)} <span data-content>{user ? pickStored(lang, user.full_name_th, user.full_name_en) : ''}</span></>;
 
   function body() {
     if (!user || role === 'superadmin') return <CardGridSkeleton cards={5} />; // first render / redirecting

@@ -21,6 +21,7 @@ import { people } from '@/lib/i18n/messages/people';
 import { shell } from '@/lib/i18n/messages/shell';
 import { useT } from '@/lib/i18n/use-t';
 import type { Msg } from '@/lib/i18n/types';
+import { common } from '@/lib/i18n/messages/common';
 
 const m = people.identity;
 
@@ -83,7 +84,7 @@ export default function IdentityQueuePage() {
       const res = await apiFetch<ApiResult<unknown>>(`/admin/identity/${id}/decide`, {
         method: 'POST', body: JSON.stringify({ decision, reason: why || undefined }),
       });
-      if (res?.error) { toast(t(m.failed, { error: String(res.error) }), 'error'); return; }
+      if (res?.error) { toast(t(common.ui.failed, { error: String(res.error) }), 'error'); return; }
       toast(t(m.recorded), 'success');
       setReason(r => ({ ...r, [id]: '' }));
       load();
@@ -115,7 +116,7 @@ export default function IdentityQueuePage() {
           <button className="text-sm text-link underline" onClick={load}>{t(shell.ui.retry)}</button>
         </div>
       ) : rows === null ? (
-        <p className="text-muted-foreground text-center py-10">{t(people.shared.loading)}</p>
+        <p className="text-muted-foreground text-center py-10">{t(common.ui.loading)}</p>
       ) : rows.length === 0 ? (
         <p className="text-muted-foreground text-center py-10">
           {t(filter === 'pending' ? m.emptyPending : m.emptyOther)}

@@ -35,6 +35,7 @@ import type { Msg } from '@/lib/i18n/types';
 import { oversight } from '@/lib/i18n/messages/oversight';
 import { shell } from '@/lib/i18n/messages/shell';
 import { AlertTriangle, ClipboardPaste, Repeat, Timer, Fingerprint, ShieldQuestion, Flag } from 'lucide-react';
+import { common } from '@/lib/i18n/messages/common';
 
 const m = oversight.integrity;
 
@@ -303,7 +304,7 @@ export default function IntegrityQueuePage() {
         </Card>
       )}
 
-      {!err && rows === null && <p className="text-sm text-muted-foreground">{t(m.loading)}</p>}
+      {!err && rows === null && <p className="text-sm text-muted-foreground">{t(common.ui.loading)}</p>}
 
       {!err && rows?.length === 0 && (
         <Card className="p-8 text-center">

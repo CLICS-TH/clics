@@ -18,6 +18,7 @@ import type { Msg } from '@/lib/i18n/types';
 import { oversight } from '@/lib/i18n/messages/oversight';
 import { shell } from '@/lib/i18n/messages/shell';
 import { ShieldCheck, EyeOff, Scissors, Ban, ChevronDown } from 'lucide-react';
+import { common } from '@/lib/i18n/messages/common';
 
 type Decision = 'passed' | 'redacted' | 'quarantined' | 'excluded';
 type Message = { role: string; content: string; refs?: { source: string; title?: string }[]; socratic_question?: string };
@@ -85,7 +86,7 @@ export default function PrivacyReviewPage() {
       const res = await apiFetch<ApiResult<unknown>>(`/admin/ples/${id}/privacy-review`, {
         method: 'POST', body: JSON.stringify({ decision, note: note.trim() || undefined }),
       });
-      if (res?.error) { toast(t(m.failed, { error: String(res.error) }), 'error'); return; }
+      if (res?.error) { toast(t(common.ui.failed, { error: String(res.error) }), 'error'); return; }
       toast(t(m.recorded), 'success');
       setOpenId(null); setNote(''); load();
     } catch { toast(t(m.saveError), 'error'); }
@@ -120,7 +121,7 @@ export default function PrivacyReviewPage() {
           <button className="text-sm text-link underline" onClick={load}>{t(shell.ui.retry)}</button>
         </div>
       ) : ples === null ? (
-        <p className="text-muted-foreground text-center py-10">{t(m.loading)}</p>
+        <p className="text-muted-foreground text-center py-10">{t(common.ui.loading)}</p>
       ) : ples.length === 0 ? (
         <p className="text-muted-foreground text-center py-10">
           {filter === 'pending'
