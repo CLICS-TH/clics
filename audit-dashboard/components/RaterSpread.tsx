@@ -8,14 +8,19 @@
 // for the opposite work from what is needed. This panel is the sentence the ICC cannot say.
 import type { RaterSpread } from '@/lib/types';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { useT } from '@/lib/i18n/use-t';
+import { oversight } from '@/lib/i18n/messages/oversight';
+
+const m = oversight.spread;
 
 // ICC = var_between / (var_between + var_error), so 0.75 needs var_between ≥ 3 × var_error. Stated in
 // score points because that is what an instruction can use.
 function GateReading({ gate }: { gate: RaterSpread['gate'] }) {
+  const { t } = useT();
   if (!gate.measurable) {
     return (
       <p className="text-sm text-muted-foreground">
-        ยังวัดไม่ได้ / Not yet measurable — {gate.why}
+        {t(m.notMeasurable)} — {gate.why}
       </p>
     );
   }
@@ -23,21 +28,20 @@ function GateReading({ gate }: { gate: RaterSpread['gate'] }) {
   return (
     <div className="space-y-2">
       <div className="grid gap-3 @min-[560px]:grid-cols-3">
-        <Figure label="ผู้ตรวจต่างกันเอง / Raters differ" value={gate.sd_error} unit="SD" />
-        <Figure label="เคสต่างกัน / Episodes differ" value={gate.sd_between_observed} unit="SD" tone={short ? 'bad' : 'ok'} />
-        <Figure label="ต้องต่างกันอย่างน้อย / Needed for 0.75" value={gate.sd_between_required} unit="SD" />
+        <Figure label={t(m.ratersDiffer)} value={gate.sd_error} unit={t(m.sd)} />
+        <Figure label={t(m.episodesDiffer)} value={gate.sd_between_observed} unit={t(m.sd)} tone={short ? 'bad' : 'ok'} />
+        <Figure label={t(m.needed)} value={gate.sd_between_required} unit={t(m.sd)} />
       </div>
       {short && gate.sd_between_observed != null && gate.sd_error != null
         && gate.sd_between_observed < gate.sd_error && (
         // The clearest statement of the problem, and the one nobody reads off an ICC.
-        <p className="text-sm text-danger">
-          เคสต่างกันน้อยกว่าที่ผู้ตรวจต่างกันเอง / The episodes differ from each other by less than the
-          raters differ on the same episode. No agreement statistic can be high while that holds.
-        </p>
+        <p className="text-sm text-danger">{t(m.diagnosis)}</p>
       )}
     </div>
   );
 }
+
+const dash = (v: number | null | undefined) => (v == null ? '—' : v);
 
 function Figure({ label, value, unit, tone }: { label: string; value: number | null | undefined; unit?: string; tone?: 'ok' | 'bad' }) {
   return (
@@ -52,12 +56,13 @@ function Figure({ label, value, unit, tone }: { label: string; value: number | n
 }
 
 export function RaterSpreadPanel({ data }: { data: RaterSpread | null }) {
+  const { t } = useT();
   if (!data) return null;
   if (data.empty) {
     return (
       <div className="border rounded-xl p-5">
-        <h2 className="text-lg font-semibold">การกระจายคะแนนผู้ตรวจ / Rater spread</h2>
-        <p className="mt-2 text-sm text-muted-foreground">ยังไม่มีคะแนนจากผู้ตรวจ / No auditor scores yet.</p>
+        <h2 className="text-lg font-semibold">{t(m.title)}</h2>
+        <p className="mt-2 text-sm text-muted-foreground">{t(m.empty)}</p>
       </div>
     );
   }
@@ -69,16 +74,12 @@ export function RaterSpreadPanel({ data }: { data: RaterSpread | null }) {
     <div className="border rounded-xl p-5 space-y-5">
       <div>
         <h2 className="text-lg font-semibold">
-          การกระจายคะแนนผู้ตรวจ / Rater spread
+          {t(m.title)}
           <span className="ml-2 text-sm font-normal text-muted-foreground">
-            · {data.n_scores} scores · {data.n_episodes} episodes · {data.n_auditors} auditors
+            {t(m.counts, { scores: data.n_scores, episodes: data.n_episodes, auditors: data.n_auditors })}
           </span>
         </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          ICC วัดว่าผู้ตรวจสองฝ่าย <em>จัดอันดับ</em> เคสเหมือนกันไหม / An ICC measures whether two raters
-          rank the same episodes the same way. If the episodes barely differ, there is nothing to rank —
-          and no evaluator can agree with a rating that does not discriminate.
-        </p>
+        <p className="mt-1 text-sm text-muted-foreground">{t(m.intro)}</p>
       </div>
 
       <GateReading gate={data.gate} />
@@ -87,15 +88,14 @@ export function RaterSpreadPanel({ data }: { data: RaterSpread | null }) {
           restriction of range rather than of the two disagreeing about which episode is better. */}
       {c.n > 0 && (
         <div>
-          <h3 className="text-base font-medium">ช่วงคะแนนบนเคสเดียวกัน / Range on the same {c.n} episodes</h3>
+          <h3 className="text-base font-medium">{t(m.rangeTitle, { n: c.n })}</h3>
           <div className="mt-2 grid gap-3 @min-[560px]:grid-cols-2">
-            <Figure label="ผู้ตรวจ (คน) / Human range" value={c.human_range} unit="pts" />
-            <Figure label="AI / AI range" value={c.ai_range} unit="pts" />
+            <Figure label={t(m.humanRange)} value={c.human_range} unit={t(m.pts)} />
+            <Figure label={t(m.aiRange)} value={c.ai_range} unit={t(m.pts)} />
           </div>
           {data.scale_use && (
             <p className="mt-2 text-xs text-muted-foreground">
-              ใช้สเกลจริง {data.scale_use.span_pct_of_scale}% ของ 0–100 ({data.scale_use.min}–{data.scale_use.max})
-              {' '}/ humans used {data.scale_use.span_pct_of_scale}% of the 0–100 composite.
+              {t(m.scaleUse, { pct: dash(data.scale_use.span_pct_of_scale), min: dash(data.scale_use.min), max: dash(data.scale_use.max) })}
             </p>
           )}
         </div>
@@ -105,14 +105,14 @@ export function RaterSpreadPanel({ data }: { data: RaterSpread | null }) {
           scores IDENTICALLY is a discrimination problem; a domain everyone calls AMBIGUOUS is a
           rubric problem. */}
       <div>
-        <h3 className="text-base font-medium mb-2">รายด้าน / Per domain</h3>
-        <Table label="รายด้าน / Per domain">
+        <h3 className="text-base font-medium mb-2">{t(m.perDomain)}</h3>
+        <Table label={t(m.perDomain)}>
           <TableHeader>
             <TableRow className="border-border text-left">
-              <TableHead className="h-auto py-2 pr-4 pl-0">ด้าน / Domain</TableHead>
-              <TableHead className="h-auto py-2 pr-4 pl-0">SD</TableHead>
-              <TableHead className="h-auto py-2 pr-4 pl-0">ค่าที่ใช้ซ้ำ / Modal</TableHead>
-              <TableHead className="h-auto py-2 pl-0">ระบุว่ากำกวม / Ambiguous</TableHead>
+              <TableHead className="h-auto py-2 pr-4 pl-0">{t(m.colDomain)}</TableHead>
+              <TableHead className="h-auto py-2 pr-4 pl-0">{t(m.sd)}</TableHead>
+              <TableHead className="h-auto py-2 pr-4 pl-0">{t(m.colModal)}</TableHead>
+              <TableHead className="h-auto py-2 pl-0">{t(m.colAmbiguous)}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -131,7 +131,7 @@ export function RaterSpreadPanel({ data }: { data: RaterSpread | null }) {
                   </TableCell>
                   <TableCell className="py-2 pl-0 tabular-nums">
                     {anchor == null || anchor.answered === 0
-                      ? <span className="text-muted-foreground">ยังไม่ระบุ / not asked</span>
+                      ? <span className="text-muted-foreground">{t(m.notAsked)}</span>
                       : `${anchor.ambiguous}/${anchor.answered}`}
                   </TableCell>
                 </TableRow>
@@ -143,21 +143,22 @@ export function RaterSpreadPanel({ data }: { data: RaterSpread | null }) {
 
       {/* Per auditor, so one rater flattening the scale is distinguishable from everyone doing it. */}
       <div>
-        <h3 className="text-base font-medium mb-2">รายผู้ตรวจ / Per auditor</h3>
-        <Table label="รายผู้ตรวจ / Per auditor">
+        <h3 className="text-base font-medium mb-2">{t(m.perAuditor)}</h3>
+        <Table label={t(m.perAuditor)}>
           <TableHeader>
             <TableRow className="border-border text-left">
-              <TableHead className="h-auto py-2 pr-4 pl-0">ผู้ตรวจ</TableHead>
-              <TableHead className="h-auto py-2 pr-4 pl-0">n</TableHead>
-              <TableHead className="h-auto py-2 pr-4 pl-0">เฉลี่ย / Mean</TableHead>
-              <TableHead className="h-auto py-2 pr-4 pl-0">SD</TableHead>
-              <TableHead className="h-auto py-2 pl-0">ช่วง / Range</TableHead>
+              <TableHead className="h-auto py-2 pr-4 pl-0">{t(m.colAuditor)}</TableHead>
+              <TableHead className="h-auto py-2 pr-4 pl-0">{t(m.colN)}</TableHead>
+              <TableHead className="h-auto py-2 pr-4 pl-0">{t(m.colMean)}</TableHead>
+              <TableHead className="h-auto py-2 pr-4 pl-0">{t(m.sd)}</TableHead>
+              <TableHead className="h-auto py-2 pl-0">{t(m.colRange)}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {data.per_auditor.map((a) => (
               <TableRow key={a.auditor_id} className="border-border/50">
-                <TableHead scope="row" className="h-auto py-2 pr-4 pl-0 font-mono text-xs">{a.auditor_id.slice(0, 8)}</TableHead>
+                {/* The rater's code is stored content. */}
+                <TableHead scope="row" data-content className="h-auto py-2 pr-4 pl-0 font-mono text-xs">{a.auditor_id.slice(0, 8)}</TableHead>
                 <TableCell className="py-2 pr-4 pl-0 tabular-nums">{a.n}</TableCell>
                 <TableCell className="py-2 pr-4 pl-0 tabular-nums">{a.mean ?? '—'}</TableCell>
                 {/* SD 0 across more than one episode is one rater giving everything the same score. */}
@@ -169,10 +170,7 @@ export function RaterSpreadPanel({ data }: { data: RaterSpread | null }) {
         </Table>
       </div>
 
-      <p className="text-sm text-muted-foreground">
-        ทุกตัวเลขเป็นสถิติเชิงพรรณนา ไม่ใช่การอนุมาน และ n ยังน้อยมาก / Every figure here is descriptive,
-        not inferential, and n is small — read them with the counts beside them.
-      </p>
+      <p className="text-sm text-muted-foreground">{t(m.descriptive)}</p>
     </div>
   );
 }

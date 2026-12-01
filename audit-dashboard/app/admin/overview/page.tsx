@@ -20,6 +20,10 @@ import { StateMessage } from '@/components/ui/state-message';
 import { Skeleton, CardGridSkeleton } from '@/components/Skeleton';
 import { useAuthUser } from '@/lib/client-store';
 import { type ApiResult, type CleStats, type UsageSettings, formatApiError } from '@/lib/types';
+import { pickStored } from '@/lib/i18n/format';
+import { oversight } from '@/lib/i18n/messages/oversight';
+
+const m = oversight.overview;
 
 // ---- API shapes (verified against backend/src/routes/admin.js + superadmin.js) ----
 type IccStat = { icc: number; lower: number; upper: number; n: number; interpretation: string } | null;
@@ -35,13 +39,11 @@ type Slot = { role: string; capacity: number; used: number; remaining: number };
 type CountRow = { council_id: string; role: string; n: number };
 type Invite = { id: string; email: string; status: string };
 
-const BUDGET_ERROR = 'โหลดงบประมาณไม่สำเร็จ / Could not load the budget.';
-
 // Read only. Every control that used to sit here (the AI provider switch, Local AI capacity, the minimum
 // auditors, the five rules, the XLSX export) is on /admin/settings, and Booth Mode has its own page, so this
 // page can be read without a stray tap changing the pilot.
 export default function OverviewPage() {
-  const { t } = useT();
+  const { lang, t } = useT();
   const CHART = useChartColors();
   const router = useRouter();
   const me = useAuthUser();
@@ -49,7 +51,8 @@ export default function OverviewPage() {
   const [icc, setIcc] = useState<IccData | null>(null);
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [usage, setUsage] = useState<UsageSettings | null>(null);
-  const [usageError, setUsageError] = useState('');
+  // null: no failure. A string: the read failed, with the server's own reason when it sent one.
+  const [usageError, setUsageError] = useState<string | null>(null);
   const [counts, setCounts] = useState<CountRow[] | null>(null);
   const [councils, setCouncils] = useState<Council[] | null>(null);
   const [pendingInvites, setPendingInvites] = useState<Invite[] | null>(null);
@@ -58,8 +61,8 @@ export default function OverviewPage() {
   // $0.00 pool, "not set". Only a response without `error` is the budget.
   const loadUsage = useCallback(() => apiFetch<ApiResult<UsageSettings>>('/admin/usage-settings').then((r) => {
     if (!r) return;
-    if (r.error) { setUsageError(formatApiError(r.error, BUDGET_ERROR)); return; }
-    setUsageError('');
+    if (r.error) { setUsageError(formatApiError(r.error, '')); return; }
+    setUsageError(null);
     setUsage(r as UsageSettings);
   }), []);
 
@@ -76,7 +79,8 @@ export default function OverviewPage() {
   }, [router, loadUsage]);
 
   // ---- ① Headline cards — the shared /admin/stats card set (reconciles to the total) ----
-  const greeting = `สวัสดี, ${me ? (me.full_name_th || me.full_name_en) : ''}`;
+  // The name is stored content: shown as stored, marked data-content.
+  const greeting = <>{t(m.greeting)} <span data-content>{me ? pickStored(lang, me.full_name_th, me.full_name_en) : ''}</span></>;
   const headlineStats: Stat[] = pleStatusCards(stats).map(c => ({
     value: c.value,
     label: t(c.label),
@@ -102,9 +106,9 @@ export default function OverviewPage() {
   return (
     <div className="mx-auto w-full max-w-5xl p-6 md:p-10 space-y-8">
       <PageIntro
-        eyebrow="Superadmin · Executive Overview"
+        eyebrow={t(m.eyebrow)}
         title={greeting}
-        subtitle="สถานะ pilot ทั้งระบบในหน้าเดียว อ่านอย่างเดียว การตั้งค่าอยู่ที่หน้าการตั้งค่า / The whole pilot on one page, read only. The controls are on Settings."
+        subtitle={t(m.subtitle)}
         action={<RoleBadge />}
       />
 
@@ -118,21 +122,21 @@ export default function OverviewPage() {
       {/* ② Calibration hero — overall ICC + gate badge beside the per-domain bar chart. */}
       <section className="space-y-3">
         <div className="flex items-baseline justify-between gap-3">
-          <h2 className="font-heading text-xl text-foreground">Calibration — ICC(2,1)</h2>
+          <h2 className="font-heading text-xl text-foreground">{t(m.calibrationTitle)}</h2>
           <Link href="/admin/icc" className="text-sm text-link underline-offset-4 hover:underline">
-            ดูรายละเอียด / Open ICC dashboard →
+            {t(m.openIcc)}
           </Link>
         </div>
         {!icc ? (
           <div className="grid gap-4 @min-[768px]:grid-cols-2">
             <Skeleton className="h-44 w-full" />
             <div className="rounded-xl border p-5">
-              <p className="text-sm text-muted-foreground">กำลังโหลดข้อมูล calibration… / Loading calibration data…</p>
+              <p className="text-sm text-muted-foreground">{t(m.loadingCalibration)}</p>
             </div>
           </div>
         ) : !icc.overall ? (
           <div className="rounded-xl border p-5 text-sm text-muted-foreground">
-            ยังไม่มีข้อมูล ICC — รอให้ Auditors ส่งคะแนน / No ICC data yet — awaiting auditor scores.
+            {t(m.noIcc)}
           </div>
         ) : (
           <div className="grid gap-4 @min-[768px]:grid-cols-2">
@@ -140,7 +144,7 @@ export default function OverviewPage() {
             {/* Chart renders only after data arrives — ResponsiveContainer measures post-mount
                 (same pattern as components/LpdpChart.tsx). */}
             <div className="rounded-xl border p-5">
-              <h3 className="mb-3 font-semibold">ICC รายโดเมน / Per-domain (d1–d7)</h3>
+              <h3 className="mb-3 font-semibold">{t(m.perDomainTitle)}</h3>
               {/* text-muted-foreground sets `color`, so currentColor grid/ticks track the theme
                   (mirror components/LpdpChart.tsx) — the hardcoded light hex was invisible in dark mode. */}
               <div className="text-muted-foreground">
@@ -152,7 +156,7 @@ export default function OverviewPage() {
                   <Tooltip />
                   {/* A bare-string label takes recharts' own #808080 (3.75:1 on the light card); currentColor
                       is the muted-foreground this wrapper sets, same as the ticks. */}
-                  <ReferenceLine y={0.75} stroke={CHART.threshold} strokeDasharray="4 4" label={{ value: 'เกณฑ์ 0.75', fill: 'currentColor' }} />
+                  <ReferenceLine y={0.75} stroke={CHART.threshold} strokeDasharray="4 4" label={{ value: t(m.threshold), fill: 'currentColor' }} />
                   <Bar dataKey="icc" radius={[4, 4, 0, 0]}>
                     {domainData.map(d => (
                       <Cell key={d.domain} fill={(d.icc ?? 0) >= 0.75 ? CHART.pass : CHART.fail} />
@@ -168,11 +172,11 @@ export default function OverviewPage() {
 
       {/* ③ Council cards — active member counts by role + each council's ICC chip. */}
       <section className="space-y-3">
-        <h2 className="font-heading text-xl text-foreground">สภาวิชาชีพ / Councils</h2>
+        <h2 className="font-heading text-xl text-foreground">{t(m.councilsTitle)}</h2>
         {!councils || !counts ? (
           <CardGridSkeleton cards={4} />
         ) : activeCouncils.length === 0 ? (
-          <p className="rounded-xl border p-5 text-sm text-muted-foreground">ยังไม่มีสภาที่เปิดใช้งาน / No active councils.</p>
+          <p className="rounded-xl border p-5 text-sm text-muted-foreground">{t(m.noCouncils)}</p>
         ) : (
           <div className="grid gap-4 @min-[640px]:grid-cols-2">
             {activeCouncils.map(c => {
@@ -181,18 +185,17 @@ export default function OverviewPage() {
                 <div key={c.id} className="rounded-xl border border-border p-5">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-sm font-medium">{c.name_th}</p>
-                      <p className="text-xs text-muted-foreground">{c.name_en}</p>
+                      <p className="text-sm font-medium" data-content>{pickStored(lang, c.name_th, c.name_en)}</p>
                     </div>
                     <Badge
                       variant={cIcc ? (cIcc.icc >= 0.75 ? 'ok' : 'error') : 'secondary'}
                       className="h-auto shrink-0 px-2.5 font-semibold tabular-nums"
-                      title="ICC ของสภานี้ / This council's ICC">
-                      ICC {cIcc ? cIcc.icc.toFixed(3) : '—'}
+                      title={t(m.councilIccTitle)}>
+                      {t(m.councilIcc, { value: cIcc ? cIcc.icc.toFixed(3) : '—' })}
                     </Badge>
                   </div>
                   <p className="mt-3 text-sm text-foreground tabular-nums">
-                    แพทย์ {countOf(c.id, 'physician')} · Auditor {countOf(c.id, 'auditor')} · Admin {countOf(c.id, 'admin')}
+                    {t(m.memberCounts, { physician: countOf(c.id, 'physician'), auditor: countOf(c.id, 'auditor'), admin: countOf(c.id, 'admin') })}
                   </p>
                 </div>
               );
@@ -204,15 +207,15 @@ export default function OverviewPage() {
       {/* ④ Capacity & budget — global role slot pools + the org-wide API budget pool. */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          <h2 className="font-heading text-xl text-foreground">Capacity &amp; budget</h2>
+          <h2 className="font-heading text-xl text-foreground">{t(m.capacityTitle)}</h2>
           {/* Token ceilings and the evaluation queue's settings moved to Settings with the other controls. */}
           <Link href="/admin/settings" className="text-sm text-link underline-offset-4 hover:underline">
-            ตั้งค่าความจุ AI / Open Settings →
+            {t(m.openSettings)}
           </Link>
         </div>
         <div className="grid gap-4 @min-[768px]:grid-cols-2">
           <div className="rounded-xl border p-5">
-            <h3 className="mb-3 font-semibold">Slot ตามบทบาท / Role slots</h3>
+            <h3 className="mb-3 font-semibold">{t(m.roleSlots)}</h3>
             {!slots ? <Skeleton className="h-24 w-full" /> : (
               <div className="space-y-3">
                 {slots.map(s => {
@@ -235,10 +238,10 @@ export default function OverviewPage() {
             )}
           </div>
           <div className="rounded-xl border p-5">
-            <h3 className="mb-3 font-semibold">งบประมาณ AI / API budget pool</h3>
-            {usageError && !usage ? (
-              <StateMessage kind="error" title={BUDGET_ERROR} onRetry={() => { setUsageError(''); void loadUsage(); }}>
-                {usageError !== BUDGET_ERROR ? usageError : null}
+            <h3 className="mb-3 font-semibold">{t(m.budgetTitle)}</h3>
+            {usageError !== null && !usage ? (
+              <StateMessage kind="error" title={t(m.budgetError)} onRetry={() => { setUsageError(null); void loadUsage(); }}>
+                {usageError || null}
               </StateMessage>
             ) : !usage ? <Skeleton className="h-24 w-full" /> : (
               <>
@@ -250,8 +253,8 @@ export default function OverviewPage() {
                   <div className="h-full rounded-full" style={{ width: `${budgetPct * 100}%`, backgroundColor: budgetColor }} />
                 </div>
                 <p className="mt-2 text-xs text-muted-foreground">
-                  ใช้ไปแล้วทั้งระบบเทียบกับ pool / Total spent across all members vs the org-wide pool
-                  {pool <= 0 && ' · ยังไม่ได้ตั้ง pool / pool not set'}
+                  {t(m.budgetNote)}
+                  {pool <= 0 && ` · ${t(m.poolNotSet)}`}
                 </p>
               </>
             )}
@@ -261,12 +264,12 @@ export default function OverviewPage() {
 
       {/* ⑤ Onboarding pulse — pending invites (the request-access queue was retired). */}
       <section className="space-y-3">
-        <h2 className="font-heading text-xl text-foreground">Onboarding</h2>
+        <h2 className="font-heading text-xl text-foreground">{t(m.onboardingTitle)}</h2>
         <Link href="/admin/invites"
           className="flex items-center justify-between rounded-xl border p-5 transition-colors hover:bg-secondary hover:border-primary/40">
           <div>
-            <p className="text-sm font-medium">คำเชิญที่รอตอบรับ / Pending invites</p>
-            <p className="text-xs text-muted-foreground">คลิกเพื่อจัดการคำเชิญ / Manage invites →</p>
+            <p className="text-sm font-medium">{t(m.pendingInvites)}</p>
+            <p className="text-xs text-muted-foreground">{t(m.manageInvites)}</p>
           </div>
           {pendingInvites === null
             ? <Skeleton className="h-8 w-12" />

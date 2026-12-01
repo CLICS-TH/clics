@@ -10,16 +10,22 @@ import { PageIntro } from '@/components/PageIntro';
 import { Skeleton } from '@/components/Skeleton';
 import { DOMAIN_LABELS } from '@/lib/labels';
 import type { IccData, RaterSpread } from '@/lib/types';
+import { oversight } from '@/lib/i18n/messages/oversight';
+import type { Msg } from '@/lib/i18n/types';
+import { useT } from '@/lib/i18n/use-t';
+
+const m = oversight.analyst;
 
 // Tier-3 analyst: aggregated de-identified data only — status counts + ICC. No transcripts.
 type Stats = { counts: Record<string, number>; total: number };
-const STATUS_LABEL: Record<string, string> = {
-  ple_pass: 'ผ่านเกณฑ์ / Passed', ple_fail_t1: 'ไม่ผ่าน Tier-1', ple_flag_t2: 'รอ QA (Tier-2)',
-  evaluated: 'ประเมินแล้ว / Evaluated', ended: 'จบ (รอประเมิน)', active: 'กำลังทำ / Active',
+const STATUS_LABEL: Record<string, Msg> = {
+  ple_pass: m.statusPassed, ple_fail_t1: m.statusFailT1, ple_flag_t2: m.statusFlagT2,
+  evaluated: m.statusEvaluated, ended: m.statusEnded, active: m.statusActive,
 };
 
 export default function AnalystPage() {
   const router = useRouter();
+  const { t } = useT();
   const [icc, setIcc] = useState<IccData | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
   const [spread, setSpread] = useState<RaterSpread | null>(null);
@@ -35,19 +41,19 @@ export default function AnalystPage() {
   return (
     <div className="max-w-4xl mx-auto p-6 md:p-10 space-y-6">
       <PageIntro
-        eyebrow="Analyst · Aggregate (de-identified)"
-        title="ภาพรวมเชิงวิเคราะห์"
-        subtitle="Aggregate study analytics — PLE status + AI/Expert reliability. No transcripts."
+        eyebrow={t(m.eyebrow)}
+        title={t(m.title)}
+        subtitle={t(m.subtitle)}
       />
 
       <div className="border rounded-xl p-5">
-        <h2 className="text-lg font-semibold mb-3">สถานะ PLE / PLE status {stats ? <span className="text-muted-foreground text-sm">· n = {stats.total}</span> : null}</h2>
+        <h2 className="text-lg font-semibold mb-3">{t(m.statusTitle)} {stats ? <span className="text-muted-foreground text-sm">{t(m.total, { n: stats.total })}</span> : null}</h2>
         {!stats ? <Skeleton className="h-20 w-full" /> : (
           <div className="grid grid-cols-2 gap-3 @min-[640px]:grid-cols-3">
             {Object.entries(STATUS_LABEL).map(([k, label]) => (
               <div key={k} className="rounded-xl border p-4">
                 <p className="text-2xl font-bold tabular-nums">{stats.counts[k] ?? 0}</p>
-                <p className="text-xs text-muted-foreground">{label}</p>
+                <p className="text-xs text-muted-foreground">{t(label)}</p>
               </div>
             ))}
           </div>
@@ -55,13 +61,13 @@ export default function AnalystPage() {
       </div>
 
       {!icc ? <Skeleton className="h-32 w-full" />
-        : !icc.overall ? <div className="text-muted-foreground">ยังไม่มีข้อมูล ICC — รอให้ Auditors ส่งคะแนน</div>
+        : !icc.overall ? <div className="text-muted-foreground">{t(oversight.icc.noData)}</div>
         : (
           <>
             <IccPanel {...icc.overall} />
             {icc.per_domain && (
               <div className="border rounded-xl p-5">
-                <h2 className="text-lg font-semibold mb-4">ICC รายโดเมน / Per-domain</h2>
+                <h2 className="text-lg font-semibold mb-4">{t(m.perDomainTitle)}</h2>
                 <div className="space-y-3">
                   {Object.entries(icc.per_domain).map(([key, d], i) => (
                     <div key={key} className="flex items-center gap-3">

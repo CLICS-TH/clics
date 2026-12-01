@@ -10,12 +10,16 @@ import { PageIntro } from '@/components/PageIntro';
 import { Button } from '@/components/ui/button';
 import { STATUS_MAP, caseCategory } from '@/lib/labels';
 import type { PhysicianProfile, ProfileSession } from '@/lib/types';
+import { pickStored } from '@/lib/i18n/format';
+import { oversight } from '@/lib/i18n/messages/oversight';
+
+const m = oversight.lpdp;
 
 type GroupBy = 'status' | 'case' | 'folder';
 const round = (x: number) => Math.round(x);
 
 export default function PhysicianProfilePage() {
-  const { t } = useT();
+  const { lang, t } = useT();
   const { id } = useParams<{ id: string }>();
   const [profile, setProfile] = useState<PhysicianProfile | null>(null);
   const [group, setGroup] = useState<GroupBy>('status');
@@ -27,38 +31,40 @@ export default function PhysicianProfilePage() {
   }, [id]);
 
   if (!profile) return (
-    <div className="max-w-3xl mx-auto p-6 md:p-10"><p className="text-muted-foreground">กำลังโหลด… / Loading…</p></div>
+    <div className="max-w-3xl mx-auto p-6 md:p-10"><p className="text-muted-foreground">{t(m.loading)}</p></div>
   );
 
   if (!profile.physician) return (
     <div className="max-w-3xl mx-auto p-6 md:p-10">
       <div className="border rounded-xl p-5 text-sm text-muted-foreground">
-        ไม่พบข้อมูล / Could not load this user&apos;s profile.
+        {t(m.loadError)}
       </div>
     </div>
   );
 
   const { physician, sessions = [], lpdp = [] } = profile;
-  const chartData = lpdp.map((s, i: number) => ({ label: `PLE ${i + 1}`, composite_score: Number(s.composite_score) }));
+  const chartData = lpdp.map((s, i: number) => ({ label: t(m.chartPoint, { n: i + 1 }), composite_score: Number(s.composite_score) }));
 
   const keyFor = (s: ProfileSession) =>
     group === 'status' ? (STATUS_MAP[s.status] ? t(STATUS_MAP[s.status]) : s.status)
     : group === 'case' ? t(caseCategory(s.chief_complaint))
-    : (s.folder_name || 'ไม่จัดหมวด / Uncategorized');
+    : (s.folder_name || t(m.uncategorized));
 
+  // A folder's name is stored content; a status, a case type and the no-folder heading are interface text.
+  const folderNames = new Set(group === 'folder' ? sessions.map((s) => s.folder_name).filter(Boolean) : []);
   const groups: Record<string, ProfileSession[]> = {};
   sessions.forEach((s) => { (groups[keyFor(s)] ??= []).push(s); });
 
   const tabs: [GroupBy, string][] = [
-    ['status', 'สถานะ / Status'], ['case', 'ประเภทเคส / Case'], ['folder', 'โฟลเดอร์ / Folder'],
+    ['status', t(m.tabStatus)], ['case', t(m.tabCase)], ['folder', t(m.tabFolder)],
   ];
 
   return (
     <div className="max-w-3xl mx-auto p-6 md:p-10">
       <PageIntro
-        eyebrow={`${getUser()?.role === 'superadmin' ? 'Superadmin' : 'Admin'} · Physician scores`}
-        title={`${physician.full_name_th || physician.full_name_en}${physician.pseudonym ? ` · ${physician.pseudonym}` : ''}`}
-        subtitle={`${physician.specialty ? physician.specialty + ' — ' : ''}สำรวจคะแนนและเซสชันรายบุคคล / Explore this user's scores & sessions`}
+        eyebrow={t(getUser()?.role === 'superadmin' ? m.eyebrowSuperadmin : m.eyebrowAdmin)}
+        title={<span data-content>{pickStored(lang, physician.full_name_th, physician.full_name_en)}{physician.pseudonym ? ` · ${physician.pseudonym}` : ''}</span>}
+        subtitle={<>{physician.specialty ? <><span data-content>{physician.specialty}</span> — </> : null}{t(m.subtitle)}</>}
       />
 
       {chartData.length > 0 && <div className="mb-6"><LpdpChart data={chartData} /></div>}
@@ -70,10 +76,10 @@ export default function PhysicianProfilePage() {
       </div>
 
       {sessions.length === 0 ? (
-        <p className="text-muted-foreground text-sm py-8 text-center">ยังไม่มีเซสชัน / No sessions yet.</p>
+        <p className="text-muted-foreground text-sm py-8 text-center">{t(m.noSessions)}</p>
       ) : Object.entries(groups).map(([label, items]) => (
         <div key={label} className="mb-5">
-          <h3 className="text-base font-semibold text-link mb-2">{label} <span className="text-muted-foreground font-normal">({items.length})</span></h3>
+          <h3 className="text-base font-semibold text-link mb-2">{folderNames.has(label) ? <span data-content>{label}</span> : label} <span className="text-muted-foreground font-normal">({items.length})</span></h3>
           <div className="space-y-2">
             {items.map((s) => {
               const humanAvg = s.audits?.length
@@ -85,24 +91,29 @@ export default function PhysicianProfilePage() {
                   className="block border rounded-xl p-4 transition-colors hover:border-primary hover:shadow-sm">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-sm font-medium truncate">{s.chief_complaint || '—'}</p>
+                      <p className="text-sm font-medium truncate" data-content>{s.chief_complaint || '—'}</p>
                       <p className="text-xs text-muted-foreground">
-                        {new Date(s.started_at).toLocaleDateString('th-TH')} · {s.turn_count} รอบ · {STATUS_MAP[s.status] ? t(STATUS_MAP[s.status]) : s.status}
+                        {new Date(s.started_at).toLocaleDateString(lang === 'en' ? 'en-GB' : 'th-TH')} · {t(m.turns, { n: s.turn_count ?? 0 })} · {STATUS_MAP[s.status] ? t(STATUS_MAP[s.status]) : s.status}
                       </p>
                     </div>
                     <div className="text-right whitespace-nowrap text-sm">
-                      <p>AI: <span className="font-semibold">{s.ai ? round(Number(s.ai.composite_score)) : '—'}</span></p>
-                      <p className="text-muted-foreground">ผู้ตรวจประเมิน / Auditor: {humanAvg != null ? `${humanAvg} (n=${s.audits?.length})` : '—'}</p>
+                      <p>{t(m.aiScore)} <span className="font-semibold">{s.ai ? round(Number(s.ai.composite_score)) : '—'}</span></p>
+                      <p className="text-muted-foreground">{t(m.auditorScore)} {humanAvg != null ? t(m.scoreN, { score: humanAvg, n: s.audits?.length ?? 0 }) : '—'}</p>
                     </div>
                   </div>
                   {/* WHO scored it — traceability of each evaluation. */}
                   {(s.audits?.length ?? 0) > 0 && (
                     <p className="mt-2 border-t border-border/60 pt-2 text-xs text-muted-foreground">
-                      ผู้ประเมิน / Scored by:{' '}
-                      {(s.audits ?? []).map((a) => `${a.auditor_name || 'ไม่ทราบชื่อ / Unknown'} (${round(Number(a.composite_score))})`).join(' · ')}
+                      {t(m.scoredBy)}{' '}
+                      {(s.audits ?? []).map((a, i) => (
+                        <span key={i}>
+                          {i > 0 ? ' · ' : ''}
+                          {a.auditor_name ? <span data-content>{a.auditor_name}</span> : t(m.unknownName)} ({round(Number(a.composite_score))})
+                        </span>
+                      ))}
                     </p>
                   )}
-                  <p className="mt-2 text-xs text-link">ดูบทสนทนา / View chat →</p>
+                  <p className="mt-2 text-xs text-link">{t(m.viewChat)}</p>
                 </Link>
               );
             })}

@@ -12,10 +12,14 @@ import { PageIntro } from '@/components/PageIntro';
 import { useIsMobile } from '@/components/ViewportProvider';
 import { STATUS_MAP } from '@/lib/labels';
 import { BiLabel } from '@/components/BiLabel';
+import { pickStored } from '@/lib/i18n/format';
+import { oversight } from '@/lib/i18n/messages/oversight';
+import { tNow } from '@/lib/i18n/use-t';
 import { toast } from '@/components/Overlays';
 import type { CleRow, Auditor, Council, ApiResult } from '@/lib/types';
 import { Check } from 'lucide-react';
 
+const m = oversight.ples;
 const PAGE_SIZE = 50;
 
 // Color-code status so admins can triage at a glance. The tones are Badge variants on the shared
@@ -34,7 +38,7 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 function AdminClesContent() {
-  const { t } = useT();
+  const { lang, t } = useT();
   // The ?status= drill-down (from the Stats cards) seeds the initial filter. useSearchParams is
   // SSR-consistent, so this avoids a setState-in-effect and the hydration mismatch a window read
   // would cause — the component is wrapped in <Suspense> below (Next requires it for useSearchParams).
@@ -44,7 +48,7 @@ function AdminClesContent() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [filter, setFilter] = useState(searchParams.get('status') || '');
   const [auditors, setAuditors] = useState<Auditor[]>([]);
-  const [councils, setCouncils] = useState<Record<string, string>>({});
+  const [councils, setCouncils] = useState<Record<string, Council>>({});
   const [peerOn, setPeerOn] = useState(false);   // peer_calibration toggle → allow multi-auditor assign
   const mobile = useIsMobile();
 
@@ -74,7 +78,7 @@ function AdminClesContent() {
   useEffect(() => {
     apiFetch<Auditor[]>('/admin/auditors').then(d => setAuditors(Array.isArray(d) ? d : []));
     apiFetch<Council[]>('/admin/councils').then(d =>
-      setCouncils(Object.fromEntries((Array.isArray(d) ? d : []).map((c: Council) => [c.id, c.name_th]))));
+      setCouncils(Object.fromEntries((Array.isArray(d) ? d : []).map((c: Council) => [c.id, c]))));
     // peer_calibration flag (readable by any authed user): when on, a PLE may take several auditors.
     apiFetch<{ peer_calibration?: boolean }>('/auth/pilot-mode').then(d => setPeerOn(d?.peer_calibration === true)).catch(() => {});
   }, []);
@@ -82,12 +86,19 @@ function AdminClesContent() {
   // (Re)load page 0 whenever the status filter changes (incl. on mount).
   useEffect(() => { loadPage(0); /* eslint-disable-line react-hooks/exhaustive-deps */ }, [filter]);
 
-  const councilName = (p: CleRow) => (p.council_id && councils[p.council_id]) || '—';
+  // Stored content: the council's name in the reader's language, and dates in that language's format.
+  const councilName = (p: CleRow) => {
+    const c = p.council_id ? councils[p.council_id] : null;
+    return c ? <span data-content>{pickStored(lang, c.name_th, c.name_en)}</span> : '—';
+  };
+  const dateOf = (iso: string) => new Date(iso).toLocaleDateString(lang === 'en' ? 'en-GB' : 'th-TH');
+  const physicianName = (p: CleRow) => (p.professionals?.full_name_th ? <span data-content>{p.professionals.full_name_th}</span> : '—');
+  const testMark = <span className="ml-2 text-xs uppercase tracking-wide text-muted-foreground border border-border rounded px-1">{t(m.testMark)}</span>;
 
   // Filter chips mirror the Stats page categories so the drill-down highlights the right one.
   const FILTERS: { key: string; label: string }[] = [
-    { key: '', label: 'ทั้งหมด / All' },
-    { key: 'in_progress', label: 'กำลังดำเนินการ / In progress' },
+    { key: '', label: t(m.filterAll) },
+    { key: 'in_progress', label: t(m.filterInProgress) },
     { key: 'evaluated', label: t(STATUS_MAP.evaluated) },
     { key: 'ple_flag_t2', label: t(STATUS_MAP.ple_flag_t2) },
     { key: 'ple_fail_t1', label: t(STATUS_MAP.ple_fail_t1) },
@@ -104,16 +115,16 @@ function AdminClesContent() {
       <div className="flex flex-col items-start gap-1">
         {assigned > 0 && (
           <span className="inline-flex items-center gap-1 text-xs text-[var(--ok)]">
-            <Check className="size-3.5" /> {peerOn ? `Assigned (${assigned})` : 'Assigned'}
+            <Check className="size-3.5" /> {peerOn ? t(m.assignedCount, { n: assigned }) : t(m.assigned)}
           </span>
         )}
         {showPicker && (
           <Select className="max-w-[200px] px-2 py-1.5 text-xs"
-            aria-label={`มอบหมายผู้ตรวจ / Assign an auditor — ${p.professionals?.full_name_th ?? p.id}`}
+            aria-label={t(m.assignAria, { name: p.professionals?.full_name_th ?? p.id })}
             value=""
             onChange={e => e.target.value && assign(p.id, e.target.value)}>
-            <option value="">{assigned > 0 ? 'เพิ่มผู้ประเมิน / Add auditor…' : 'เลือก Auditor...'}</option>
-            {auditors.map((a: Auditor) => <option key={a.id} value={a.id}>{a.full_name_th}</option>)}
+            <option value="">{assigned > 0 ? t(m.addAuditor) : t(m.pickAuditor)}</option>
+            {auditors.map((a: Auditor) => <option key={a.id} value={a.id} data-content>{a.full_name_th}</option>)}
           </Select>
         )}
       </div>
@@ -123,7 +134,7 @@ function AdminClesContent() {
   async function assign(pleId: string, auditorId: string) {
     try {
       const res = await apiFetch<ApiResult<unknown>>(`/admin/ples/${pleId}/assign`, { method: 'POST', body: JSON.stringify({ auditor_id: auditorId }) });
-      if (res?.error) { toast(`ไม่สำเร็จ / Failed: ${String(res.error)}`, 'error'); return; }
+      if (res?.error) { toast(tNow(m.failed, { error: String(res.error) }), 'error'); return; }
       // Re-fetch the currently-loaded range (newest-first, same filter) to reflect the assignment.
       const lim = Math.min(Math.max(ples.length, PAGE_SIZE), 200);
       const qs = new URLSearchParams({ limit: String(lim), offset: '0' });
@@ -131,16 +142,16 @@ function AdminClesContent() {
       const { items, total } = await apiFetchPaged<CleRow>(`/admin/ples?${qs.toString()}`);
       setTotal(total);
       setPlEs(items);
-    } catch { toast('เกิดข้อผิดพลาด / Error assigning auditor', 'error'); }
+    } catch { toast(tNow(m.assignError), 'error'); }
   }
 
   return (
     <>
       <div className="max-w-5xl mx-auto p-6 md:p-10">
       <PageIntro
-        eyebrow="Admin · PLE Management"
-        title="จัดการ PLEs ทั้งหมด"
-        subtitle="Manage all Professional Learning Episodes — มอบหมายให้ผู้ตรวจประเมินเมื่อประเมินผลแล้ว"
+        eyebrow={t(m.eyebrow)}
+        title={t(m.title)}
+        subtitle={t(m.subtitle)}
       />
       <div className="flex gap-2 mb-3 flex-wrap">
         {FILTERS.map(f => (
@@ -152,7 +163,7 @@ function AdminClesContent() {
 
       {/* Loaded-vs-total for the active (server-side) filter. */}
       <p className="mb-5 text-xs text-muted-foreground">
-        แสดง {ples.length} จาก {total} / Showing {ples.length} of {total}
+        {t(m.showing, { shown: ples.length, total })}
       </p>
 
       {mobile ? (
@@ -161,39 +172,39 @@ function AdminClesContent() {
           {ples.map(p => (
             <div key={p.id} className="rounded-xl border border-border p-4">
               <div className="flex items-start justify-between gap-3">
-                <p className="font-medium">{p.professionals?.full_name_th ?? '—'}{p.is_test && <span className="ml-2 text-xs uppercase tracking-wide text-muted-foreground border border-border rounded px-1">test</span>}</p>
+                <p className="font-medium">{physicianName(p)}{p.is_test && testMark}</p>
                 <StatusBadge status={p.status} />
               </div>
-              <p className="mt-1 text-xs text-muted-foreground">{new Date(p.started_at).toLocaleDateString('th-TH')} · {councilName(p)}</p>
-              <p className="mt-3 text-xs text-muted-foreground">มอบหมาย / Assign</p>
+              <p className="mt-1 text-xs text-muted-foreground">{dateOf(p.started_at)} · {councilName(p)}</p>
+              <p className="mt-3 text-xs text-muted-foreground">{t(m.assignLabel)}</p>
               <div className="mt-1 flex items-center justify-between gap-2">
                 {assignControl(p)}
-                <Link href={`/admin/ples/${p.id}`} className="text-xs underline text-link">ดูบทสนทนา / View</Link>
+                <Link href={`/admin/ples/${p.id}`} className="text-xs underline text-link">{t(m.viewChat)}</Link>
               </div>
             </div>
           ))}
         </div>
       ) : (
         /* Desktop: table */
-        <Table label="PLEs ทั้งหมด / All PLEs" containerClassName="rounded-xl border">
+        <Table label={t(m.tableLabel)} containerClassName="rounded-xl border">
           <TableHeader className="bg-secondary">
             <TableRow className="hover:bg-transparent">
-              <TableHead className="h-auto px-4 py-3"><BiLabel th="แพทย์" en="Physician" tooltip /></TableHead>
-              <TableHead className="h-auto px-4 py-3"><BiLabel th="สภา" en="Council" tooltip /></TableHead>
-              <TableHead className="h-auto px-4 py-3"><BiLabel th="วันที่" en="Date" tooltip /></TableHead>
-              <TableHead className="h-auto px-4 py-3"><BiLabel th="สถานะ" en="Status" tooltip /></TableHead>
-              <TableHead className="h-auto px-4 py-3"><BiLabel th="มอบหมายผู้ตรวจ" en="Assign Auditor" tooltip /></TableHead>
-              <TableHead className="h-auto px-4 py-3"><BiLabel th="บทสนทนา" en="Session" tooltip /></TableHead>
+              <TableHead className="h-auto px-4 py-3"><BiLabel m={m.colPhysician} /></TableHead>
+              <TableHead className="h-auto px-4 py-3"><BiLabel m={m.colCouncil} /></TableHead>
+              <TableHead className="h-auto px-4 py-3"><BiLabel m={m.colDate} /></TableHead>
+              <TableHead className="h-auto px-4 py-3"><BiLabel m={m.colStatus} /></TableHead>
+              <TableHead className="h-auto px-4 py-3"><BiLabel m={m.colAssign} /></TableHead>
+              <TableHead className="h-auto px-4 py-3"><BiLabel m={m.colSession} /></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>{ples.map(p => (
             <TableRow key={p.id} className="hover:bg-secondary">
-              <TableCell className="px-4 py-3">{p.professionals?.full_name_th ?? '—'}{p.is_test && <span className="ml-2 text-xs uppercase tracking-wide text-muted-foreground border border-border rounded px-1">test</span>}</TableCell>
+              <TableCell className="px-4 py-3">{physicianName(p)}{p.is_test && testMark}</TableCell>
               <TableCell className="px-4 py-3 text-muted-foreground">{councilName(p)}</TableCell>
-              <TableCell className="px-4 py-3">{new Date(p.started_at).toLocaleDateString('th-TH')}</TableCell>
+              <TableCell className="px-4 py-3">{dateOf(p.started_at)}</TableCell>
               <TableCell className="px-4 py-3"><StatusBadge status={p.status} /></TableCell>
               <TableCell className="px-4 py-3">{assignControl(p)}</TableCell>
-              <TableCell className="px-4 py-3"><Link href={`/admin/ples/${p.id}`} className="text-xs underline text-link">ดู / View</Link></TableCell>
+              <TableCell className="px-4 py-3"><Link href={`/admin/ples/${p.id}`} className="text-xs underline text-link">{t(m.view)}</Link></TableCell>
             </TableRow>
           ))}</TableBody>
         </Table>
@@ -202,7 +213,7 @@ function AdminClesContent() {
       {ples.length < total && (
         <div className="mt-5 flex justify-center">
           <Button variant="outline" onClick={loadMore} disabled={loadingMore}>
-            {loadingMore ? 'กำลังโหลด… / Loading…' : 'โหลดเพิ่ม / Load more'}
+            {loadingMore ? t(m.loading) : t(m.loadMore)}
           </Button>
         </div>
       )}

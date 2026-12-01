@@ -10,7 +10,7 @@ export function PageIntro({
   eyebrow: string;
   /** Interface text; a stored value inside it (a name) is wrapped in an element carrying data-content. */
   title: React.ReactNode;
-  subtitle?: string;
+  subtitle?: React.ReactNode;
   action?: React.ReactNode;
 }) {
   return (
