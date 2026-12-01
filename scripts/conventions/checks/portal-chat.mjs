@@ -47,7 +47,10 @@ const settle = (ms = 400) => new Promise((r) => setTimeout(r, ms));
 
 // Controls inside `root`: buttons and fields, and links other than those in a reply's own text and references
 // (a reply may cite a source). A focusable scroller around a wide code block or table is not a control.
+// A root that matches nothing throws: an empty list would let a forbidden-control check pass after the markup
+// it names is renamed.
 async function controlsIn(page, root) {
+  if (!(await page.locator(root).count())) throw new Error(`controls: ${root} matches no element, so its controls cannot be listed`);
   return page.locator(root).evaluateAll((roots) => roots.flatMap((r) => [...r.querySelectorAll('button, [role=button], a[href], input, select, textarea')])
     .filter((el) => !(el.tagName === 'A' && el.closest('.msg-assistant') && !el.closest('.msg-actions')))
     .map((el) => ({ tag: el.tagName, name: (el.getAttribute('aria-label') || el.textContent || '').trim().replace(/\s+/g, ' '), inPhysician: !!el.closest('.msg-physician, .msg-user') })));

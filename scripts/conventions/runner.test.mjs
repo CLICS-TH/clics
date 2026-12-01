@@ -2,14 +2,14 @@
 // fail on an undersized control. Run: node --test scripts/conventions/runner.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, writeFile, mkdtemp } from 'node:fs/promises';
+import { readFile, writeFile, mkdtemp, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { CHECKLIST, parseChecklist, loadRegistry, validate } from './lib/checklist.mjs';
+import { CHECKLIST, CHECKS_DIR, parseChecklist, loadRegistry, validate } from './lib/checklist.mjs';
 import { assertTextFloor, assertTouchTarget } from './lib/floors.mjs';
 
 const RUN = fileURLToPath(new URL('./run.mjs', import.meta.url));
@@ -128,4 +128,90 @@ test('touch target: refuses to measure above phone width', async () => {
 test('a floor assertion on a control the page lacks fails', async () => {
   const page = await phonePage('<p>nothing here</p>');
   await assert.rejects(assertTouchTarget(page.locator('#missing')), /matches no element/);
+});
+
+// ---- a check that lists or forbids controls under a root fails when that root matches nothing ----
+// The real portal-chat checks, on a stand-in Portal whose `open` serves a chat page with the markup given here.
+function fakePortal(html) {
+  return {
+    setApi() {},
+    async open(path, { phone = false } = {}) {
+      const ctx = await browser.newContext(phone ? { viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 900 } });
+      const page = await ctx.newPage();
+      await page.setContent(`<!doctype html><meta name=viewport content="width=device-width"><body style="margin:0;font-size:16px">${html}</body>`);
+      return page;
+    },
+  };
+}
+const BOX = '<textarea id=input placeholder="Type" style="font-size:16px;min-height:44px;width:200px"></textarea><button id=sendBtn style="font-size:16px;min-width:44px;min-height:44px">Send</button>';
+const REPLY_MSG = '<div class=msg-assistant>A reply.</div>';
+
+test('forbidden composer controls: the check fails when .composer-wrap is renamed', async () => {
+  const portal = fakePortal(`<div id=messages>${REPLY_MSG}</div><div class=composer-dock><div class=composer>${BOX}<button aria-label="Voice input">mic</button></div></div>`);
+  await assert.rejects(registry['portal-chat/no-attachments-voice']({ portal }), /\.composer-wrap matches no element/);
+});
+
+test('forbidden composer controls: control, the root present, the voice button is reported', async () => {
+  const portal = fakePortal(`<div id=messages>${REPLY_MSG}</div><div class=composer-wrap><div class=composer>${BOX}<button aria-label="Voice input">mic</button></div></div>`);
+  await assert.rejects(registry['portal-chat/no-attachments-voice']({ portal }), /offers more than the box and Send: Voice input/);
+});
+
+test('forbidden message controls: the check fails when #messages is renamed', async () => {
+  const portal = fakePortal(`<div id=thread>${REPLY_MSG}<button>Regenerate</button></div><div class=composer-wrap>${BOX}</div>`);
+  await assert.rejects(registry['portal-chat/no-edit-regenerate']({ portal }), /#messages matches no element/);
+});
+
+// ---- a dashboard check runs through the runner against the served audit-dashboard ----
+// Needs the built dashboard on DASH_URL (CI: the manuals + portal-browser job serves it). Off CI the two tests
+// skip when nothing serves it; on CI a missing dashboard fails them.
+const DASH = (process.env.DASH_URL || 'http://127.0.0.1:3002/audit').replace(/\/$/, '');
+const dashServed = await fetch(`${DASH}/login`, { signal: AbortSignal.timeout(5000) }).then((r) => r.ok, () => false);
+const dashSkip = !dashServed && !process.env.CI && `nothing serves ${DASH}`;
+
+// A copy of the check files in which `dashboard-shell/sidebar` is active and waits for CONV_SELECTOR on the
+// signed-in auditor's /home, and a copy of the checklist with that row set to active.
+async function dashboardCheckCopy() {
+  const dir = await mkdtemp(join(tmpdir(), 'conventions-checks-'));
+  const lib = new URL('./lib/', import.meta.url).href;
+  for (const f of (await readdir(CHECKS_DIR)).filter((n) => n.endsWith('.mjs'))) {
+    await writeFile(join(dir, f), (await readFile(join(CHECKS_DIR, f), 'utf8')).replaceAll("'../lib/", `'${lib}`));
+  }
+  const shell = await readFile(join(dir, 'dashboard-shell.mjs'), 'utf8');
+  const active = shell.replace("'dashboard-shell/sidebar': PENDING,", `'dashboard-shell/sidebar': async ({ dashboard }) => {
+    dashboard.setApi((req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(req.url.endsWith('/auditor/queue') ? '[]' : '{}'); });
+    const page = await dashboard.open('/home');
+    const sel = process.env.CONV_SELECTOR;
+    await page.locator(sel).first().waitFor({ timeout: 8000 }).catch(() => { throw new Error(sel + ' is not on the signed-in /home'); });
+  },`);
+  assert.notEqual(active, shell);
+  await writeFile(join(dir, 'dashboard-shell.mjs'), active);
+  const line = original.split('\n').find((l) => l.includes('`dashboard-shell/sidebar`'));
+  const checklist = join(dir, 'checklist.md');
+  await writeFile(checklist, original.replace(line, line.replace(/pending #\d+/, 'active')));
+  return { dir, checklist };
+}
+
+async function runDashboardCheck(selector) {
+  const { dir, checklist } = await dashboardCheckCopy();
+  try {
+    const { stdout } = await promisify(execFile)(process.execPath, [RUN, '--checklist', checklist, '--checks', dir, '--only', 'dashboard-shell/sidebar'], { env: { ...process.env, CONV_SELECTOR: selector }, timeout: 90000 });
+    return { code: 0, stdout };
+  } catch (e) {
+    return { code: e.code, stdout: `${e.stdout}${e.stderr}` };
+  }
+}
+
+test('a dashboard check passes on a selector the signed-in page has', { skip: dashSkip }, async () => {
+  assert.ok(dashServed, `nothing serves ${DASH}/login`);
+  // The signed-in navigation renders only with the stored session, so this also proves the session.
+  const r = await runDashboardCheck('nav');
+  assert.equal(r.code, 0, r.stdout);
+  assert.match(r.stdout, /PASS dashboard-shell\/sidebar/);
+});
+
+test('a dashboard check fails on a selector the page lacks', { skip: dashSkip }, async () => {
+  assert.ok(dashServed, `nothing serves ${DASH}/login`);
+  const r = await runDashboardCheck('#conventions-selftest-absent');
+  assert.equal(r.code, 1, r.stdout);
+  assert.match(r.stdout, /FAIL dashboard-shell\/sidebar: #conventions-selftest-absent is not on the signed-in \/home/);
 });

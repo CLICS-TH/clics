@@ -83,9 +83,9 @@ radius:
 # CLICS design system
 
 This document governs both front-ends: the Portal (`physician-ui/`) and the audit-dashboard
-(`audit-dashboard/`). Booth Mode follows its own kiosk rules (`.claude/skills/clics-booth`) and is out of
-its scope. Where an interface follows or deliberately departs from the conventions of the common AI chat
-products, the row in [docs/convention-checklist.md](docs/convention-checklist.md) says which, and its browser
+(`audit-dashboard/`). Booth Mode follows its own kiosk rules (the Booth ADRs in [docs/adr/](docs/adr/), the
+files named `*-booth-*`, and [docs/BOOTH-RUNBOOK.th.md](docs/BOOTH-RUNBOOK.th.md)) and is out of its scope.
+Where an interface follows or deliberately departs from the conventions of the common AI chat products, the row in [docs/convention-checklist.md](docs/convention-checklist.md) says which, and its browser
 check enforces it. `DESIGN-claude.md` is an older style analysis kept for reference only.
 
 ## Floors

@@ -36,6 +36,7 @@ jobs:
       calibration: ${{ steps.select.outputs.calibration }}
       manuals: ${{ steps.select.outputs.manuals }}
       portal_browser: ${{ steps.select.outputs.portal_browser }}
+      conventions: ${{ steps.select.outputs.conventions }}
       responsive: ${{ steps.select.outputs.responsive }}
       booth_kiosk: ${{ steps.select.outputs.booth_kiosk }}
       booth_scripts: ${{ steps.select.outputs.booth_scripts }}
@@ -405,14 +406,18 @@ jobs:
   # in the address bar or Back history (#189). Hermetic: the harness serves the Portal and a stub
   # backend, serves supabase-js from the pinned npm package, stubs GoTrue, and aborts every other
   # external request. Chromium keeps its back/forward cache on, as real browsers do.
+  #
+  # Convention checklist (#546) runs here too, on the same build: its checks reach the Portal and this served
+  # dashboard (scripts/conventions/lib/dashboard.mjs), so a dashboard row needs no second build.
   manuals-portal-browser:
     name: manuals + portal-browser
     needs: fast-checks
-    if: ${{ !cancelled() && (needs.fast-checks.outputs.manuals == 'true' || needs.fast-checks.outputs.portal_browser == 'true') }}
+    if: ${{ !cancelled() && (needs.fast-checks.outputs.manuals == 'true' || needs.fast-checks.outputs.portal_browser == 'true' || needs.fast-checks.outputs.conventions == 'true') }}
     runs-on: ubuntu-latest
     env:
       RUN_MANUALS: ${{ needs.fast-checks.outputs.manuals }}
       RUN_PORTAL_BROWSER: ${{ needs.fast-checks.outputs.portal_browser }}
+      RUN_CONVENTIONS: ${{ needs.fast-checks.outputs.conventions }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -497,6 +502,18 @@ jobs:
       - name: portal-browser — Back after Sign out, login forward, /reset token history
         if: ${{ !cancelled() && env.RUN_PORTAL_BROWSER == 'true' }}
         run: npm run test:portal-browser
+      # Convention checklist (#546): docs/convention-checklist.md row by row against the Portal and the dashboard
+      # served above, plus the runner's own guards (row without check, check without row, pending row without
+      # ticket, each floor assertion, a dashboard check run through the runner). Hermetic: stub APIs, a fake
+      # stored session, every other outside request refused.
+      - name: Convention checklist
+        if: ${{ !cancelled() && env.RUN_CONVENTIONS == 'true' }}
+        env:
+          DASH_URL: http://127.0.0.1:3002/audit
+          DASH_API_URL: http://localhost:3001
+        run: |
+          npm run test:conventions
+          npm run test:conventions-selftest
       - name: Stop the dashboard server
         if: always()
         run: kill "$DASH_PID" 2>/dev/null || true
@@ -544,13 +561,6 @@ jobs:
       - name: Chat turn-settle smoke
         if: ${{ env.RUN_RESPONSIVE == 'true' }}
         run: npm run test:chat-settle
-      # Convention checklist (#546): docs/convention-checklist.md row by row against the Portal, plus the runner's own
-      # guards (row without check, check without row, pending row without ticket, each floor assertion). Hermetic.
-      - name: Convention checklist
-        if: ${{ env.RUN_RESPONSIVE == 'true' }}
-        run: |
-          npm run test:conventions
-          npm run test:conventions-selftest
       - name: Booth kiosk harness (1080x1920, coarse pointer)
         if: ${{ env.RUN_BOOTH_KIOSK == 'true' }}
         run: npm run test:booth

@@ -17,8 +17,10 @@ holds the behaviour.
 - `npm run test:conventions` reads this table and fails when a row has no check, a check has no row, a
   pending row names no ticket, or a row's state disagrees with its check (a pending row with a written check,
   or an active row whose check is still a placeholder). It then runs every active check against the Portal,
-  served from `physician-ui/public` with a stub API, in the bundled Chromium, headless. A check calls the
-  floor assertions (`scripts/conventions/lib/floors.mjs`) on every control it names.
+  served from `physician-ui/public` with a stub API, and the audit-dashboard, a production build served on
+  :3002 with a stored session and a stub API (`scripts/conventions/lib/dashboard.mjs`), in the bundled
+  Chromium, headless. A check calls the floor assertions (`scripts/conventions/lib/floors.mjs`) on every
+  control it names.
 - To change a row, change the check in the same PR.
 
 ### Which conventions count
