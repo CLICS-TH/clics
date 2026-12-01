@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
+import { EventEmitter } from 'node:events';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -212,9 +213,17 @@ async function runDashboardCheck(selector, { probe, env = {} } = {}) {
 // The dashboard checks close a context mid-check (`page.context().close()`), and the runner closes every context
 // after a check. The real runner and lib/dashboard.mjs run here against a stand-in page, so this needs no built
 // dashboard: the stub API holds one request, the check closes the context, and the stub then answers into it.
-test('a check that closes its context with a stubbed request still in flight passes, and the run goes on', async () => {
+async function runOnStandIn(probe) {
   const standIn = createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<!doctype html><title>stand-in</title><p>stand-in</p>'); });
   await new Promise((r) => standIn.listen(0, '127.0.0.1', r));
+  try {
+    return await runDashboardCheck('', { probe, env: { DASH_URL: `http://127.0.0.1:${standIn.address().port}/audit` } });
+  } finally {
+    standIn.close();
+  }
+}
+
+test('a check that closes its context with a stubbed request still in flight passes, and the run goes on', async () => {
   const probe = `async ({ dashboard }) => {
     let held;
     const asked = new Promise((r) => { held = r; });
@@ -230,14 +239,42 @@ test('a check that closes its context with a stubbed request still in flight pas
     await page.context().close();
     await new Promise((r) => setTimeout(r, 1500));
   }`;
-  try {
-    const r = await runDashboardCheck('', { probe, env: { DASH_URL: `http://127.0.0.1:${standIn.address().port}/audit` } });
-    assert.doesNotMatch(r.stdout, /route\.(fetch|fulfill|abort|continue)|has been (disposed|closed)/, r.stdout);
-    assert.equal(r.code, 0, r.stdout);
-    assert.match(r.stdout, /PASS dashboard-shell\/sidebar/);
-    assert.match(r.stdout, /1\/1 active checks passed/);
-  } finally {
-    standIn.close();
+  const r = await runOnStandIn(probe);
+  assert.doesNotMatch(r.stdout, /route\.(fetch|fulfill|abort|continue)|has been (disposed|closed)/, r.stdout);
+  assert.equal(r.code, 0, r.stdout);
+  assert.match(r.stdout, /PASS dashboard-shell\/sidebar/);
+  assert.match(r.stdout, /1\/1 active checks passed/);
+});
+
+// ---- any other route-handler failure still ends the run, though the runner closes the context right after ----
+// The stub drops the connection, so the route handler in lib/dashboard.mjs fails with a connection error while
+// its context is open. The check then returns and the runner closes that context: the close must not excuse it.
+test('a route handler that fails with its context open ends the run, though the context closes right after', async () => {
+  const probe = `async ({ dashboard }) => {
+    let held;
+    const asked = new Promise((r) => { held = r; });
+    dashboard.setApi((req) => { req.socket.destroy(); held(); });
+    const page = await dashboard.open('/home');
+    await page.evaluate(() => { fetch('/api/dropped').catch(() => {}); });
+    await asked;
+    await new Promise((r) => setTimeout(r, 300));
+  }`;
+  const r = await runOnStandIn(probe);
+  assert.notEqual(r.code, 0, r.stdout);
+  assert.match(r.stdout, /route\.fetch: .*(socket hang up|ECONNRESET)/, r.stdout);
+  assert.doesNotMatch(r.stdout, /PASS dashboard-shell\/sidebar/, r.stdout);
+});
+
+test('whileOpen drops a closed-target failure and throws any other, whenever the context closes', async () => {
+  const { whileOpen } = await import('./lib/route.mjs');
+  const failing = (ctx, message) => whileOpen(ctx, async () => { throw new Error(message); })({});
+  for (const closed of ['route.fulfill: Target page, context or browser has been closed', 'route.fulfill: Fetch response has been disposed', 'route.fetch: Request context disposed.']) {
+    await failing(new EventEmitter(), closed);
+  }
+  for (const other of ["ENOENT: no such file or directory, open 'marked.min.js'", 'apiRequestContext.fetch: connect ECONNREFUSED 127.0.0.1:3001']) {
+    const ctx = new EventEmitter();
+    setTimeout(() => ctx.emit('close'), 50);
+    await assert.rejects(failing(ctx, other), { message: other });
   }
 });
 

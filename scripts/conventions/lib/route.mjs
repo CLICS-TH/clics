@@ -1,19 +1,28 @@
 // A route handler for a browser context that a check, or the runner after a check, closes while a request is
-// still in flight. Answering such a request fails ("Fetch response has been disposed", "Target page, context or
-// browser has been closed"), and a failure thrown from a route handler is an unhandled rejection that ends the
-// whole run. Nothing waits for that answer, so the request is dropped quietly. A handler that fails while its
-// context stays open still throws.
-const CLOSE_GRACE_MS = 5000;
+// still in flight. Answering such a request fails, and a failure thrown from a route handler is an unhandled
+// rejection that ends the whole run. Nothing waits for that answer, so that one failure is dropped quietly.
+//
+// Only that one. A failure is dropped when the error itself says its page, context or browser closed, or that
+// the response it was answering with went with them. Every other failure (a file a handler cannot read, a stub
+// that refuses the connection) is thrown and ends the run, whether or not the context closes afterwards: the
+// runner closes every context right after each check, so "the context closed soon after" proves nothing.
+//
+// Playwright gives its closed-target error no name of its own on the client (TargetClosedError is not exported
+// and its `name` is "Error"), so the messages are matched: playwright-core's client/errors.ts, server/network.ts
+// (Route.fulfill) and server/fetch.ts.
+const CLOSED_TARGET = /Target page, context or browser has been closed|\b(?:Fetch response|Response) has been disposed|Request context disposed|Browser has been closed/;
 
-export function whileOpen(ctx, handler) {
-  let gone = false;
-  const closed = new Promise((resolve) => ctx.once('close', () => { gone = true; resolve(true); }));
+export function isClosedTargetError(e) {
+  return e instanceof Error && CLOSED_TARGET.test(e.message);
+}
+
+// `_ctx` is the context the handler is routed on. It is not consulted: whether it has closed is no evidence.
+export function whileOpen(_ctx, handler) {
   return async (route) => {
     try {
       await handler(route);
     } catch (e) {
-      // The failure can arrive a moment before the context's close event does.
-      if (gone || (await Promise.race([closed, new Promise((r) => setTimeout(r, CLOSE_GRACE_MS, false))]))) return;
+      if (isClosedTargetError(e)) return;
       throw e;
     }
   };
