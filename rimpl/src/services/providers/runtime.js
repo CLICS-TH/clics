@@ -210,11 +210,15 @@ function createRunner({
   // `fn(attempt, signal)` receives the 0-based attempt number so a provider can log or vary per
   // attempt, and the caller's signal so an in-flight request can be cancelled at the transport.
   // Rejects with QueueFullError (lane full — nothing was queued) or AbortError (the signal fired).
-  async function run(fn, { lane = 'background', signal } = {}) {
+  // `onStart()` (optional) is called once, with nothing, when the call is ADMITTED: it holds a slot, the
+  // caller is still there, and the first attempt starts next. A call refused by its lane (queue_full) or
+  // abandoned while queued never reaches it. routes/chat.js sends a streamed turn's `status accepted` here.
+  async function run(fn, { lane = 'background', signal, onStart } = {}) {
     const laneTag = lanes ? lane : null;
     await sched.acquire({ lane, signal }); // queue if we're already at max in-flight
     try {
       if (signal?.aborted) throw new AbortError(laneTag, signal.reason);
+      if (onStart) onStart();
       let lastErr;
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
         try {

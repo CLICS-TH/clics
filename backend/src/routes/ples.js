@@ -1,7 +1,7 @@
 const { Router } = require('express');
 const { supabase } = require('../lib/supabase');
 const { verifyJwt, requireRole } = require('../middleware/auth');
-const { MessageSchema, ReportReplySchema, CreateCleSchema, UpdateCleSchema, ReflectionSchema } = require('../lib/schemas');
+const { MessageSchema, ReportReplySchema, RateReplySchema, CreateCleSchema, UpdateCleSchema, ReflectionSchema } = require('../lib/schemas');
 const { computeTier1, hasScorableContent, clampDuration } = require('../services/ple-gate');
 const { rimplChat } = require('../services/rimpl-client');
 const { fetchOwnedPle, ownsFolder, sendDbError } = require('../lib/db-helpers');
@@ -9,12 +9,13 @@ const { finalizeScreening, toPassCols } = require('../services/ple-finalize');
 const { effectiveLimit, effectiveTokenLimit, budgetState, reserveUsage, accrueUsage, refundUsage, RESERVE_ESTIMATE_USD } = require('../lib/usage');
 const { settlementDelta, costUsd } = require('../lib/pricing');
 const { logEvent } = require('../lib/audit');
-const { pilotTestMode, clinicalArtifactsEnabled, holdResultUntilAudited, calibrationRevealLocked, t1RemediationEnabled, identityVerificationRequired, reflectionRequired } = require('../lib/settings');
+const { pilotTestMode, holdResultUntilAudited, calibrationRevealLocked, t1RemediationEnabled, identityVerificationRequired, reflectionRequired } = require('../lib/settings');
 const identity = require('../services/identity');
 const reflection = require('../services/reflection');
 const acceptability = require('../lib/acceptability');
-const { creditSettings, getSetting, transcriptCap, chatStreamingEnabled, chatEvidenceMarkerEnabled, chatRouterEnabled } = require('../lib/settings');
+const { creditSettings, getSetting, transcriptCap, chatTurnSettings } = require('../lib/settings');
 const { sseStream } = require('../lib/sse');
+const rimplAdmission = require('../lib/rimpl-admission');
 const { recordSupersededDraft, knownReason } = require('../services/superseded-draft');
 const { sanitizeMiddlewareFlags, recordMiddlewareFlags, latchDeepMode } = require('../services/middleware-flags');
 const { creditFor, creditTable } = require('../services/credit');
@@ -41,20 +42,25 @@ function requireConsent(req, res, next) {
 // starting a new session and sending further turns (strict, per-turn). Finalizing an open session
 // (/end) is intentionally NOT gated, so a session is never stranded and its evaluation still runs.
 async function requireBudget(req, res, next) {
-  try {
-    const b = await budgetState(req.user);
-    if (b.over) {
-      return res.status(403).json({
-        error: b.reason === 'tokens'
-          ? `AI usage limit reached (${b.tokenLimit.toLocaleString('en-US')} tokens). Contact an administrator.`
-          : `AI usage limit reached ($${b.limit.toFixed(2)}). Contact an administrator.`,
-        code: 'budget_exceeded', reason: b.reason,
-      });
-    }
-  } catch (e) {
-    console.error('[ples] budget check failed:', e.message); // fail-open: never block on a meter error
-  }
+  const b = await readBudget(req.user);
+  if (b?.over) return refuseOverBudget(res, b);
   next();
+}
+// budgetState, fail-open: null when the meter could not be read (never block on a meter error). Read
+// fresh on every request: lib/usage.js caches nothing.
+function readBudget(user) {
+  return budgetState(user).catch((e) => {
+    console.error('[ples] budget check failed:', e.message);
+    return null;
+  });
+}
+function refuseOverBudget(res, b) {
+  return res.status(403).json({
+    error: b.reason === 'tokens'
+      ? `AI usage limit reached (${b.tokenLimit.toLocaleString('en-US')} tokens). Contact an administrator.`
+      : `AI usage limit reached ($${b.limit.toFixed(2)}). Contact an administrator.`,
+    code: 'budget_exceeded', reason: b.reason,
+  });
 }
 
 // (toPassCols lives in services/ple-finalize — shared with the reconcile sweep.)
@@ -404,11 +410,27 @@ router.get('/:id', async (req, res) => {
     return rest;
   });
 
-  // The private patient identifier is read ONLY here, scoped to the owning physician.
-  const { data: ref } = await supabase.from('ple_patient_refs')
-    .select('patient_ref').eq('ple_id', req.params.id).eq('physician_id', req.user.id).maybeSingle();
+  // The private patient identifier is read ONLY here, scoped to the owning physician. Beside it, this
+  // physician's own reply ratings (message_ratings): never anyone else's, and nowhere but here.
+  const assistantIds = messages.filter((m) => m.role === 'assistant').map((m) => m.id);
+  const [{ data: ref }, ratingsRead, cap] = await Promise.all([
+    supabase.from('ple_patient_refs')
+      .select('patient_ref').eq('ple_id', req.params.id).eq('physician_id', req.user.id).maybeSingle(),
+    assistantIds.length
+      ? supabase.from('message_ratings').select('message_id, rating').in('message_id', assistantIds).eq('physician_id', req.user.id)
+      : { data: [], error: null },
+    transcriptCap(),
+  ]);
+  let ratingOf = new Map();
+  if (ratingsRead.error) {
+    // Before db/migration-message-ratings.sql the table is not there: every rating reads null.
+    if (!turnIdem.isMissingSchema(ratingsRead.error)) return sendDbError(res, ratingsRead.error);
+    logMissingRatings(ratingsRead.error);
+  } else {
+    ratingOf = new Map((ratingsRead.data ?? []).map((r) => [r.message_id, r.rating]));
+  }
+  messages = messages.map((m) => (m.role === 'assistant' ? { ...m, rating: ratingOf.get(m.id) ?? null } : m));
 
-  const cap = await transcriptCap();
   res.json({ ...physicianPle(ple), patient_ref: ref?.patient_ref ?? null, messages: messages ?? [],
     transcript: transcriptBlock(Number(ple.context_tokens ?? 0), cap),
     // How long one chat turn can still be in flight on the server (RIMPL_CHAT_TIMEOUT_MS + margin): the
@@ -460,13 +482,19 @@ async function respondStoredTurn(res, ple, turnKey, stored) {
 // owed the reply to a turn that happened. Read-only: the claim itself is taken in the handler, after the
 // gates, so a refused request has nothing to release. No key (or a malformed one, which the handler
 // rejects) → straight through, exactly as before.
+//
+// The three reads go out together (one round trip, not three). Ownership still decides first: for a PLE
+// the caller does not own, what the other two read is dropped unused and the request goes straight through.
 async function replayKeyedTurn(req, res, next) {
   try {
     const key = req.body?.client_turn_id;
     if (typeof key !== 'string' || !turnIdem.UUID_RE.test(key) || typeof req.body?.message !== 'string') return next();
-    const { data: ple } = await fetchOwnedPle(req.params.id, req.user.id); // ownership BEFORE reading anything keyed
+    const [{ data: ple }, stored, claimRead] = await Promise.all([
+      fetchOwnedPle(req.params.id, req.user.id),
+      turnIdem.findStoredTurn(req.params.id, key, req.body.message),
+      turnIdem.readClaim(req.params.id, key),
+    ]);
     if (!ple) return next();
-    const stored = await turnIdem.findStoredTurn(ple.id, key, req.body.message);
     if (stored.state === 'error') return res.status(500).json({ error: 'Could not check this message. Please try again.', code: 'turn_lookup_failed' });
     if (stored.state === 'unavailable') { req.turnIdemUnavailable = true; return next(); }
     if (stored.state === 'incomplete' && (await turnIdem.classifyIncomplete(ple, key, stored)) === 'repair') {
@@ -477,10 +505,9 @@ async function replayKeyedTurn(req, res, next) {
       return next();
     }
     if (stored.state !== 'none') return respondStoredTurn(res, ple, key, stored);
-    const read = await turnIdem.readClaim(ple.id, key);
-    if (read.error) return res.status(500).json({ error: 'Could not check this message. Please try again.', code: 'turn_lookup_failed' });
-    if (read.unavailable) { req.turnIdemUnavailable = true; return next(); }
-    if (read.claim && turnIdem.isFresh(read.claim)) return respondPending(res, key);
+    if (claimRead.error) return res.status(500).json({ error: 'Could not check this message. Please try again.', code: 'turn_lookup_failed' });
+    if (claimRead.unavailable) { req.turnIdemUnavailable = true; return next(); }
+    if (claimRead.claim && turnIdem.isFresh(claimRead.claim)) return respondPending(res, key);
     return next();
   } catch (e) {
     console.error('[turn-idem] replay check threw:', e.message);
@@ -489,33 +516,56 @@ async function replayKeyedTurn(req, res, next) {
 }
 
 // The `status` phases a streamed turn may show the physician (rimpl's SSE `status` event). Only the phase
-// travels; a phase not listed here is dropped.
+// travels; a phase not listed here is dropped, and a phase already shown is not sent again.
 const STATUS_PHASES = new Set(['thinking']);
 
+// Only with an rimpl from before #547, which never sends `status accepted` (lib/rimpl-admission.js): how long a
+// streamed turn waits on it before showing "thinking" anyway, so a reply whose first chunk is two seconds away
+// still shows it well before. A refusal such an rimpl decides after this wait arrives as `done`. With a current
+// rimpl there is no timer: the stream opens on its admission event.
+const THINKING_FALLBACK_MS = 300;
+
 // Send a message turn
-router.post('/:id/message', replayKeyedTurn, requireConsent, requireBudget, async (req, res) => {
-  // Streamed reply (lib/sse.js). The stream opens on rimpl's first word, so until then — and on every
-  // turn that never streams (setting off, a rescue turn, a failure before the first word) — `out()` IS
-  // `res` and every answer below is the plain JSON it always was. Once it has opened, `out()` turns the
-  // same status + body into the stream's final `done` event.
+router.post('/:id/message', replayKeyedTurn, requireConsent, async (req, res) => {
+  // Streamed reply (lib/sse.js). The stream opens with `status {phase:'thinking'}` when rimpl admits the
+  // turn's model call (its `status accepted`), or at rimpl's first event of any kind if that comes first.
+  // Until then — and on every turn that never streams (setting off, no `stream` asked) — `out()` IS `res`
+  // and every answer below is the plain JSON it always was, so every refusal decided before the model call
+  // starts keeps its HTTP status, however long rimpl took to decide it. Once it has opened, `out()` turns
+  // the same status + body into the stream's final `done` event.
   let sse = null;
   const out = () => (sse ? sse.out() : res);
+  // The budget check (requireBudget's, the first refusal after consent) is read here so it shares the round
+  // trip below instead of costing one of its own; it still refuses before anything else the handler checks.
+  const budgetRead = readBudget(req.user);
   const parsed = MessageSchema.safeParse(req.body);
-  if (!parsed.success) return out().status(400).json({ error: parsed.error.flatten() });
+  if (!parsed.success) {
+    const b = await budgetRead;
+    if (b?.over) return refuseOverBudget(res, b);
+    return out().status(400).json({ error: parsed.error.flatten() });
+  }
 
-  const { data: ple } = await fetchOwnedPle(req.params.id, req.user.id);
+  // Everything the turn reads before the model call, in one round trip rather than one after another. The
+  // results are used only after the ownership and status check, so each refusal below keeps its status,
+  // body and order. The settings are cached (lib/settings.js); the budget is not (lib/usage.js).
+  //   history: `id` too, so an orphaned question this request is about to replace (see the repair below)
+  //     can be left out of what the AI is shown; rimpl still receives exactly { role, content }.
+  //   pref: the physician's structured patient identifier — sent to RIMPL (on-prem) ONLY so it can scrub
+  //     the name from the narrative before the cloud call (never forwarded to the cloud). Owner-scoped read.
+  //   turn: the chat-turn settings (cap, streaming, artifacts, evidenceMarker, router).
+  //   budget: the caller's meter against both ceilings, read fresh; its limits also size the reservation.
+  const [{ data: ple }, { data: history }, { data: pref, error: prefErr }, turn, budget] = await Promise.all([
+    fetchOwnedPle(req.params.id, req.user.id),
+    supabase.from('messages').select('id, role, content').eq('ple_id', req.params.id).order('created_at'),
+    supabase.from('ple_patient_refs').select('patient_ref').eq('ple_id', req.params.id).eq('physician_id', req.user.id).maybeSingle(),
+    chatTurnSettings(),
+    budgetRead,
+  ]);
+  if (budget?.over) return refuseOverBudget(res, budget);
+  const { cap } = turn;
   if (!ple || ple.status !== 'active') return out().status(400).json({ error: 'PLE not active' });
   const turnKey = parsed.data.client_turn_id ?? null;
 
-  // `id` too, so an orphaned question this request is about to replace (see the repair below) can be left
-  // out of what the AI is shown; rimpl still receives exactly { role, content }.
-  const { data: history } = await supabase
-    .from('messages').select('id, role, content').eq('ple_id', req.params.id).order('created_at');
-
-  // The physician's structured patient identifier — sent to RIMPL (on-prem) ONLY so it can scrub the
-  // name from the narrative before the cloud call (never forwarded to the cloud). Owner-scoped read.
-  const { data: pref, error: prefErr } = await supabase.from('ple_patient_refs')
-    .select('patient_ref').eq('ple_id', req.params.id).eq('physician_id', req.user.id).maybeSingle();
   // FAIL CLOSED on a READ ERROR. Destructuring only `data` turned a PostgREST error into "no
   // patient_ref", so RIMPL lost the scrub hints and an untitled name ("วรินทรปวดท้องมา 2 วัน") went to
   // the cloud. Checked HERE — before the turn claim and the budget reservation — so there is nothing to
@@ -534,7 +584,6 @@ router.post('/:id/message', replayKeyedTurn, requireConsent, requireBudget, asyn
   // Transcript-size cap, BEFORE the reservation so there is nothing to refund. `context_tokens` is the
   // last turn's prompt+completion — the size the model actually saw — projected forward by this
   // message. Over the cap the only move left is to end the session, which /end never blocks.
-  const cap = await transcriptCap();
   const contextUsed = Number(ple.context_tokens ?? 0);
   if (cap.limit > 0 && contextUsed + Math.ceil(message.length / 4) >= cap.limit) {
     return out().status(403).json({
@@ -585,8 +634,11 @@ router.post('/:id/message', replayKeyedTurn, requireConsent, requireBudget, asyn
   // ATOMICALLY reserve this turn's estimated cost before the paid call — closes the parallel-turn
   // TOCTOU where concurrent turns all passed requireBudget's stale read before any spend landed.
   // Reconciled to the real cost on success; refunded on any failure below. The token ceiling rides
-  // on the same RPC so the two caps close the door atomically together.
-  const [limit, tokenLimit] = await Promise.all([effectiveLimit(req.user), effectiveTokenLimit(req.user)]);
+  // on the same RPC so the two caps close the door atomically together. The limits are this request's own
+  // fresh read (budget, above); only when that read failed are they asked for again here.
+  const [limit, tokenLimit] = budget
+    ? [budget.limit, budget.tokenLimit]
+    : await Promise.all([effectiveLimit(req.user), effectiveTokenLimit(req.user)]);
   const reservation = await reserveUsage(req.user.id, limit, RESERVE_ESTIMATE_USD, 'physician', tokenLimit);
   if (!reservation.ok) {
     await releaseClaim(); // refused before the AI was asked: free the slot
@@ -599,7 +651,22 @@ router.post('/:id/message', replayKeyedTurn, requireConsent, requireBudget, asyn
     });
   }
 
-  if (parsed.data.stream === true && await chatStreamingEnabled()) sse = sseStream(res);
+  // Accepted here; rimpl can still refuse before its model call starts. A streamed turn shows "thinking" the
+  // moment rimpl admits that call (`status accepted`), rather than when the model starts to write (or, with
+  // the router off, never): router on or off, tutor or rescue. A rescue turn, which rimpl answers whole,
+  // then arrives as `done` with the whole reply. The stream is lazy (lib/sse.js): until it opens, `out()` is
+  // still `res`. Only once an older rimpl has been seen (lib/rimpl-admission.js) does a fallback timer show
+  // "thinking" as well.
+  const shownPhases = new Set();
+  if (parsed.data.stream === true && turn.streaming) sse = sseStream(res);
+  const showPhase = (phase) => {
+    if (shownPhases.has(phase)) return;
+    shownPhases.add(phase);
+    sse.send('status', { phase });
+  };
+  let admitted = false;   // rimpl sent `status accepted` on this turn
+  const thinkingTimer = sse && rimplAdmission.needsFallback()
+    ? setTimeout(() => showPhase('thinking'), THINKING_FALLBACK_MS) : null;
   let onScreen = '';   // the streamed text the physician is looking at right now (cleared by `replace`)
 
   let rimplResponse;
@@ -609,9 +676,9 @@ router.post('/:id/message', replayKeyedTurn, requireConsent, requireBudget, asyn
       chief_complaint: ple.chief_complaint, // give the AI the case context
       patient_ref: pref?.patient_ref ?? null, // scrubbed on-prem; never reaches the cloud
       socratic: ple.socratic_active === true, // CLE2 / remediation → Socratic clinical-examiner mode
-      artifacts: await clinicalArtifactsEnabled(), // superadmin toggle → allow side-panel artifacts
-      evidence_marker: await chatEvidenceMarkerEnabled(), // setting chat_evidence_marker → GRADE evidence line (CCME R5)
-      router_enabled: await chatRouterEnabled(), // setting chat_router_enabled → rimpl picks fast | deep per turn
+      artifacts: turn.artifacts, // superadmin toggle → allow side-panel artifacts
+      evidence_marker: turn.evidenceMarker, // setting chat_evidence_marker → GRADE evidence line (CCME R5)
+      router_enabled: turn.router, // setting chat_router_enabled → rimpl picks fast | deep per turn
       // The deep-mode latch (services/middleware-flags.js): once a session has had a deep turn it stays
       // deep. Read from the `*` row fetchOwnedPle returns, so before db/migration-chat-turn-flags.sql the
       // column is simply absent (undefined → false) — no column list names it, so no select can fail on it.
@@ -625,22 +692,33 @@ router.post('/:id/message', replayKeyedTurn, requireConsent, requireBudget, asyn
       // activation, so the difference IS the number of rounds spent in rescue.
       rescue_rounds: Math.max(0, (ple.turn_count ?? 0) - (ple.rescue_exchanges_before ?? 0)),
       // Pieces of the reply go straight on to the physician: `delta` and `replace` as rimpl sent them,
-      // and `status` (the router's "thinking" phase) reduced to its known phase. Any other event name is
-      // not relayed — the stream to the physician is a whitelist like the final body.
+      // and `status` (the router's "thinking" phase) reduced to its known phase, once. rimpl's
+      // `status accepted` (its model call admitted), or any first event from an older rimpl, means it took
+      // the turn: the stream opens then with `thinking`. `accepted` itself is not relayed, and no other
+      // event name is either — the stream to the physician is a whitelist like the final body.
       stream: !!sse,
       onEvent: sse ? (name, data) => {
         if (name === 'delta') {
+          showPhase('thinking');
           if (typeof data?.text === 'string') onScreen += data.text;
           sse.send(name, data);
         } else if (name === 'replace') {
+          showPhase('thinking');
           onScreen = '';
           sse.send(name, data);
+        } else if (name === 'status' && data?.phase === 'accepted') {
+          admitted = true;
+          rimplAdmission.sawAdmission();
+          showPhase('thinking');
         } else if (name === 'status') {
-          if (STATUS_PHASES.has(data?.phase)) sse.send('status', { phase: data.phase });
+          if (STATUS_PHASES.has(data?.phase)) showPhase(data.phase);
         }
       } : undefined,
     });
+    clearTimeout(thinkingTimer);
+    if (sse && !admitted) rimplAdmission.finishedWithoutAdmission();   // an rimpl from before #547
   } catch (err) {
+    clearTimeout(thinkingTimer);   // before any await below: a refusal before the stream opened keeps its HTTP status
     // A streamed turn that failed after its first words: nothing is stored (there is no finished reply),
     // but the physician READ those words. Record what was shown, so the episode's record does not
     // silently differ from what the physician experienced. Never part of the scored transcript.
@@ -1054,6 +1132,55 @@ router.post('/:id/messages/:messageId/report', reportLimiter, async (req, res) =
   res.json({ ok: true });
 });
 
+// Reply rating (#545): a physician's thumbs up or thumbs down on an AI reply, set or changed with PUT and
+// removed with DELETE. One rating per (message, physician) in message_ratings. Only the physician who owns
+// the PLE, only on an assistant message of that PLE: anything else answers the same 404, so a message id
+// that is not yours and one that does not exist cannot be told apart.
+//
+// Not behind requireConsent / requireBudget: it creates no study data and calls no AI. A rating is not part
+// of the transcript: GET /ples/:id is the only reader, for this physician. Nothing else in the backend reads
+// message_ratings — not the evaluator, /end, the auditor or admin routes, nor the exports.
+async function findRatableReply(req) {
+  if (!UUID_RE.test(req.params.messageId)) return {};   // a malformed id is "not found", not a uuid-cast 500
+  const { data: ple } = await fetchOwnedPle(req.params.id, req.user.id, 'id');
+  if (!ple) return {};
+  const { data: msg, error } = await supabase.from('messages').select('id, role')
+    .eq('id', req.params.messageId).eq('ple_id', ple.id).maybeSingle();
+  if (error) return { error };
+  return msg?.role === 'assistant' ? { msg } : {};
+}
+
+let ratingsMissingLoggedAt = 0;
+function logMissingRatings(err) {
+  const now = Date.now();
+  if (now - ratingsMissingLoggedAt < 60_000) return;
+  ratingsMissingLoggedAt = now;
+  console.error(`[ples] missing table public.message_ratings — ratings read as null until db/migration-message-ratings.sql is applied: ${err.message}`);
+}
+
+router.put('/:id/messages/:messageId/rating', async (req, res) => {
+  const parsed = RateReplySchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+  const { msg, error: findErr } = await findRatableReply(req);
+  if (sendDbError(res, findErr)) return;
+  if (!msg) return res.status(404).json({ error: 'Not found' });
+  const { error } = await supabase.from('message_ratings').upsert({
+    message_id: msg.id, physician_id: req.user.id, rating: parsed.data.rating, updated_at: new Date().toISOString(),
+  }, { onConflict: 'message_id,physician_id' });
+  if (sendDbError(res, error)) return;
+  res.json({ rating: parsed.data.rating });
+});
+
+router.delete('/:id/messages/:messageId/rating', async (req, res) => {
+  const { msg, error: findErr } = await findRatableReply(req);
+  if (sendDbError(res, findErr)) return;
+  if (!msg) return res.status(404).json({ error: 'Not found' });
+  const { error } = await supabase.from('message_ratings').delete()
+    .eq('message_id', msg.id).eq('physician_id', req.user.id);
+  if (sendDbError(res, error)) return;
+  res.status(204).end();
+});
+
 // End session and run PLE quality gate
 router.post('/:id/end', requireConsent, async (req, res) => {
   const { data: ple } = await fetchOwnedPle(req.params.id, req.user.id);
@@ -1299,3 +1426,4 @@ router.post('/:id/reflection', requireConsent, async (req, res) => {
 
 
 module.exports = router;
+module.exports.THINKING_FALLBACK_MS = THINKING_FALLBACK_MS;

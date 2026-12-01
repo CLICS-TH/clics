@@ -131,7 +131,9 @@ const runner = createRunner({
 // `onDelta(text)` (optional) streams the reply: each text piece is handed over as it arrives, and the
 // call still resolves with the same whole-reply result. Once a piece has gone out the attempt can no
 // longer be retried — the caller has already shown it — so an error after that point is terminal.
-async function call({ systemPrompt, messages, maxTokens = 1500, temperature, purpose, signal, onDelta }) {
+// `onStart()` (optional) is called once when the call holds a slot, right before the request goes out
+// (runtime.js run).
+async function call({ systemPrompt, messages, maxTokens = 1500, temperature, purpose, signal, onDelta, onStart }) {
   const startedAt = Date.now();
   const isEval = EVAL_PURPOSES.has(purpose);
   // `signal` is the caller's client-gone signal (lib/request-signal.js). Passed to the runner, a call
@@ -184,7 +186,7 @@ async function call({ systemPrompt, messages, maxTokens = 1500, temperature, pur
     // the same id; if they ever differ, the record must show the real one. MODEL only if none came back.
     const model = typeof data.model === 'string' && data.model ? data.model : MODEL;
     return { text, inputTokens, outputTokens, tokenCount: inputTokens + outputTokens, stopReason: data.stop_reason, model };
-  }, { signal });
+  }, { signal, onStart });
 }
 
 // A key that is present and constructible can still be unable to serve a single request: an

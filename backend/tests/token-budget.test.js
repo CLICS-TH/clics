@@ -18,7 +18,7 @@ jest.mock('../src/lib/supabase', () => ({
 }));
 const usage = require('../src/lib/usage');
 
-beforeEach(() => { mockSettings = {}; mockRpcArgs = []; usage._resetCaches(); });
+beforeEach(() => { mockSettings = {}; mockRpcArgs = []; });
 
 test('no token setting (pre-migration) → no token cap: only the $ ceiling decides', async () => {
   mockSettings = { standard_usage_limit_usd: { value: 0.5 } };

@@ -178,8 +178,8 @@ window.api = {
   getPle: (id) => apiFetch(`/ples/${id}`),
   updatePle: (id, body) => apiFetch(`/ples/${id}`, { method: 'PATCH', body }),
   deletePle: (id) => apiFetch(`/ples/${id}`, { method: 'DELETE' }),
-  // With onEvent the turn asks to be streamed; the backend streams only while the superadmin
-  // `chat_streaming` setting is on (and never a rescue turn), and otherwise answers in plain JSON.
+  // With onEvent the turn asks to be streamed; the backend streams while the `chat_streaming` setting is on
+  // (the default; a rescue turn arrives as status then done, with no delta), and otherwise answers in plain JSON.
   sendMessage: (id, body, onEvent) => apiFetch(`/ples/${id}/message`, { method: 'POST', body: onEvent ? { ...body, stream: true } : body, onEvent }),
   // Report an AI reply as wrong or unsafe (the CREC082 safety event log). body = { reason, note? }.
   // Resolves { ok: true } — deliberately nothing else; a repeat report answers the same.

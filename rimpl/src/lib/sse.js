@@ -1,20 +1,25 @@
 // Server-sent events for a streamed chat turn (POST /chat with `stream: true`).
 //
 // The stream opens LAZILY, on the first event. Until then the route answers exactly as it always has
-// (a plain JSON body, a 4xx/5xx from sendAiError), so a turn that fails before the model says anything,
-// or a rescue turn that is never streamed, looks to the caller exactly like a non-streamed one.
+// (a plain JSON body, a 4xx/5xx from sendAiError), so a turn refused before its model call is admitted
+// looks to the caller exactly like a non-streamed one.
 //
 // Once open, the route keeps its existing `res.status(n).json(body)` calls: `out()` hands it a
 // stand-in that turns that call into the stream's last event,
 //   event: done   data: {"status": n, "body": {...the JSON the route would have sent...}}
 // so the final reply, its provenance and every error shape stay ONE contract in both modes.
 // Events before it:
+//   event: status   data: {"phase": "accepted"}         the turn's model call is admitted to its provider's
+//                                                       queue and goes out next (routes/chat.js `onStart`);
+//                                                       once a turn, first, on every streamed turn that gets
+//                                                       that far, a rescue turn included. Nothing else in it.
 //   event: status   data: {"phase": "thinking"}         the model has started reasoning; at most once a
 //                                                       turn, before any delta, and only with the fast/deep
 //                                                       router on (routes/chat.js `router_enabled`)
 //   event: delta    data: {"text": "..."}               a piece of the reply, in order
 //   event: replace  data: {"reason": "citation"|...}    the text so far is being replaced by a retry
-// Any event opens the stream, `status` included: from then on a failure is the `done` event.
+// Any event opens the stream, `status` included: from then on a failure is the `done` event. A rescue turn
+// sends only `status accepted`, then its whole reply as `done`.
 
 function sseStream(res) {
   let open = false;

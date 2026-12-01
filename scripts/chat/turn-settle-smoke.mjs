@@ -553,7 +553,7 @@ await scenario(browser, base, 'W: the live bubble itself (liveReply): text grows
   check(!r.dots, 'typing dots replaced');
 });
 
-// ---- The "thinking more deeply" line (SSE `status` { phase: 'thinking' }, the chat router's deep tier) ----
+// ---- The "thinking more deeply" line (SSE `status` { phase: 'thinking' }, sent once the turn is accepted) ----
 // route.fulfill sends a whole body at once, so it cannot show the state BETWEEN `status` and the first delta.
 // Here the message POST is answered in the page instead: a fetch wrapper hands back a ReadableStream the test
 // writes one event at a time (__sse.push / close / fail). Every value #chatLive takes is kept in __live.

@@ -23,7 +23,12 @@
 const STORE_FN_ABSENT = { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.store_chat_turn in the schema cache' } };
 
 function makeSupabaseMock() {
-  const state = { caller: null, resolve: () => undefined, queries: [] };
+  // ADDITIVE: state.delayMs (default 0) delays every read, write, rpc and auth.getUser by that many ms, as a
+  // database round trip would. The latency harness (tests/ples-turn-latency.test.js) sets it; 0 answers at
+  // once, exactly as before.
+  const state = { caller: null, resolve: () => undefined, queries: [], delayMs: 0 };
+  const later = (v) => (state.delayMs > 0
+    ? new Promise((r) => setTimeout(() => r(v), state.delayMs)) : Promise.resolve(v));
 
   const wrap = (v, isList = false) => {
     // ADDITIVE: a resolve() return of { data, error, count } passes `count` through unchanged (for
@@ -32,10 +37,10 @@ function makeSupabaseMock() {
     if (v && typeof v === 'object' && !Array.isArray(v) && ('data' in v || 'error' in v)) {
       const r = { data: v.data ?? null, error: v.error ?? null };
       if ('count' in v) r.count = v.count;
-      return Promise.resolve(r);
+      return later(r);
     }
-    if (v === undefined) return Promise.resolve({ data: isList ? [] : null, error: null });
-    return Promise.resolve({ data: v, error: null });
+    if (v === undefined) return later({ data: isList ? [] : null, error: null });
+    return later({ data: v, error: null });
   };
 
   function builder(table) {
@@ -98,10 +103,10 @@ function makeSupabaseMock() {
   }
 
   return {
-    supabase: { from: builder, rpc: (name) => Promise.resolve(name === 'store_chat_turn' ? STORE_FN_ABSENT : { data: null, error: null }) },
+    supabase: { from: builder, rpc: (name) => later(name === 'store_chat_turn' ? STORE_FN_ABSENT : { data: null, error: null }) },
     authSupabase: {
       auth: {
-        getUser: () => Promise.resolve(
+        getUser: () => later(
           state.caller
             ? { data: { user: { id: state.caller.id, email: state.caller.email || 'caller@test.local' } }, error: null }
             : { data: { user: null }, error: { message: 'no caller set' } }
@@ -117,7 +122,8 @@ function makeSupabaseMock() {
     },
     __mock: {
       state,
-      reset() { state.caller = null; state.resolve = () => undefined; state.queries.length = 0; },
+      reset() { state.caller = null; state.resolve = () => undefined; state.queries.length = 0; state.delayMs = 0; },
+      later,
       find(table, op) { return state.queries.find((q) => q.table === table && (op ? q.op === op : true)); },
       all(table, op) { return state.queries.filter((q) => q.table === table && (op ? q.op === op : true)); },
     },

@@ -97,10 +97,11 @@ async function parseWithProvider(res) {
 // so RIMPL can scrub it from the narrative/transcript before any cloud call — it is never forwarded
 // to the cloud AI. See docs/constraints.md (data boundary).
 //
-// `stream: true` asks rimpl for server-sent events (rimpl/src/lib/sse.js): each `delta` / `replace`
-// event is handed to `onEvent(name, data)` as it arrives, and the call still resolves with the same
-// body (or throws the same error) as a non-streamed call — taken from the final `done` event. rimpl
-// answers a rescue turn, and any failure before the first word, in plain JSON; both are read as before.
+// `stream: true` asks rimpl for server-sent events (rimpl/src/lib/sse.js): each `status` / `delta` /
+// `replace` event is handed to `onEvent(name, data)` as it arrives, and the call still resolves with the
+// same body (or throws the same error) as a non-streamed call — taken from the final `done` event. rimpl
+// answers any refusal decided before its model call is admitted (before its `status accepted`) in plain
+// JSON, read as before; an rimpl from before #547 also answers a rescue turn that way.
 async function rimplChat({ ple_id, history, message, language, chief_complaint, patient_ref, socratic, artifacts, evidence_marker, router_enabled, deep_mode, rescue_active, already_qualified, rescue_rounds, booth_mode, booth_bank, booth_typed, booth_answer, booth_cache, stream = false, onEvent }, { timeoutMs = CHAT_TIMEOUT_MS } = {}) {
   const res = await fetch(`${RIMPL_URL}/chat`, {
     method: 'POST',

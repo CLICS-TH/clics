@@ -36,21 +36,15 @@ const poolCfg = (pool) => POOLS[pool] || POOLS.physician;
 // Back-compat export (was the physician standard key).
 const STANDARD_LIMIT_KEY = POOLS.physician.stdKey;
 
-// Read a pool's org standard limit from app_settings; fall back to the constant. Memoized per pool for
-// 60s: requireBudget runs this on EVERY turn for users without a per-user override, and the value
-// changes only via the superadmin settings page — a per-turn DB read was pure waste.
-const STD_TTL_MS = 60_000;
-const _stdCache = {}; // { [pool]: { v, t } }
-async function standardLimit(pool = 'physician', now = Date.now()) {
+// Read a pool's org standard limit from app_settings; fall back to the constant. Read on every call, never
+// cached: a budget read must see the limit a superadmin set a moment ago (the chat route folds it into the
+// round trip it already makes, so it costs a turn no wait of its own).
+async function standardLimit(pool = 'physician') {
   const cfg = poolCfg(pool);
-  const c = _stdCache[pool];
-  if (c && c.v != null && now - c.t < STD_TTL_MS) return c.v;
   const { data } = await supabase
     .from('app_settings').select('value').eq('key', cfg.stdKey).single();
   const v = Number(data?.value);
-  const limit = Number.isFinite(v) ? v : DEFAULT_STANDARD_LIMIT_USD;
-  _stdCache[pool] = { v: limit, t: now };
-  return limit;
+  return Number.isFinite(v) ? v : DEFAULT_STANDARD_LIMIT_USD;
 }
 
 // The limit that actually applies to a user in a pool: their per-user override, else the standard default.
@@ -63,19 +57,14 @@ async function effectiveLimit(user, pool = 'physician') {
 // The org token ceiling for a pool, or null when none is configured. No code default on purpose: an
 // absent OR zero setting must mean "no token cap", not silently cap every cloud user at some number.
 // db/migration-local-ai-capacity.sql seeds 0; a superadmin sets the real ceiling from the capacity report.
-const _tokCache = {}; // { [pool]: { v, t } }
-async function standardTokenLimit(pool = 'physician', now = Date.now()) {
+// Read on every call, never cached, like standardLimit.
+async function standardTokenLimit(pool = 'physician') {
   const cfg = poolCfg(pool);
-  const c = _tokCache[pool];
-  if (c && now - c.t < STD_TTL_MS) return c.v;
-  let limit = null;
   try {
     const { data } = await supabase.from('app_settings').select('value').eq('key', cfg.tokenStdKey).maybeSingle();
     const v = Number(data?.value);
-    limit = Number.isFinite(v) && v > 0 ? Math.round(v) : null;
-  } catch { limit = null; }
-  _tokCache[pool] = { v: limit, t: now };
-  return limit;
+    return Number.isFinite(v) && v > 0 ? Math.round(v) : null;
+  } catch { return null; }
 }
 
 // Per-user token override if set (0 = no cap for this user), else the org ceiling, else null.
@@ -169,10 +158,6 @@ async function refundUsage(userId, estimate, applied = true, pool = 'physician')
   return accrueUsage(userId, 0, 0, -estimate, pool);
 }
 
-// Test hook: the two 60s memos above make a settings change invisible to a suite that flips a value
-// between cases. Production never calls this.
-function _resetCaches() { for (const k of Object.keys(_stdCache)) delete _stdCache[k]; for (const k of Object.keys(_tokCache)) delete _tokCache[k]; }
-
 // ---- Org-wide budget pool -----------------------------------------------------------------------
 // app_settings.api_budget_pool_usd was stored, rendered on two admin screens, and consulted by
 // nothing. An operator setting it to 12 believed spend stopped at $12; the only real ceiling was the
@@ -218,5 +203,5 @@ module.exports = {
   budgetPool, accrueBurned,
   POOLS, STANDARD_LIMIT_KEY, DEFAULT_STANDARD_LIMIT_USD, RESERVE_ESTIMATE_USD,
   standardLimit, effectiveLimit, standardTokenLimit, effectiveTokenLimit, tokensUsed, budgetState,
-  accrueUsage, reserveUsage, settleUsage, refundUsage, _resetCaches,
+  accrueUsage, reserveUsage, settleUsage, refundUsage,
 };
