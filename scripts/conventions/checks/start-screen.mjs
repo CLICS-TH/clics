@@ -1,7 +1,7 @@
 // Start screen (the signed-in home, /dashboard). Rows: docs/convention-checklist.md, ids start-screen/*.
 import { json } from '../lib/portal.mjs';
 import { assertControlFloors, assertTextFloor, assertTouchTarget } from '../lib/floors.mjs';
-import { USER, shellApi, openSignedIn } from './portal-shell.mjs';
+import { USER, shellApi, openSignedIn, assertContrast, assertGlossGap } from './portal-shell.mjs';
 
 const settle = (ms = 250) => new Promise((r) => setTimeout(r, ms));
 const fail = (msg) => { throw new Error(msg); };
@@ -9,10 +9,11 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // The stub backend of the start screen. `create(req, res)` answers POST /ples (default: a new PLE); returns the
 // list of bodies posted there, and every request seen.
-function startApi(portal, { create, me, pilot = false } = {}) {
+function startApi(portal, { create, me, pilot = false, acceptability = null } = {}) {
   const posted = [];
   const seen = shellApi(portal, { me, over: (req, res, path) => {
     if (path === '/auth/pilot-mode') { json(res, 200, { pilot_test_mode: pilot }); return true; }
+    if (path === '/ples/acceptability' && acceptability) { json(res, 200, acceptability); return true; }
     if (path === '/auth/consent' && req.method === 'POST') { json(res, 200, { ok: true, consented_at: '2026-12-01T00:00:00Z' }); return true; }
     if (path === '/ples' && req.method === 'POST') {
       posted.push(req.body);
@@ -48,6 +49,33 @@ const REFUSALS = [
   { code: 'pending', status: 403, error: 'Account pending approval' },
   { code: 'deactivated', status: 403, error: 'Account deactivated. Contact an administrator.' },
 ];
+
+// The approved consent wording, as master showed it before the start screen was rebuilt (js/dashboard.js at
+// origin/master, each element's text): a change to any character of it is a change to the consent itself.
+const CONSENT = {
+  eyebrow: "ยินดีต้อนรับสู่โครงการนำร่อง · Welcome",
+  title: "ก่อนเริ่ม มีสามเรื่องที่อยากให้มั่นใจThree things, before you begin",
+  heads: [
+    "ใช้เฉพาะเคสที่ไม่ระบุตัวตนUse de-identified cases only",
+    "คะแนนระยะนี้เป็นการทดลองScores are provisional for now",
+    "บันทึกและตรวจโดย AI และผู้ตรวจประเมินRecorded & reviewed by AI + auditors",
+  ],
+  lines: [
+    "ไม่ต้องใส่ชื่อหรือรหัสผู้ป่วย — ระบบเก็บเฉพาะการให้เหตุผลของคุณ / No patient names or IDs — we keep only your reasoning.",
+    "ยังไม่นับเป็นหน่วยกิต CME — ระยะนี้คือการปรับเทียบเครื่องมือ / Not yet CME credit — this phase calibrates the instrument.",
+    "เพื่อตรวจสอบความเที่ยงตรงและเป็นธรรมของการให้คะแนน / To validate that scoring is accurate and fair.",
+  ],
+  checks: [
+    " เข้าร่วมโดยสมัครใจ ถอนตัวได้ทุกเมื่อ / I take part voluntarily and may withdraw anytime.",
+    " จะไม่กรอกข้อมูลที่ระบุตัวผู้ป่วย / I will not enter patient-identifiable data.",
+    " เข้าใจว่าคะแนนเป็นข้อมูลวิจัย ไม่ใช้ตัดสินใบอนุญาต / Scores are research data, not used for licensure.",
+    " ยินยอมให้ AI และผู้เชี่ยวชาญประเมินแบบไม่ระบุตัวตน / I consent to de-identified AI + expert evaluation.",
+  ],
+  button: "ยอมรับและเริ่มใช้งานI consent — let's begin",
+};
+
+const dark = { storage: { clics_theme: 'dark' } };
+const isDark = (page) => page.evaluate(() => document.documentElement.getAttribute('data-theme') === 'dark');
 
 export default {
   // A centred greeting over one message box; sending creates the PLE and opens its chat.
@@ -101,6 +129,8 @@ export default {
       if (lines.has(said)) fail(`${r.code} and ${lines.get(said)} show the same message`);
       lines.set(said, r.code);
       if (r.link && await page.locator(`#startError a[href="${r.link}"]`).count() !== 1) fail(`${r.code}: no link to ${r.link}`);
+      await assertGlossGap(page.locator('#startError'), `the ${r.code} line`);
+      await assertContrast(page, '#startError', `the ${r.code} line`, { deep: true });
       if (r.code === 'consent_required') {
         await page.locator('#consentBtn').waitFor();
         await page.evaluate(() => document.querySelector('.modal-overlay').close());
@@ -133,10 +163,40 @@ export default {
     await page.locator('#complaint').press('Enter');
     await page.waitForURL(portal.origin + '/ple-chat?id=new-1');
     if (!same(posted, [{ chief_complaint: 'ผู้ป่วยชาย เจ็บหน้าอก' }])) fail(`POST /ples carried ${JSON.stringify(posted)}`);
+    // The limits: one character creates, and so do exactly 500 (501 was refused above).
+    for (const text of ['ก', 'ก'.repeat(499) + 'ข']) {
+      const edge = startApi(portal);
+      const p = await openStart(portal);
+      await p.fill('#complaint', text);
+      if (await p.locator('#startCount').innerText() !== `${text.length}/500`) fail(`the counter reads ${await p.locator('#startCount').innerText()} at ${text.length} characters`);
+      await p.click('#startBtn');
+      await p.waitForURL(portal.origin + '/ple-chat?id=new-1', { timeout: 5000 }).catch(() => fail(`${text.length} character(s) did not create a PLE`));
+      if (!same(edge.posted, [{ chief_complaint: text }])) fail(`${text.length} character(s): POST /ples carried ${JSON.stringify(edge.posted).slice(0, 120)}`);
+    }
     // Pilot Test Mode on: the chosen mode goes along.
     const pilot = startApi(portal, { pilot: true });
     const p2 = await openStart(portal);
     await p2.locator('#pilotMode').waitFor();
+    // The mode list is a field like the others: the field border, a radius, ink on the canvas, Thai body size.
+    const field = await p2.evaluate(() => {
+      const probe = document.createElement('div');
+      probe.style.cssText = 'border:1px solid var(--field-border);background:var(--canvas);color:var(--ink)';
+      document.body.append(probe);
+      const want = getComputedStyle(probe), s = getComputedStyle(document.getElementById('pilotMode'));
+      const got = { border: s.borderTopColor === want.borderTopColor && parseFloat(s.borderTopWidth) >= 1 && s.borderTopStyle === 'solid', radius: parseFloat(s.borderTopLeftRadius), bg: s.backgroundColor === want.backgroundColor, ink: s.color === want.color, size: parseFloat(s.fontSize) };
+      probe.remove();
+      return got;
+    });
+    if (!field.border || field.radius < 4 || !field.bg || !field.ink || field.size < 15.36) fail(`the pilot mode list is not styled as a field: ${JSON.stringify(field)}`);
+    for (const p of [p2, await openStart(portal, dark)]) {
+      await p.locator('#pilotMode').waitFor();
+      await assertContrast(p, '#pilotMode, .start-pilot label', 'pilot mode');
+    }
+    const pilotPhone = await openStart(portal, { phone: true });
+    await pilotPhone.locator('#pilotMode').waitFor();
+    await assertControlFloors(pilotPhone.locator('#pilotMode'));
+    if (await pilotPhone.locator('#pilotMode').evaluate((n) => parseFloat(getComputedStyle(n).fontSize)) < 15.36) fail('the pilot mode list is under the Thai body size at phone width');
+    await assertTextFloor(pilotPhone.locator('.start-pilot label'));
     await p2.selectOption('#pilotMode', 'socratic');
     await p2.fill('#complaint', 'case');
     await p2.click('#startBtn');
@@ -147,6 +207,12 @@ export default {
     const old = await openSignedIn(portal, '/ple-new');
     await old.waitForURL(portal.origin + '/dashboard');
     await old.locator('#complaint').waitFor();
+    // No consent on file, dark theme: the dialog's contrast with its button enabled.
+    startApi(portal, { me: { consented_at: null } });
+    const night = await openStart(portal, { user: { ...USER, consented_at: null }, ...dark });
+    if (!(await isDark(night))) fail('the start screen did not take the dark theme');
+    for (const box of await night.locator('.consent-card input[type=checkbox]').all()) await box.check();
+    await assertContrast(night, '.consent-card :is(p, h2, b, label, button)', 'consent dialog', { deep: true });
     // No consent on file: the dialog is up, and nothing creates a PLE until it is saved.
     const none = startApi(portal, { me: { consented_at: null } });
     const fresh = await openStart(portal, { phone: true, user: { ...USER, consented_at: null } });
@@ -158,9 +224,18 @@ export default {
     if (none.posted.length) fail('a PLE was created before consent was saved');
     await assertTextFloor(dialog);
     await assertTouchTarget(dialog.locator('input[type=checkbox]'));
+    // The approved wording, character for character.
+    const wording = await dialog.evaluate((d) => {
+      const all = (sel) => [...d.querySelectorAll(sel)].map((n) => n.textContent);
+      return { eyebrow: all('.eyebrow')[0], title: all('h2')[0], heads: all('.consent-point b'), lines: all('.consent-point p'), checks: all('label.consent-chk'), button: all('#consentBtn')[0] };
+    });
+    for (const [part, want] of Object.entries(CONSENT)) if (!same(wording[part], want)) fail(`the consent dialog's ${part} reads ${JSON.stringify(wording[part])}, the approved text is ${JSON.stringify(want)}`);
+    await assertGlossGap(dialog, 'the consent dialog');
     if (await dialog.locator('input[type=checkbox]').count() !== 4 || !(await fresh.locator('#consentBtn').isDisabled())) fail('the consent dialog must hold four boxes and a disabled button until all are ticked');
     for (const box of await dialog.locator('input[type=checkbox]').all()) await box.check();
     await assertControlFloors(fresh.locator('#consentBtn'));
+    // Contrast: every line and control of the dialog, with its button enabled (the dark theme: above).
+    await assertContrast(fresh, '.consent-card :is(p, h2, b, label, button)', 'consent dialog', { deep: true });
     await fresh.click('#consentBtn');
     await dialog.waitFor({ state: 'detached' });
     const consent = none.seen.find((r) => r.path === '/auth/consent');
@@ -183,7 +258,28 @@ export default {
     await small.locator('#startError a').waitFor();
     await assertTextFloor(small.locator('#startError'));
     await assertControlFloors(small.locator('#startError a'));
+    await assertGlossGap(small.locator('#startError'), 'the refusal line at phone width');
     if (await small.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) fail('the start screen overflows sideways at phone width');
+    // The questionnaire prompt, when it is due: its lines and its link, at phone width and in both themes.
+    const due = { eligible: true, completed_ples: 3, response: null };
+    startApi(portal, { acceptability: due });
+    const asked = await openStart(portal, { phone: true });
+    await asked.locator('#acceptabilityPrompt a[href="/acceptability"]').waitFor();
+    await assertTextFloor(asked.locator('#acceptabilityPrompt'));
+    await assertControlFloors(asked.locator('#acceptabilityPrompt a'));
+    await assertGlossGap(asked.locator('#acceptabilityPrompt'), 'the questionnaire prompt');
+    if (await asked.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) fail('the questionnaire prompt overflows sideways at phone width');
+    // Contrast, light and dark: the whole start screen, typed and empty.
+    for (const opts of [{}, dark]) {
+      startApi(portal, { acceptability: due, pilot: true });
+      const p = await openStart(portal, opts);
+      if (await isDark(p) !== (opts === dark)) fail('the start screen did not take the theme asked for');
+      await p.locator('#acceptabilityPrompt a').waitFor();
+      await assertContrast(p, 'main :is(h1, p, label, textarea, select, button, a, span)', 'start screen', { deep: true });
+      await p.fill('#complaint', 'ผู้ป่วยหญิง ไข้ 3 วัน');
+      await assertContrast(p, '#complaint, #startBtn, #startCount', 'start screen box', { deep: true });
+      await assertGlossGap(p.locator('main'), 'the start screen');
+    }
   },
 
   // Three sentence frames: a click fills the box and puts the caret on the first blank. It never sends.
@@ -208,9 +304,30 @@ export default {
     }
     await settle(400);
     if (posted.length || new URL(page.url()).pathname !== '/dashboard') fail(`a chip sent the box (${posted.length} request(s), now on ${page.url()})`);
+    // A frame with a blank left in it is refused with a line of its own, nothing is sent, and the caret goes
+    // to the blank still open.
+    const refusedBlank = async (when) => {
+      await page.click('#startBtn');
+      await settle(300);
+      if (posted.length || new URL(page.url()).pathname !== '/dashboard') fail(`${when}: a frame with a blank was sent (${JSON.stringify(posted)})`);
+      const said = await errorText(page);
+      const at = await page.evaluate(() => { const b = document.getElementById('complaint'); return { focused: document.activeElement === b, picked: b.value.slice(b.selectionStart, b.selectionEnd), first: b.selectionStart === b.value.indexOf('___') }; });
+      if (!/ช่องว่าง/.test(said) || !/blank/i.test(said) || /500|อาการสำคัญก่อน/.test(said)) fail(`${when}: the refusal reads "${said}", expected a line about the blank left to fill`);
+      if (!at.focused || at.picked !== '___' || !at.first) fail(`${when}: the caret is not on the first blank left (${JSON.stringify(at)})`);
+    };
+    await refusedBlank('an untouched frame');
     // Typing replaces the selected blank.
     await page.keyboard.type('ชาย');
     if (await page.locator('#complaint').inputValue() !== frames[2].replace('___', 'ชาย')) fail('typing after a chip did not fill the first blank');
+    if (frames[2].split('___').length > 2) await refusedBlank('a frame with one blank filled');
+    await assertTextFloor(page.locator('#startError'));
+    // Every blank filled: it starts.
+    await page.fill('#complaint', frames[2].replaceAll('___', 'ไข้'));
+    await page.click('#startBtn');
+    await page.waitForURL(portal.origin + '/ple-chat?id=new-1');
+    if (!same(posted, [{ chief_complaint: frames[2].replaceAll('___', 'ไข้') }])) fail(`a filled frame: POST /ples carried ${JSON.stringify(posted)}`);
+    posted.length = 0;
+    for (const p of [await openStart(portal), await openStart(portal, dark)]) await assertContrast(p, 'main .start-chip, .start-chips-label', 'example prompts', { deep: true });
     const phone = await openStart(portal, { phone: true });
     await assertControlFloors(phone.locator('main .start-chip'));
     await assertTextFloor(phone.locator('.start-chips-label'));

@@ -216,6 +216,11 @@ body:has(.chat-page) > main { flex: 1 1 auto; min-height: 0; min-width: 0; displ
 /* Soft keyboard on a short phone (js/ple-chat.js fitKeyboard): the page and the opener move up by --kb-lift. */
 body:has(.chat-page) > main { margin-top: calc(-1 * var(--kb-lift, 0px)); }
 body:has(.chat-page) > .shell-opener { transform: translateY(calc(-1 * var(--kb-lift, 0px))); }
+/* Phone: the session header's first row sits beside the menu opener instead of under a row kept for the opener
+   alone, which gives the conversation that row's 52px. */
+html[data-shell][data-mobile] body:has(.chat-page) { padding-top: 0; }
+html[data-shell][data-mobile] main > .container.chat-page:first-child { padding-top: 0; }
+html[data-shell][data-mobile] .chat-page .ch-left { min-height: 44px; padding-left: 44px; }
 
 /* ===== Start screen (/dashboard) ===== */
 .start-screen { max-width: 760px; display: flex; flex-direction: column; min-height: calc(100dvh - 40px); justify-content: center; }
@@ -236,10 +241,17 @@ html[data-mobile] .start-screen { min-height: 0; justify-content: flex-start; }
 .start-count.is-over { color: var(--error-text); }
 .start-error { font-size: var(--fs-body-th); line-height: 1.6; margin: 10px 4px 0; overflow-wrap: anywhere; }
 .start-error .bi-en, .start-chips-label .bi-en { display: block; margin-left: 0; white-space: normal; }
-.start-error a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; color: var(--coral-text); font-weight: 600; }
+/* A refusal's link: Thai, its English gloss, then the arrow. Each is a flex item, so the gap is what keeps
+   them apart (the gloss's own left margin is zeroed above); they wrap rather than run off a narrow screen. */
+.start-error a { display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: 0.4em; min-height: 44px; min-width: 44px; color: var(--coral-text); font-weight: 600; }
 .start-pilot { margin: 14px 4px 0; font-size: var(--fs-body-th); color: var(--body-color); line-height: 1.6; }
 .start-pilot label { display: block; font-weight: 600; color: var(--ink); margin-bottom: 6px; }
-.start-pilot select { width: 100%; min-height: 44px; margin-bottom: 6px; }
+.start-pilot select {
+  width: 100%; min-height: 44px; margin-bottom: 6px; padding: 9px 12px;
+  font-family: var(--font-body); font-size: 16px; color: var(--ink); background-color: var(--canvas);
+  border: 1px solid var(--field-border); border-radius: var(--r-md); outline: none;
+}
+.start-pilot select:focus { border-color: var(--coral); box-shadow: 0 0 0 3px var(--coral-ring); }
 .start-chips { display: flex; flex-direction: column; gap: 8px; margin-top: 22px; }
 .start-chips-label { font-size: var(--fs-body-th); color: var(--muted); margin: 0 4px 2px; }
 .start-chip {

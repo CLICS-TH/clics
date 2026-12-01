@@ -69,7 +69,7 @@
     if (html != null) n.innerHTML = html;       // static markup written in this file only
     return n;
   }
-  function bi(th, en) { return th + '<span class="bi-en">' + en + '</span>'; }
+  var bi = window.portalCopy.bi;   // Thai + English gloss, as HTML (js/portal-copy.js)
   function $(id) { return document.getElementById(id); }
   function isMobile() { return root.hasAttribute('data-mobile'); }
   function content(node, text) { node.setAttribute('data-content', ''); node.textContent = text; return node; }
@@ -85,7 +85,7 @@
   var aside = el('aside', { id: 'shellSidebar', class: 'shell-sidebar' },
     '<div class="shell-top">' +
       '<button type="button" class="shell-icon-btn" id="shellCollapse" aria-controls="shellSidebar"></button>' +
-      '<a class="shell-logo" href="/dashboard" aria-label="CLICS — หน้าหลัก / Home">' + LOGO + '<span class="shell-wordmark" aria-hidden="true">CLICS</span></a>' +
+      '<a class="shell-logo" href="/dashboard" aria-label="CLICS — หน้าเริ่มต้น / Start screen">' + LOGO + '<span class="shell-wordmark" aria-hidden="true">CLICS</span></a>' +
     '</div>' +
     '<div class="shell-rail"><a class="shell-icon-btn" id="shellRailNew" href="/dashboard" aria-label="เริ่ม PLE ใหม่ / New PLE">' + ic('plus', 20) + '</a></div>' +
     '<div class="shell-body">' +
@@ -111,9 +111,9 @@
         '<a id="shellAuditorLink" hidden>' + bi('ตรวจประเมิน', 'Auditor console') + '</a>' +
       '</div>' +
       '<div class="shell-profile">' +
-        '<button type="button" class="shell-text-btn shell-profile-btn" id="shellProfileBtn" aria-haspopup="true" aria-expanded="false" aria-controls="shellProfileMenu">' +
+        '<button type="button" class="shell-text-btn shell-profile-btn" id="shellProfileBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="shellProfileMenu">' +
           '<span class="shell-avatar">' + ic('user', 16) + '</span><span id="shellProfileBtnName"></span></button>' +
-        '<div class="shell-menu shell-profile-menu" id="shellProfileMenu" role="group" aria-label="บัญชีและการตั้งค่า / Account and settings" hidden>' +
+        '<div class="shell-menu shell-profile-menu" id="shellProfileMenu" aria-label="บัญชีและการตั้งค่า / Account and settings" hidden>' +
           '<div class="shell-profile-id"><b id="shellProfileName"></b><span id="shellProfileLine"></span></div>' +
           // js/boot.js mounts the theme and layout-view toggles here.
           '<div class="shell-menu-block shell-toggles" id="shellToggles"></div>' +
@@ -217,7 +217,35 @@
     return box;
   }
 
+  // The history is rebuilt whole on every render (the /auth/me answer, a phone/desktop switch, a reload after
+  // a delete). Two things outlive that: a rename in progress keeps what was typed and its caret, and whatever
+  // held focus in the history holds it again (an entry that moved keeps focus on its menu button).
+  var redrawing = false;
   function renderHistory() {
+    var held = historyHost.contains(document.activeElement) ? document.activeElement : null;
+    var field = historyHost.querySelector('[data-edit]');
+    var draft = field && { kind: field.dataset.edit, id: field.dataset.id, value: field.value, start: field.selectionStart, end: field.selectionEnd };
+    var row = held && held.closest('.shell-entry');
+    redrawing = true;
+    try { drawHistory(); } finally { redrawing = false; }
+    var now = historyHost.querySelector('[data-edit]');
+    if (now && draft && now.dataset.edit === draft.kind && now.dataset.id === draft.id) now.value = draft.value;
+    if (!now) state.editing = null;   // the entry being renamed is no longer listed
+    if (!held) return;
+    var to = held.matches('[data-edit]') ? now
+      : held.dataset.menu ? trigger({ kind: held.dataset.menu, id: held.dataset.id })
+      : held.dataset.toggle ? Array.prototype.find.call(historyHost.querySelectorAll('[data-toggle]'), function (b) { return b.dataset.toggle === held.dataset.toggle; })
+      : held.id ? $(held.id)
+      : row ? Array.prototype.find.call(historyHost.querySelectorAll('.shell-entry'), function (r) { return r.dataset.id === row.dataset.id; })
+      : null;
+    if (to && to.classList.contains('shell-entry')) to = to.querySelector('.shell-entry-link');
+    // Inside a collapsed folder nothing can take focus: its folder's toggle does.
+    if (to && !to.getClientRects().length && to.closest('.shell-folder')) to = to.closest('.shell-folder').querySelector('[data-toggle]');
+    if (!to) return;
+    to.focus();
+    if (to === now && draft && now.value === draft.value) now.setSelectionRange(draft.start, draft.end);
+  }
+  function drawHistory() {
     historyHost.textContent = '';
     if (state.loadFailed) {
       var p = line(bi('โหลดประวัติไม่สำเร็จ', 'Could not load your history'), 'shellLoadError');
@@ -254,6 +282,13 @@
       (iconName ? ic(iconName, 18) : '') + '<span>' + html + '</span>');
     return b;
   }
+  // Where an entry menu's button was when its menu was placed.
+  var placedAt = '';
+  function spot(button) {
+    if (!button) return '';
+    var r = button.getBoundingClientRect();
+    return Math.round(r.left) + ',' + Math.round(r.top);
+  }
   function renderMenu() {
     var m = state.openMenu;
     menu.textContent = '';
@@ -266,7 +301,9 @@
       menu.setAttribute('aria-label', 'ย้ายไปที่โฟลเดอร์ / Move to folder');
       var ple = state.ples.find(function (p) { return p.id === m.id; }) || {};
       var here = state.folders.some(function (f) { return f.id === ple.folder_id; }) ? ple.folder_id : '';
-      menu.append(el('p', { class: 'shell-menu-title' }, bi('ย้ายไปที่', 'Move to')));
+      // A menu holds items only: the visible heading is kept from assistive technology, which reads the same
+      // words as the menu's name (aria-label above).
+      menu.append(el('p', { class: 'shell-menu-title', 'aria-hidden': 'true' }, bi('ย้ายไปที่', 'Move to')));
       [{ id: '', name: null }].concat(state.folders).forEach(function (f) {
         var b = item('move-to', here === f.id ? 'check' : 'folder', '', { role: 'menuitemradio', 'aria-checked': String(here === f.id), 'data-folder': f.id });
         if (f.name == null) b.lastChild.innerHTML = bi('ไม่จัดหมวด', 'Uncategorized'); else content(b.lastChild, f.name);
@@ -285,6 +322,7 @@
     var w = menu.offsetWidth, h = menu.offsetHeight;
     menu.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
     menu.style.top = Math.max(8, r.bottom + 4 + h > window.innerHeight - 8 ? r.top - h - 4 : r.bottom + 4) + 'px';
+    placedAt = spot(t);
   }
 
   function renderFrame() {
@@ -305,6 +343,9 @@
 
     var profileOpen = !!state.openMenu && state.openMenu.kind === 'profile';
     profileMenu.hidden = !profileOpen;
+    // It holds toggles, a meter and buttons, so it is a small dialog, not a menu of items; the button says so
+    // (aria-haspopup="dialog"). The role is set only while it is open, as the phone drawer's is.
+    if (profileOpen) profileMenu.setAttribute('role', 'dialog'); else profileMenu.removeAttribute('role');
     profileBtn.setAttribute('aria-expanded', String(profileOpen));
     $('shellFolderForm').hidden = !state.folderForm;
     $('shellNewFolder').setAttribute('aria-expanded', String(state.folderForm));
@@ -474,10 +515,15 @@
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finishEdit(e.target, false); }
   });
   historyHost.addEventListener('focusout', function (e) {
+    if (redrawing) return;   // the field is being redrawn, not left
     if (e.target.matches('[data-edit]')) finishEdit(e.target, true);
   });
-  // The entry menu is placed beside its button once: a scroll under it closes it.
-  aside.addEventListener('scroll', function () { if (state.openMenu && state.openMenu.kind !== 'profile') closeMenu(false); }, true);
+  // The entry menu is placed beside its button once: a scroll that moves the button away closes it. A scroll
+  // that ended before the menu opened (its event arrives a frame late) has moved nothing since.
+  aside.addEventListener('scroll', function () {
+    var m = state.openMenu;
+    if (m && m.kind !== 'profile' && spot(trigger(m)) !== placedAt) closeMenu(false);
+  }, true);
 
   search.addEventListener('input', function () { state.query = search.value; state.openMenu = null; render(); });
 
@@ -538,6 +584,7 @@
   });
   new MutationObserver(function () {
     if (!isMobile()) state.drawerOpen = false;
+    else if (state.editing) state.drawerOpen = true;   // a rename in progress stays on screen, in the drawer
     state.openMenu = null;
     render();
   }).observe(root, { attributes: true, attributeFilter: ['data-mobile'] });

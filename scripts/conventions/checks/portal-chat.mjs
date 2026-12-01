@@ -1,6 +1,7 @@
 // Portal chat (/ple-chat). Rows: docs/convention-checklist.md, ids portal-chat/*.
 import { json, stream } from '../lib/portal.mjs';
 import { assertControlFloors, assertTextFloor } from '../lib/floors.mjs';
+import { assertContrast, assertGlossGap } from './portal-shell.mjs';
 
 const ID = 'conv';
 const COMPLAINT = 'ผู้ป่วยชาย 60 ปี <b>ไข้สูง</b> และสับสนมา 2 วัน';
@@ -43,10 +44,69 @@ async function openChat(portal, opts) {
 }
 
 // The box and Send, the two composer controls the checks name, at phone width against both floors.
+// The box is measured empty (its placeholder) and holding a message, at 375px and at 320px.
 async function composerFloors(portal) {
   const page = await openChat(portal, { phone: true });
-  await assertControlFloors(page.locator('#input'));
-  await assertControlFloors(page.locator('#sendBtn'));
+  for (const width of [375, 320]) {
+    if (width !== 375) {
+      await page.setViewportSize({ width, height: 568 });
+      await page.reload({ waitUntil: 'load' });
+      await page.locator('.msg-assistant').first().waitFor();
+    }
+    await assertControlFloors(page.locator('#input'));
+    await assertControlFloors(page.locator('#sendBtn'));
+    await page.fill('#input', 'ผู้ป่วยมีไข้');
+    await assertControlFloors(page.locator('#input'));
+    await assertControlFloors(page.locator('#sendBtn'));
+    await assertTextFloor(page.locator('#composerHint'));
+    await page.fill('#input', '');
+  }
+}
+
+// The chat header at one width, with the sidebar open or collapsed: every control it shows lies inside the
+// header and the viewport, none is cut off by a clipping box or covered, and its text meets the floors. The
+// title alone may end in an ellipsis: it is the physician's own text, shown whole as its tooltip. The phone
+// layout leaves the title to the sidebar's history, as it did before the shell.
+async function headerFits(page, width, collapsed) {
+  await page.setViewportSize({ width, height: 800 });
+  await page.evaluate((c) => localStorage.setItem('clics_sidebar_collapsed', c ? '1' : '0'), collapsed);
+  await page.reload({ waitUntil: 'load' });
+  await page.locator('.msg-assistant').first().waitFor();
+  await page.locator('#usageBar .um-pct').waitFor();
+  await settle(200);
+  const where = `at ${width}px with the sidebar ${width < 768 ? 'in its drawer' : collapsed ? 'collapsed' : 'open'}`;
+  const got = await page.evaluate(() => {
+    const head = document.querySelector('.chat-head');
+    const hr = head.getBoundingClientRect();
+    const name = (n) => n.id || n.className || n.tagName;
+    const bad = [];
+    const seen = [];
+    for (const n of head.querySelectorAll('#chatTitle, #pleEyebrow, .ch-metric, #usageBar, .um-pct, summary, a, button')) {
+      if (n.closest('.sp-pop') || !n.getClientRects().length || getComputedStyle(n).visibility === 'hidden') continue;
+      seen.push(name(n));
+      const r = n.getBoundingClientRect();
+      if (r.left < -0.5 || r.right > window.innerWidth + 0.5) bad.push(`${name(n)} spans ${Math.round(r.left)}-${Math.round(r.right)}px of a ${window.innerWidth}px viewport`);
+      else if (r.left < hr.left - 0.5 || r.right > hr.right + 0.5 || r.top < hr.top - 0.5 || r.bottom > hr.bottom + 0.5) bad.push(`${name(n)} lies outside the header`);
+      else {
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        if (!top || !(n.contains(top) || top.contains(n))) bad.push(`${name(n)} is covered or clipped at its centre by ${top ? name(top) : 'nothing'}`);
+      }
+      if (n.id !== 'chatTitle' && n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).overflowX !== 'visible') bad.push(`${name(n)} cuts its own label (${n.scrollWidth}px in ${n.clientWidth}px)`);
+    }
+    const title = document.getElementById('chatTitle');
+    return { bad, seen, sideways: document.documentElement.scrollWidth - window.innerWidth, sidebar: Math.round(document.getElementById('shellSidebar').getBoundingClientRect().width),
+      mobile: document.documentElement.hasAttribute('data-mobile'), titleWidth: title.getBoundingClientRect().width, tooltip: title.getAttribute('title') === title.textContent };
+  });
+  for (const need of [...(got.mobile ? [] : ['chatTitle']), 'pauseBtn', 'endBtn', 'um-pct']) if (!got.seen.some((n) => n.includes(need))) fail(`${where} the header does not show ${need}`);
+  if (got.bad.length) fail(`${where}: ${got.bad.join('; ')}`);
+  if (got.sideways > 0) fail(`${where} the page overflows sideways by ${got.sideways}px`);
+  if (!got.mobile && got.sidebar !== (collapsed ? 60 : 288)) fail(`${where} the sidebar is ${got.sidebar}px wide, so the header was not measured beside it`);
+  if (got.mobile !== (width < 768)) fail(`${where} the page is ${got.mobile ? '' : 'not '}in its phone layout`);
+  if (!got.mobile && (got.titleWidth < 60 || !got.tooltip)) fail(`${where} the title has ${Math.round(got.titleWidth)}px and ${got.tooltip ? 'a' : 'no'} tooltip with its whole text`);
+  await assertTextFloor(page.locator(`.chat-head :is(${got.mobile ? '' : '#chatTitle, '}.ch-metric, #usageBar, #pauseBtn, #endBtn)`));
+  await assertTextFloor(page.locator('#composerHint'));
+  await assertGlossGap(page.locator('.chat-head'), `the chat header ${where}`);
+  if (got.mobile) for (const sel of ['#pauseBtn', '#endBtn']) await assertControlFloors(page.locator(sel));
 }
 
 const settle = (ms = 400) => new Promise((r) => setTimeout(r, ms));
@@ -79,28 +139,6 @@ const byName = (page, name) => page.getByRole('button', { name, exact: true });
 // The composer holds the box and Send; anything else in it is reported.
 const beyondBoxAndSend = (controls) => controls.filter((c) => c.tag !== 'TEXTAREA' && !/send|ส่ง/i.test(c.name));
 
-// Contrast floor (DESIGN.md: 4.5:1) of every element `selector` matches: its text colour over the page's
-// backgrounds beneath it, composited. Throws under the floor; a selector that matches nothing throws too.
-// CONVENTIONS_CONTRAST=1 prints each measured pair.
-async function assertContrast(page, selector, what) {
-  const found = await page.locator(selector).evaluateAll((els) => els.map((el) => {
-    const parse = (c) => { const m = c.match(/[\d.]+/g).map(Number); return { r: m[0], g: m[1], b: m[2], a: m[3] ?? 1 }; };
-    const over = (top, under) => ({ r: top.r * top.a + under.r * (1 - top.a), g: top.g * top.a + under.g * (1 - top.a), b: top.b * top.a + under.b * (1 - top.a), a: 1 });
-    const lum = ({ r, g, b }) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
-    const chain = [];
-    for (let n = el; n; n = n.parentElement) chain.unshift(n);
-    let bg = { r: 255, g: 255, b: 255, a: 1 };
-    for (const n of chain) { const c = parse(getComputedStyle(n).backgroundColor); if (c.a > 0) bg = over(c, bg); }
-    const fg = over(parse(getComputedStyle(el).color), bg);
-    const [hi, lo] = [lum(fg), lum(bg)].sort((a, b) => b - a);
-    return { ratio: Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100, text: (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 30) };
-  }));
-  if (!found.length) fail(`contrast: ${selector} matches no element`);
-  const theme = await page.evaluate(() => document.documentElement.getAttribute('data-theme') || 'light');
-  if (process.env.CONVENTIONS_CONTRAST) console.log(`  contrast ${what} (${theme}): ${[...new Set(found.map((f) => f.ratio))].join(', ')}`);
-  const low = found.filter((f) => f.ratio < 4.5);
-  if (low.length) fail(`contrast: ${what} "${low[0].text}" is ${low[0].ratio}:1 in the ${theme} theme, floor 4.5:1`);
-}
 // The same chat page in the dark theme (the stored preference is "system", so the page follows the browser).
 async function openDark(portal, opts) {
   const page = await openChat(portal, opts);
@@ -364,6 +402,19 @@ export default {
     if (narrow.win.width < narrow.vw - 34) fail(`at phone width the chat card is ${narrow.win.width}px in a ${narrow.vw}px screen`);
     if (narrow.pageScroll > 1 || narrow.sideways > 0) fail(`at phone width the page itself scrolls (${narrow.pageScroll}px down, ${narrow.sideways}px sideways)`);
     await assertTextFloor(phone.locator('#caseCard'));
+
+    // The header, from 320px to 1440px, beside the open sidebar and beside the rail: nothing in it is cut off
+    // (768px to about 900px with the sidebar open is where End used to fall outside the page).
+    chatApi(portal, null, { over: (req, res, path) => { if (path === '/auth/me') { json(res, 200, { user: { id: 'u', role: 'physician', full_name_th: 'แพทย์ ทดสอบ', consented_at: '2026-11-01T00:00:00Z', usage_limit_effective_usd: 0.5, usage_cost_usd: 0.1 } }); return true; } } });
+    const head = await openChat(portal);
+    await head.emulateMedia({ reducedMotion: 'reduce' });
+    for (const width of [768, 900, 320, 375, 1024, 1280, 1440]) {
+      for (const collapsed of width < 768 ? [false] : [false, true]) await headerFits(head, width, collapsed);
+    }
+    for (const p of [head, await openDark(portal)]) {
+      await p.locator('#usageBar .um-pct').waitFor();
+      await assertContrast(p, '.chat-head :is(#chatTitle, #pleEyebrow, .ch-metric, .um-pct, .um-label, #pauseBtn, #endBtn), #composerHint', 'chat header and hint', { deep: true });
+    }
   },
 
   // A thinking indicator from send until the first content, streamed or whole, announced once per turn; and
@@ -594,6 +645,8 @@ export default {
       const t = page.locator('.toast', { hasText: 'Could not save your rating' });
       await t.first().waitFor({ timeout: 2000 }).catch(() => fail(`${when}: no message told the physician the rating was not saved`));
       if (await t.first().getAttribute('role') !== 'alert') fail(`${when}: the failure message is not an alert`);
+      await assertTextFloor(t.first());
+      await assertContrast(page, '.toast', 'rating failure message', { deep: true });
       await page.evaluate(() => document.querySelectorAll('.toast').forEach((n) => n.remove()));
     };
     failing = true;
@@ -645,6 +698,53 @@ export default {
     await assertControlFloors(dark.locator('#messages .msg-rate-btn'));
     await assertContrast(dark, '#messages .msg-rate-btn', 'thumbs');
     if (await dark.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) fail('the action row overflows sideways at phone width');
+    // The failure message at 375px and 320px: Thai body size, and over no text and no control of the page.
+    for (const [width, height] of [[375, 667], [320, 568]]) {
+      failing = false;
+      store.messages[1].rating = null;
+      const p = await openChat(portal, { phone: true });
+      if (width !== 375) {
+        await p.setViewportSize({ width, height });
+        await p.reload({ waitUntil: 'load' });
+        await p.locator('.msg-assistant').first().waitFor();
+      }
+      await p.fill('#input', 'ข้อความที่กำลังพิมพ์');
+      failing = true;
+      await p.locator('#messages .msg-rate-btn').first().tap();
+      const t = p.locator('.toast', { hasText: 'Could not save your rating' });
+      await t.waitFor({ timeout: 2000 });
+      await settle(350);   // its slide-in
+      await assertTextFloor(t);
+      const under = await t.evaluate((toast) => {
+        const tr = toast.getBoundingClientRect();
+        const hit = [];
+        // What of an element is on screen: its box cut by every scrolling or clipping ancestor.
+        const visibleRect = (n) => {
+          let r = n.getBoundingClientRect();
+          let box = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+          for (let a = n.parentElement; a; a = a.parentElement) {
+            if (getComputedStyle(a).overflow === 'visible') continue;
+            const c = a.getBoundingClientRect();
+            box = { left: Math.max(box.left, c.left), top: Math.max(box.top, c.top), right: Math.min(box.right, c.right), bottom: Math.min(box.bottom, c.bottom) };
+          }
+          return box;
+        };
+        for (const n of document.querySelectorAll('body *')) {
+          if (toast.contains(n) || n.contains(toast) || n.closest('.sr-only, svg')) continue;
+          const text = [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()) || /^(TEXTAREA|INPUT)$/.test(n.tagName);
+          if (!text && !n.matches('button, a[href], summary')) continue;
+          if (!n.getClientRects().length || !n.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || n.closest('[inert]')) continue;
+          const r = visibleRect(n);
+          if (r.right - r.left > 1 && r.bottom - r.top > 1 && r.left < tr.right - 1 && tr.left < r.right - 1 && r.top < tr.bottom - 1 && tr.top < r.bottom - 1) hit.push(n.id || n.className || n.tagName);
+        }
+        return { hit, box: [Math.round(tr.left), Math.round(tr.top), Math.round(tr.right), Math.round(tr.bottom)], vw: window.innerWidth, vh: window.innerHeight, sideways: document.documentElement.scrollWidth - window.innerWidth };
+      });
+      if (under.hit.length) fail(`at ${width}px the failure message (${under.box}) lies over ${[...new Set(under.hit)].slice(0, 4).join(', ')}`);
+      if (under.box[0] < 0 || under.box[2] > under.vw || under.box[3] > under.vh || under.sideways > 0) fail(`at ${width}px the failure message (${under.box}) leaves the ${under.vw}x${under.vh} screen`);
+      await assertControlFloors(p.locator('#input'));
+      await assertControlFloors(p.locator('#sendBtn'));
+    }
+    failing = false;
   },
 
   // Each AI reply has a Copy action that copies its text; the whole action row meets the floors.

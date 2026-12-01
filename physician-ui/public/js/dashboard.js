@@ -3,6 +3,7 @@
 // sidebar shell (js/shell.js).
 const user = auth.guardRole('physician'); // throws (and heals storage) when the session is unusable
 const MAX_COMPLAINT = 500;                // backend CreateCleSchema: chief_complaint 1..500
+const BLANK = '___';                      // the blank in a sentence frame (dashboard.html .start-chip)
 
 const box = document.getElementById('complaint');
 const sendBtn = document.getElementById('startBtn');
@@ -10,7 +11,7 @@ const countEl = document.getElementById('startCount');
 const errEl = document.getElementById('startError');
 const pilotBlock = document.getElementById('pilotBlock');
 
-const bi = (th, en) => `${th}<span class="bi-en">${en}</span>`;
+const { bi, REFUSAL_COPY, readRefusal } = window.portalCopy;   // js/portal-copy.js
 document.getElementById('greeting').textContent = `สวัสดี, ${user.full_name_th || user.full_name_en}`;
 
 // ---- Informed consent (human-subjects study): no PLE can be created until it is saved ----
@@ -106,17 +107,18 @@ document.querySelectorAll('.start-chip').forEach((chip) => {
     box.value = chip.textContent;
     autoGrow(); syncCount(); showError(null);
     box.focus();
-    const blank = box.value.indexOf('___');
-    if (blank !== -1) box.setSelectionRange(blank, blank + 3);
+    const blank = box.value.indexOf(BLANK);
+    if (blank !== -1) box.setSelectionRange(blank, blank + BLANK.length);
   });
 });
 
 // ---- Refusals: one entry per code POST /ples can answer with (backend routes/ples.js, middleware/auth.js).
 // The server's sentences are English and written for an API client, so each code has its own bilingual line
-// here, and the ones a physician can act on carry the way to act.
+// here, and the ones a physician can act on carry the way to act. The codes the chat page can also get share
+// their wording with it (REFUSAL_COPY, js/portal-copy.js); what follows is what each means on this page.
 const REFUSALS = {
   consent_required: {
-    message: bi('ต้องให้ความยินยอมเข้าร่วมโครงการก่อนเริ่มบทเรียน', 'You must give informed consent before starting an episode.'),
+    message: bi(REFUSAL_COPY.consent_required.th + 'เริ่มบทเรียน', 'You must give informed consent before starting an episode.'),
     action: openConsent,
   },
   identity_verification_required: {
@@ -127,7 +129,7 @@ const REFUSALS = {
     message: bi('ตรวจสอบตัวตนไม่สำเร็จชั่วคราว กรุณาลองใหม่อีกครั้ง', 'Could not verify your identity right now. Please try again.'),
   },
   budget_exceeded: {
-    message: bi('ถึงขีดจำกัดการใช้งาน AI แล้ว — ติดต่อผู้ดูแลระบบ', 'AI usage limit reached — contact an administrator.'),
+    message: bi(REFUSAL_COPY.budget_exceeded.th, REFUSAL_COPY.budget_exceeded.en),
   },
   // Not a fault: this physician has finished.
   ple_limit_reached: {
@@ -135,20 +137,14 @@ const REFUSALS = {
     href: '/lpdp', cta: bi('ดูความก้าวหน้าของคุณ', 'See your progress'),
   },
   pending: {
-    message: bi('บัญชีของคุณอยู่ระหว่างรอการอนุมัติ', 'Your account is waiting for approval.'),
+    message: bi(REFUSAL_COPY.pending.th, REFUSAL_COPY.pending.en + '.'),
   },
   deactivated: {
-    message: bi('บัญชีนี้ถูกปิดการใช้งาน — ติดต่อผู้ดูแลระบบ', 'This account has been deactivated — contact an administrator.'),
+    message: bi(REFUSAL_COPY.deactivated.th, REFUSAL_COPY.deactivated.en),
   },
 };
 const GENERIC = bi('เริ่มบทเรียนไม่สำเร็จ กรุณาลองใหม่', 'Could not start the episode. Please try again.');
 
-// A 400 carries zod's { formErrors, fieldErrors }: read it out as a sentence, never as "[object Object]".
-function validationText(err) {
-  const parts = [...(err.formErrors || [])];
-  for (const [field, msgs] of Object.entries(err.fieldErrors || {})) parts.push(`${field}: ${[].concat(msgs).join(', ')}`);
-  return parts.join(' · ');
-}
 function showError(html) {
   errEl.innerHTML = html || '';   // static copy from this file only; a server string goes in through showServerError
 }
@@ -156,16 +152,17 @@ function showServerError(prefixHtml, text) {
   showError(prefixHtml);
   errEl.append(' ', text);
 }
+// The code's own line; else the server's sentence; else a validation object's fields as text; else the generic line.
 function refuse(res) {
-  const known = res && REFUSALS[res.code];
-  if (known) {
-    showError(known.message + (known.href ? ` <a href="${known.href}">${known.cta} →</a>` : ''));
-    if (known.action) known.action();
-  } else if (res && typeof res.error === 'string' && res.error) {
+  const { entry, sentence, fields } = readRefusal(REFUSALS, res);
+  if (entry) {
+    showError(entry.message + (entry.href ? ` <a href="${entry.href}">${entry.cta} →</a>` : ''));
+    if (entry.action) entry.action();
+  } else if (sentence) {
     showError('');
-    errEl.textContent = res.error;
-  } else if (res && res.error && typeof res.error === 'object') {
-    showServerError(bi('ข้อมูลที่ส่งไม่ผ่านการตรวจสอบ', 'The request was not accepted:'), validationText(res.error));
+    errEl.textContent = sentence;
+  } else if (fields) {
+    showServerError(bi('ข้อมูลที่ส่งไม่ผ่านการตรวจสอบ', 'The request was not accepted:'), fields);
   } else {
     showError(GENERIC);
   }
@@ -180,6 +177,14 @@ async function start() {
   if (complaint.length > MAX_COMPLAINT) {
     showError(bi(`อาการสำคัญยาวเกิน ${MAX_COMPLAINT} ตัวอักษร กรุณาย่อให้สั้นลง`, `The chief complaint is over ${MAX_COMPLAINT} characters. Please shorten it.`));
     box.focus();
+    return;
+  }
+  // A sentence frame sent as it came from a chip says nothing about a case: every blank is filled first.
+  const blank = box.value.indexOf(BLANK);
+  if (blank !== -1) {
+    showError(bi('ยังมีช่องว่าง ___ ที่ยังไม่ได้เติม กรุณาเติมให้ครบก่อนเริ่ม', 'There is still a ___ blank to fill in. Fill in every blank before you start.'));
+    box.focus();
+    box.setSelectionRange(blank, blank + BLANK.length);
     return;
   }
   if (!user.consented_at) { refuse({ code: 'consent_required' }); return; }

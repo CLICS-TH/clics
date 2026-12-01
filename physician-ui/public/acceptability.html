@@ -35,6 +35,7 @@
   <script src="/js/auth.js"></script>
   <script src="/js/icons.js"></script>
   <script src="/js/ui.js"></script>
+  <script src="/js/portal-copy.js"></script>
   <script src="/js/usage.js"></script>
   <script src="/js/shell.js"></script>
   <script src="/js/boot.js" defer></script>
@@ -100,7 +101,7 @@
         content.innerHTML =
           `<div class="status-band is-pass" style="margin-bottom:12px">${icon('checkCircle', 24)}<span>ขอบคุณครับ/ค่ะ<span class="bi-en">Thank you</span></span></div>` +
           `<p class="sub" style="margin:0">${skipped ? 'บันทึกไว้แล้วว่าท่านไม่ประสงค์ตอบ / Recorded that you would rather not answer.' : 'บันทึกคำตอบของท่านแล้ว / Your answers have been recorded.'}</p>` +
-          `<a href="/dashboard" class="btn btn-ghost" style="display:inline-block;margin-top:1rem">← กลับหน้าหลัก / Back</a>`;
+          `<a href="/dashboard" class="btn btn-ghost" style="display:inline-block;margin-top:1rem">← กลับหน้าเริ่มต้น / Back</a>`;
       } catch {
         msg.textContent = 'ส่งไม่สำเร็จ กรุณาลองใหม่ / Could not submit. Please try again.';
         msg.style.display = '';
@@ -115,13 +116,13 @@
       if (d.response) {
         content.innerHTML =
           `<div class="status-band is-pass" style="margin-bottom:12px">${icon('checkCircle', 24)}<span>ตอบแบบสอบถามแล้ว<span class="bi-en">Already answered</span></span></div>` +
-          `<a href="/dashboard" class="btn btn-ghost" style="display:inline-block">← กลับหน้าหลัก / Back</a>`;
+          `<a href="/dashboard" class="btn btn-ghost" style="display:inline-block">← กลับหน้าเริ่มต้น / Back</a>`;
         return;
       }
       if (!d.eligible) {
         content.innerHTML =
           `<p class="sub" style="margin:0">แบบสอบถามนี้จะเปิดให้ตอบหลังจากท่านทำ Learning Episode เสร็จอย่างน้อยหนึ่งครั้ง / This opens once you have completed at least one learning episode.</p>` +
-          `<a href="/dashboard" class="btn btn-ghost" style="display:inline-block;margin-top:1rem">← กลับหน้าหลัก / Back</a>`;
+          `<a href="/dashboard" class="btn btn-ghost" style="display:inline-block;margin-top:1rem">← กลับหน้าเริ่มต้น / Back</a>`;
         return;
       }
       render(d);

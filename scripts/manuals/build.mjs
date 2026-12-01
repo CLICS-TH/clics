@@ -124,6 +124,7 @@ ${langs.map((l) => renderBody(sections[l], l)).join('\n')}
   <script src="/js/api.js"></script>
   <script src="/js/icons.js"></script>
   <script src="/js/ui.js"></script>
+  <script src="/js/portal-copy.js"></script>
   <script src="/js/usage.js"></script>
   <script src="/js/lang.js"></script>
   <script src="/js/shell.js"></script>

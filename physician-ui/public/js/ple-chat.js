@@ -570,7 +570,8 @@ api.getPle(pleId).then(ple => {
   }
   if (!ple || ple.status !== 'active') { window.location.href = `/ple-result?id=${pleId}`; return; }
   const titleEl = document.getElementById('chatTitle');
-  if (titleEl && (ple.title || ple.chief_complaint)) titleEl.textContent = ple.title || ple.chief_complaint;
+  // One line, cut with an ellipsis when it is long: the whole title is the tooltip.
+  if (titleEl && (ple.title || ple.chief_complaint)) { titleEl.textContent = ple.title || ple.chief_complaint; titleEl.title = titleEl.textContent; }
   // Show which episode of the 3-PLE study sequence this is (CLICS §6.4). We show only the number,
   // never the mode (natural vs Socratic), so the experimental manipulation stays blind to the physician.
   const ebEl = document.getElementById('pleEyebrow');
@@ -932,15 +933,18 @@ function renderTurnFailure(message, text, plain) {
 //   settle   not a refusal to show: no answer was given either way, so the page reads the episode back
 //            (settleAndRender, SETTLE_COPY) before it offers anything
 // A code with no entry, and a refusal with no code, shows the server's own sentence (refusalFor).
+// The codes the start screen can also get share their wording with it (REFUSAL_COPY, js/portal-copy.js); what
+// follows the shared part is what each means on this page.
+const { REFUSAL_COPY, readRefusal } = window.portalCopy;
 const GENERIC_FAILURE = 'เกิดข้อผิดพลาด กรุณาลองใหม่ / Something went wrong — please try again.';
 const REFUSALS = {
   consent_required: {
-    message: 'ต้องให้ความยินยอมเข้าร่วมโครงการก่อนจึงจะส่งข้อความได้ / Informed consent is needed before you can send a message.',
+    message: REFUSAL_COPY.consent_required.th + 'จึงจะส่งข้อความได้ / Informed consent is needed before you can send a message.',
     action: { href: '/dashboard', label: 'ไปหน้าเริ่มต้นเพื่อให้ความยินยอม / Go to the start screen to give consent' },
   },
   budget_exceeded: {
     // reason 'tokens' is the token-denominated cap (local AI); 'cost' the $ cap. Same outcome here.
-    message: (res) => 'ถึงขีดจำกัดการใช้งาน AI แล้ว — ติดต่อผู้ดูแลระบบ คุณยังสามารถจบเซสชันนี้ได้ / AI usage limit reached — contact an administrator. You can still end this session.' + (res.reason === 'tokens' ? ' (โทเค็น / tokens)' : ''),
+    message: (res) => `${REFUSAL_COPY.budget_exceeded.th} คุณยังสามารถจบเซสชันนี้ได้ / ${REFUSAL_COPY.budget_exceeded.en} You can still end this session.` + (res.reason === 'tokens' ? ' (โทเค็น / tokens)' : ''),
     then: () => refreshUsage(),
   },
   // The transcript cap: nothing more can be sent to this session. End is the only move left.
@@ -993,30 +997,21 @@ const REFUSALS = {
     retry: true, dropKey: true,
   },
   pending: {
-    message: 'บัญชีของคุณอยู่ระหว่างรอการอนุมัติ จึงยังส่งข้อความไม่ได้ / Your account is waiting for approval, so messages cannot be sent yet.',
+    message: `${REFUSAL_COPY.pending.th} จึงยังส่งข้อความไม่ได้ / ${REFUSAL_COPY.pending.en}, so messages cannot be sent yet.`,
   },
   deactivated: {
-    message: 'บัญชีนี้ถูกปิดการใช้งาน — ติดต่อผู้ดูแลระบบ / This account has been deactivated — contact an administrator.',
+    message: `${REFUSAL_COPY.deactivated.th} / ${REFUSAL_COPY.deactivated.en}`,
   },
   turn_pending: { settle: true },      // 202: another request is still answering this turn
   turn_incomplete: { settle: true },   // 409: the question is stored and its reply is not
 };
-// A 400 carries zod's { formErrors, fieldErrors }: read it out as a sentence, never as "[object Object]".
-function validationText(err) {
-  const parts = [].concat(err.formErrors || []);
-  for (const [field, msgs] of Object.entries(err.fieldErrors || {})) parts.push(`${field}: ${[].concat(msgs).join(', ')}`);
-  return parts.filter((p) => typeof p === 'string' && p).join(' · ');
-}
 // What to show for a refused turn: the code's own entry; else the server's sentence; else, for a validation
 // object, its fields as text; and only when the answer holds nothing readable, the generic line.
 function refusalFor(res) {
-  const known = res && typeof res.code === 'string' && Object.prototype.hasOwnProperty.call(REFUSALS, res.code) ? REFUSALS[res.code] : null;
-  if (known && !known.settle) return { ...known, message: typeof known.message === 'function' ? known.message(res) : known.message };
-  if (res && typeof res.error === 'string' && res.error.trim()) return { message: res.error.trim(), retry: true, plain: true };
-  if (res && res.error && typeof res.error === 'object') {
-    const fields = validationText(res.error);
-    if (fields) return { message: 'ข้อความที่ส่งไม่ผ่านการตรวจสอบ / The message was not accepted: ' + fields, retry: true, plain: true };
-  }
+  const { entry, sentence, fields } = readRefusal(REFUSALS, res);
+  if (entry && !entry.settle) return { ...entry, message: typeof entry.message === 'function' ? entry.message(res) : entry.message };
+  if (sentence) return { message: sentence, retry: true, plain: true };
+  if (fields) return { message: 'ข้อความที่ส่งไม่ผ่านการตรวจสอบ / The message was not accepted: ' + fields, retry: true, plain: true };
   return { message: GENERIC_FAILURE, retry: true };
 }
 
@@ -1153,6 +1148,7 @@ inputEl.addEventListener('input', autoGrow);
 // viewport (iOS) leaves the card whole: no spill, no lift, the browser pans. Without visualViewport the layout
 // viewport stands in; without :has() the page keeps its full layout.
 const KB_SHORT_PX = 500;
+const LIST_MIN_PX = 120;   // a conversation shorter than this in the full layout is not readable: go compact
 const coarsePointer = window.matchMedia ? window.matchMedia('(pointer: coarse)') : { matches: false };
 function composerSpill() {
   const win = document.querySelector('.chat-window');
@@ -1167,10 +1163,11 @@ function fitKeyboard() {
   const typing = coarsePointer.matches && document.activeElement === inputEl;
   root.style.removeProperty('--kb-lift');
   // At rest too: a screen too short for the full layout (320x568, a landscape phone) would cut the CREC082
-  // notice off at the bottom, so it gets the same compact form. Measured in the full layout. No lift at rest:
-  // the page does not scroll, so a lifted header could not be reached again.
+  // notice off at the bottom, or leave the conversation a sliver between the header and the composer, so it
+  // gets the same compact form. Measured in the full layout. No lift at rest: the page does not scroll, so a
+  // lifted header could not be reached again.
   root.removeAttribute('data-kb-compact');
-  const compact = (typing && vvH < KB_SHORT_PX) || composerSpill() > 0.5;
+  const compact = (typing && vvH < KB_SHORT_PX) || composerSpill() > 0.5 || msgEl.clientHeight < LIST_MIN_PX;
   root.toggleAttribute('data-kb-compact', compact);
   if (!typing) return;
   const head = document.querySelector('.chat-head');

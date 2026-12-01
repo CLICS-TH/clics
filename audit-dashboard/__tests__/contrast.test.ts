@@ -16,6 +16,8 @@ import path from 'path';
 const REPO = path.join(__dirname, '..', '..');
 const DASH_CSS = path.join(REPO, 'audit-dashboard', 'app', 'globals.css');
 const PORTAL_CSS = path.join(REPO, 'physician-ui', 'public', 'css', 'main.css');
+// The sidebar shell and the start screen (#548): their fields live here, not in main.css.
+const PORTAL_SHELL_CSS = path.join(REPO, 'physician-ui', 'public', 'css', 'shell.css');
 
 // --- WCAG 2.1 relative luminance + contrast ratio ------------------------------------------------
 function srgbToLinear(c: number): number {
@@ -423,7 +425,7 @@ function ruleBodyPui(css: string, selectorTail: string): string {
   // `.hero-stats[hidden] {` first and reads the wrong rule.
   const re = new RegExp(`^${selectorTail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 'm');
   const m = re.exec(css);
-  if (!m) throw new Error(`rule ${selectorTail} not found in main.css — did the stylesheet change shape?`);
+  if (!m) throw new Error(`rule ${selectorTail} not found in the stylesheet — did it change shape?`);
   return m[1];
 }
 
@@ -460,9 +462,16 @@ describe('physician-ui design-a11y: field border, focus ring, placeholder, error
   });
 
   it('every input-like control draws its border with --field-border, not --hairline', () => {
-    for (const sel of ['.form-group select', '.composer', '.folder-form input', '.conv-move', '.report-opt', '.report-note textarea']) {
+    for (const sel of ['.form-group select', '.composer', '.report-opt', '.report-note textarea']) {
       expect(ruleBodyPui(portal, sel)).toContain('var(--field-border)');
     }
+    // The sidebar's search, rename and new-folder fields are one class; the start screen's mode list is the other.
+    const shell = fs.readFileSync(PORTAL_SHELL_CSS, 'utf8');
+    for (const sel of ['.shell-field', '.start-pilot select']) {
+      expect(ruleBodyPui(shell, sel)).toContain('var(--field-border)');
+    }
+    // The classes those replaced are gone from both sheets, so nothing is left unguarded under an old name.
+    expect(portal + shell).not.toMatch(/\.folder-form\b|\.conv-move\b/);
   });
 
   it('the AI chip is drawn from --ai-* and never from the human coral', () => {

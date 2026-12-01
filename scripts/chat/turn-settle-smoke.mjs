@@ -666,6 +666,27 @@ await scenario(browser, base, 'Z: unknown phase / event ignored; a status neithe
   await page.waitForTimeout(300);
   check(await count(page, '.typing-thinking') === 1, 'one line after two status events');
   check(await announcedThinking(page) === 1, `announced once (${await announcedThinking(page)})`);
+  // Once "Still working…" is up under the line (8 s in production), only `thinking` takes it down again: an
+  // unknown phase, a status with no phase and an unknown event leave both notes as they are.
+  await push(page, 'done', doneOk('R1'));
+  await bodyHas(page, 'R1');
+  await page.evaluate(() => { AI_SLOW.afterMs = 400; });
+  await streamSend(page, 'second question');
+  await page.waitForFunction(() => document.querySelector('#messages .typing-note:not(.typing-thinking)')?.innerText.includes(AI_SLOW.en));
+  const slow = await page.locator('#messages .typing-note').allInnerTexts();
+  check(slow.some((n) => n.includes('Still working')), `"Still working…" is up before the unknown events (${JSON.stringify(slow)})`);
+  await push(page, 'status', { phase: 'searching' });
+  await push(page, 'ping', { x: 1 });
+  await push(page, 'status', {});
+  await push(page, 'status', null);
+  await page.waitForTimeout(300);
+  const kept = await page.locator('#messages .typing-note').allInnerTexts();
+  check(JSON.stringify(kept) === JSON.stringify(slow) && kept.some((n) => n.includes('Still working')), `an unknown phase leaves "Still working…" up (${JSON.stringify(kept)})`);
+  check(await announcedThinking(page) === 2, `and announces nothing (${await announcedThinking(page)} thinking announcements over two turns)`);
+  await push(page, 'status', { phase: 'thinking' });
+  await page.waitForTimeout(200);
+  const after = await page.locator('#messages .typing-note').allInnerTexts();
+  check(after.length === 1 && after[0].includes(THINK_EN), `the known phase is what takes "Still working…" down (${JSON.stringify(after)})`);
 });
 
 await scenario(browser, base, 'AA: a whitespace-only first delta keeps the line (never a blank bubble); real text replaces it', STREAMED, async ({ page }) => {

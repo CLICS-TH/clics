@@ -310,16 +310,34 @@ html:has(.chat-page) { overflow:hidden; overscroll-behavior:none; }
 .chat-page { flex:1 1 auto; min-height:0; min-width:0; width:100%; display:flex; flex-direction:column; padding-top:0; padding-bottom:0; }
 
 /* ===== Slim Claude-style chat header (one strip; conversation is the hero) ===== */
-.chat-head { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; padding:14px 0 12px; border-bottom:1px solid var(--hairline); }
-.ch-left { display:flex; align-items:center; gap:8px 12px; min-width:0; flex:1 1 auto; flex-wrap:nowrap; overflow:hidden; }
-.ch-right { position:relative; display:flex; align-items:center; gap:8px; flex:none; flex-wrap:wrap; justify-content:flex-end; min-width:0; }
+/* Floors (DESIGN.md): the title, the metrics, Pause, End and the usage figure are Thai running text or control
+   labels, so each is --fs-body-th (15.36px); an English gloss is .bi-en's 0.84em of that (12.9px). Nothing here
+   is clipped to fit: both clusters wrap, and the header is a size container so that it sheds what it can do
+   without as its own width shrinks (the sidebar beside it takes 288px), whatever the screen is:
+     <= 500px  the usage track goes (the figure stays) and Pause / End put their English line under the Thai
+     <= 420px  the "Token Usage" label goes too (the figure keeps its tooltip)
+   A size container is a stacking context: z-index keeps the progress popover above the chat card below it. */
+.chat-head { position:relative; z-index:30; container:chat-head / inline-size; display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; padding:14px 0 12px; border-bottom:1px solid var(--hairline); }
+.ch-left { display:flex; align-items:center; gap:6px 12px; min-width:0; flex:1 1 auto; flex-wrap:wrap; }
+.ch-right { position:relative; display:flex; align-items:center; gap:8px; flex:0 1 auto; max-width:100%; margin-left:auto; flex-wrap:wrap; justify-content:flex-end; min-width:0; }
 .ch-ple { font-size:12px; font-weight:700; letter-spacing:.4px; color:var(--coral-text); background:var(--coral-ring);  /* not --coral: 2.68:1 on the composited tint */ padding:3px 9px; border-radius:var(--r-pill); white-space:nowrap; flex:none; }
-.ch-title { font-family:var(--font-body); font-size:14px; font-weight:600; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; max-width:28ch; }
-.ch-metric { display:inline-flex; align-items:center; gap:5px; font-size:13px; color:var(--muted); white-space:nowrap; flex:none; }
+.ch-title { font-family:var(--font-body); font-size:var(--fs-body-th); font-weight:600; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:0 1 auto; min-width:0; max-width:min(28ch, 100%); }
+.ch-metric { display:inline-flex; align-items:center; gap:5px; font-size:var(--fs-body-th); color:var(--muted); white-space:nowrap; flex:none; }
 .ch-metric svg { width:15px; height:15px; color:var(--muted); }
 .ch-metric span#timer, .ch-metric span#turns { font-weight:700; color:var(--ink); font-variant-numeric:tabular-nums; }
 .btn-sm { padding:7px 12px; font-size:13px; }
 .btn-sm svg { width:15px; height:15px; }
+.chat-head .btn-sm { font-size:var(--fs-body-th); white-space:nowrap; }
+@container chat-head (max-width: 500px) {
+  .usage-mini .um-track { display:none; }
+  /* Icon beside two lines: Thai above, English under it. */
+  .chat-head .btn-sm { display:inline-grid; grid-template-columns:auto auto; column-gap:6px; row-gap:0; align-items:center; justify-items:start; padding:4px 10px; line-height:1.25; text-align:left; }
+  .chat-head .btn-sm svg { grid-row:1 / span 2; }
+  .chat-head .btn-sm .bi-en { grid-column:2; margin-left:0; }
+}
+@container chat-head (max-width: 420px) {
+  .usage-mini .um-label { display:none; }
+}
 /* AI-allowance chip */
 .usage-chip { font-size:12px; font-weight:700; padding:5px 11px; border-radius:var(--r-pill); background:var(--surface-soft); border:1px solid var(--hairline); white-space:nowrap; flex:none; font-variant-numeric:tabular-nums; }
 /* Minimal AI-allowance bar — battery style, fill = remaining */
@@ -327,7 +345,7 @@ html:has(.chat-page) { overflow:hidden; overscroll-behavior:none; }
 .usage-mini .um-label { font-size:12px; font-weight:700; letter-spacing:.4px; color:var(--muted); }
 .usage-mini .um-track { width:58px; height:6px; border-radius:99px; background:rgba(127,127,127,.22); overflow:hidden; }
 .usage-mini .um-fill { display:block; height:100%; border-radius:99px; transition:width .3s, background .2s; }
-.usage-mini .um-pct { font-size:12px; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.usage-mini .um-pct { font-size:var(--fs-body-th); font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
 /* Chat + artifact panel sit in a flex ROW so the panel splits the view on desktop. */
 .chat-container { display:flex; flex-direction:row; flex:1 1 auto; min-height:0; min-width:0; }
 .chat-window { position:relative; display:flex; flex-direction:column; flex:1 1 auto; min-height:0; min-width:0; }
@@ -502,7 +520,7 @@ html:has(.chat-page) { overflow:hidden; overscroll-behavior:none; }
    NEVER changes the conversation height. */
 /* position:static so the popover's containing block is .ch-right (its right edge hugs the viewport),
    keeping the dropdown on-screen regardless of where the trigger button sits in the row. */
-.session-progress { position:static; flex:none; font-size:12.5px; }
+.session-progress { position:static; flex:none; font-size:var(--fs-body-th); }
 .session-progress .ch-prog { cursor:pointer; list-style:none; display:inline-flex; align-items:center; justify-content:center; width:34px; height:34px; border-radius:var(--r-md); border:1px solid var(--hairline); background:var(--surface-soft); color:var(--muted); transition:color .15s, border-color .15s; }
 .session-progress .ch-prog:hover { color:var(--ink); border-color:var(--muted-soft); }
 .session-progress .ch-prog::-webkit-details-marker { display:none; }
@@ -545,11 +563,11 @@ html:has(.chat-page) { overflow:hidden; overscroll-behavior:none; }
 /* While a turn runs the box is read-only (focus and screen-reader position kept); show it is not taking input. */
 .composer textarea[readonly] { color:var(--muted); }
 .composer-send svg { width:20px; height:20px; }
-.composer-hint { font-size:12px; color:var(--muted-soft); line-height:1.5; margin:8px 2px 0; }
+.composer-hint { font-size:var(--fs-body-th); color:var(--muted-soft); line-height:1.5; margin:8px 2px 0; }
 /* On touch, Enter is a newline and only Send submits (js/ui.js enterSends uses this SAME query), so the touch hint says so. */
 .hint-touch { display:none; }
 /* A Thai clause in the hint must not break mid-phrase ("ขึ้นบรรทัด / ใหม่" did at 375px). */
-.hint-touch .nowrap { white-space:nowrap; }
+.hint-fine .nowrap, .hint-touch .nowrap { white-space:nowrap; }
 @media (pointer:coarse) { .hint-fine { display:none; } .hint-touch { display:inline; } }
 /* Standing "AI can be wrong" notice (CREC082 AI Governance & Safety Plan §7). Quiet by design — plain --muted
    text, no band — but 13.5px and --muted (>=4.5:1 on the chat card in both themes) so it stays readable in
@@ -685,6 +703,8 @@ html[data-manual-lang="en"] .toggle-label [data-lang="en"] { display:inline; }
   .artifact-icon-btn, .toggle-btn, .pw-toggle, .session-progress .ch-prog {
     min-height:var(--tap-min); min-width:var(--tap-min);
   }
+  /* The chat's message box: one line of text is 24px, so the padding makes up the 44px target. */
+  .composer textarea { min-height:var(--tap-min); padding-block:10px; }
   /* Text-entry fields ≥16px on touch so iOS Safari / iPadOS never auto-zooms on focus (covers
      .form-group and the sidebar's fields without per-class edits).
      !important: this a11y floor must beat the more specific per-class font-sizes (e.g. `.form-group
@@ -728,9 +748,15 @@ html[data-mobile] .chat-messages { gap: 16px; }
    desktop window or the forced-mobile view included - gets the 44px target. The coarse-pointer floor
    above only covers real touch devices. The hover/focus box grows with it; the glyph and label do not. */
 html[data-mobile] .msg-act-btn { min-height: var(--tap-min); min-width: var(--tap-min); }
+/* The same for the message box and the session header's controls. */
+html[data-mobile] .composer textarea { min-height: var(--tap-min); padding-block: 10px; }
+/* The hint's English line goes under the Thai one: beside it, it wrapped as one unbreakable block. */
+html[data-mobile] .composer-hint .bi-en { display: block; margin-left: 0; white-space: normal; }
+html[data-mobile] .chat-head .btn-sm,
+html[data-mobile] .session-progress .ch-prog { min-height: var(--tap-min); min-width: var(--tap-min); }
 /* Slim chat header on phones: full-width, no vertical container padding, drop the case title. */
 html[data-mobile] .chat-page { padding: 0 16px; }
-html[data-mobile] .chat-head { padding: 12px 0 10px; }
+html[data-mobile] .chat-head { padding: 4px 0 8px; gap: 6px 10px; }
 html[data-mobile] .ch-title { display: none; }
 /* The left cluster must WRAP, not clip — its `overflow:hidden;flex-wrap:nowrap` clipped badges at 320px. */
 html[data-mobile] .ch-left { flex-wrap: wrap; overflow: visible; }
@@ -859,7 +885,15 @@ html[data-view="desktop"] body { min-width: 1040px; }
 .consent-point b { display:block; color:var(--ink); font-size:14.5px; }
 .consent-point p { font-size:13px; color:var(--muted); margin-top:3px; line-height:1.5; }
 .toast-wrap { position:fixed; left:50%; bottom:calc(24px + var(--safe-b)); transform:translateX(-50%); z-index:1100; display:flex; flex-direction:column; gap:8px; align-items:center; pointer-events:none; }
-.toast { pointer-events:auto; background:var(--surface-dark); color:var(--on-dark); padding:12px 18px; border-radius:var(--r-pill); font-size:14px; box-shadow:0 6px 20px rgba(20,20,19,0.28); max-width:90vw; overflow-wrap:anywhere; }
+/* Thai text: the body floor. A rounded box, not a pill: a message of two or three lines in a pill is an oval. */
+.toast { pointer-events:auto; background:var(--surface-dark); color:var(--on-dark); padding:12px 18px; border-radius:var(--r-xl); font-size:var(--fs-body-th); line-height:1.5; box-shadow:0 6px 20px rgba(20,20,19,0.28); max-width:90vw; overflow-wrap:anywhere; }
+/* Phone: a bar across the foot of the screen. On the chat page, which does not scroll, a bar there would lie on
+   the composer and the AI notice, so it takes a row of its own under the chat card instead (the body is a
+   flex column there) and covers nothing; the row is gone again when the message goes. */
+html[data-mobile] .toast-wrap { left:12px; right:12px; bottom:calc(12px + var(--safe-b)); transform:none; align-items:stretch; }
+html[data-mobile] .toast { max-width:none; }
+html[data-mobile] body:has(.chat-page) > .toast-wrap { position:static; flex:none; padding:0 16px; }
+html[data-mobile] body:has(.chat-page) > .toast-wrap:not(:empty) { padding:6px 16px calc(6px + var(--safe-b)); }
 .toast-error { background:var(--error); color:#fff; }
 .toast-success { background:var(--success-text); color:#fff; }
 /* Dark theme flips --success-text / --error to LIGHT tones, so the white-on-fill pair above measured

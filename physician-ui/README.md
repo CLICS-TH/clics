@@ -32,9 +32,13 @@ server's refusals) · `ple-new.html` (a redirect to `/dashboard`, kept for old l
   (`toast()` / `confirmModal()`) are the shared design-system primitives — added in the 2026-06 design
   audit; prefer them over native `alert`/`confirm` and emoji.
 - **Sidebar shell:** `shell.js` + `css/shell.css` draw the left sidebar on every signed-in page (new PLE,
-  search, history by folder, section links, the profile menu with theme, usage, Link Google and sign out).
+  search, history by folder, section links, the profile menu with theme, layout view, usage, Link Google,
+  the auditor-role request and sign out).
   A page opts in with the head snippet that sets `html[data-shell]`, the `shell.css` link and one
   `<main id="main">`; no signed-in page has its own `<nav>`.
+- **Shared Portal copy:** `portal-copy.js` (`window.portalCopy`: `bi()`, the refusal lines the start screen
+  and the chat share, `readRefusal()`), loaded after `ui.js` on every signed-in page. Portal only: Booth
+  does not load it, and `ui.js` stays free of Portal copy.
 - **Per-page logic:** `dashboard.js`, `ple-chat.js`, `guest-chat.js`, `invite.js`, `reset.js`,
   `forgot.js`, `oauth-callback.js`.
 
