@@ -65,6 +65,13 @@ function walkApi(dashboard, state) {
 }
 
 // `work` over every item, `size` at a time.
+// A page that still polls has a request in flight when its view closes; the harness's route handler would then
+// throw outside any check and end the whole run. Dropping the routes first lets that request fail quietly.
+async function closeView(page) {
+  await page.context().unrouteAll({ behavior: 'ignoreErrors' });
+  await page.context().close();
+}
+
 async function pool(items, work, size = 6) {
   const queue = [...items];
   await Promise.all(Array.from({ length: Math.min(size, queue.length) }, async () => {
@@ -314,7 +321,7 @@ export const checks = {
             if (found.length) offenders.push([view, found]);
           }
         }
-        await page.context().close();
+        await closeView(page);
       });
     }
     offenders.sort(([a], [b]) => a.localeCompare(b));
@@ -405,7 +412,7 @@ export const checks = {
         if (s.pending || !s.bodyShown) broken.push(`${p.route}: the page is still hidden 1 s after load (data-lang-pending)`);
         if (s.thai.length) broken.push(`${p.route}: Thai was on screen while loading in English (${s.thai.length}): ${s.thai.slice(0, 3).map((t) => `"${t}"`).join(', ')}`);
         if (hits.length) broken.push(`${p.route}: hydration warning in English: ${hits[0]}`);
-        await page.context().close();
+        await closeView(page);
       } catch (e) { broken.push(`${p.route}: ${e.message.split('\n')[0]}`); }
     });
     broken.sort();
@@ -428,7 +435,7 @@ export const checks = {
       await page.locator(toTh).click();
       await settle(300);
       if ((await htmlLang(page)) !== 'th') broken.push(`${p.route}: after switching back to Thai, <html lang="${await htmlLang(page)}">`);
-      await page.context().close();
+      await closeView(page);
     }
     if (broken.length) throw new Error(`${broken.length} finding(s): ${broken.join('; ')}`);
   },

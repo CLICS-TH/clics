@@ -249,7 +249,7 @@ describe('AiProviderPanel — the evaluator', () => {
   });
 
   // jsdom cannot measure, so this pins what the browser measurement depends on. The label is one nowrap
-  // line in the reader's language (#551; it used to stack Thai over English), and the link is capped at
+  // line in the reader's language (#551), and the link is capped at
   // its container so it never outgrows the card.
   it('the lock link is one nowrap line in the reader\'s language and never outgrows its card', async () => {
     render(<AiProviderPanel />);

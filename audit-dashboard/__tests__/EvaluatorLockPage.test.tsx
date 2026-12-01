@@ -32,7 +32,7 @@ const ESHA = 'e'.repeat(64);
 const DIGEST = 'a'.repeat(64);
 const PHRASE = 'REPLACE THE LOCK';
 const T = '2026-10-15T03:00:00.000Z';
-// Any Thai letter; and a Thai phrase followed by " / " and an English one, the old stacked pair.
+// Any Thai letter; and a Thai phrase followed by " / " and an English one: a stacked pair.
 const THAI = /[฀-๿]/;
 const STACKED = /[฀-๿][^/]* \/ [^/฀-๿]*[A-Za-z]{3,}/;
 
