@@ -132,6 +132,26 @@ describe('LangReady', () => {
       await waitFor(() => expect(root().hasAttribute(PENDING_ATTR)).toBe(false));
     } finally { state.mockRestore(); waiting.remove(); }
   });
+
+  // LANG_BOOT's 4 s fallback shows the page while a label is still Thai: the per-frame scan has nothing left to lift.
+  it('stops scanning the document once the pending attribute is gone', async () => {
+    localStorage.setItem(LANG_KEY, 'en');
+    boot();
+    const stale = document.createElement('p');
+    stale.textContent = 'กำลังโหลด…';
+    document.body.append(stale);
+    const walk = jest.spyOn(document, 'createTreeWalker');
+    try {
+      render(<LangReady />);
+      await new Promise((r) => setTimeout(r, 80));
+      expect(walk.mock.calls.length).toBeGreaterThan(1);
+      root().removeAttribute(PENDING_ATTR);
+      await new Promise((r) => setTimeout(r, 40));
+      const scans = walk.mock.calls.length;
+      await new Promise((r) => setTimeout(r, 120));
+      expect(walk.mock.calls.length).toBe(scans);
+    } finally { walk.mockRestore(); stale.remove(); }
+  });
 });
 
 describe('setLang', () => {

@@ -13,12 +13,15 @@ import { PENDING_ATTR, langSnapshot } from '@/lib/i18n/lang';
 import { hasThai } from '@/lib/i18n/thai';
 import { useLang } from '@/lib/i18n/use-t';
 
+// Elements whose text is never interface wording.
+const NOT_TEXT = /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TEXTAREA)$/;
+
 function holdsThaiInterfaceText(): boolean {
   if (document.readyState === 'loading') return true;
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const el = n.parentElement;
-    if (!el || !hasThai(n.nodeValue ?? '') || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TEXTAREA)$/.test(el.tagName)) continue;
+    if (!el || !hasThai(n.nodeValue ?? '') || NOT_TEXT.test(el.tagName)) continue;
     if (el.closest('[data-content]')) continue;
     return true;
   }
@@ -33,6 +36,8 @@ export function LangReady() {
     if (!root.hasAttribute(PENDING_ATTR)) return;
     let frame = 0;
     const lift = () => {
+      // LANG_BOOT's 4 s fallback already showed the page: nothing left to lift, so stop scanning.
+      if (!root.hasAttribute(PENDING_ATTR)) return;
       if (lang === 'en' && holdsThaiInterfaceText()) frame = requestAnimationFrame(lift);
       else root.removeAttribute(PENDING_ATTR);
     };
