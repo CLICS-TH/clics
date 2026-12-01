@@ -110,6 +110,28 @@ describe('LangReady', () => {
       await waitFor(() => expect(root().hasAttribute(PENDING_ATTR)).toBe(false));
     } finally { stale.remove(); stored.remove(); }
   });
+
+  // A streamed part waits undisplayed until it is swapped in, and the shell can hydrate before the document ends.
+  it('keeps the page hidden for Thai that is not displayed yet, and until the document is parsed', async () => {
+    localStorage.setItem(LANG_KEY, 'en');
+    boot();
+    const waiting = document.createElement('div');
+    waiting.hidden = true;
+    waiting.checkVisibility = () => false;
+    waiting.textContent = 'ผู้ใช้ทั้งหมด';
+    document.body.append(waiting);
+    const state = jest.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
+    try {
+      render(<LangReady />);
+      await new Promise((r) => setTimeout(r, 80));
+      expect(root().hasAttribute(PENDING_ATTR)).toBe(true);
+      waiting.remove();
+      await new Promise((r) => setTimeout(r, 80));
+      expect(root().hasAttribute(PENDING_ATTR)).toBe(true);
+      state.mockReturnValue('interactive');
+      await waitFor(() => expect(root().hasAttribute(PENDING_ATTR)).toBe(false));
+    } finally { state.mockRestore(); waiting.remove(); }
+  });
 });
 
 describe('setLang', () => {

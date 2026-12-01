@@ -4,20 +4,22 @@
 // lifts that only when the page reads in the stored language. A Thai reader never has the attribute.
 //
 // The shell re-rendering in English is not enough: the routes under a loading.tsx boundary (/admin, /auditor)
-// hydrate after it, and until they do they still show the server's Thai. So the page stays hidden while any
-// interface text is Thai, checked once per frame. Stored content (data-content) is Thai in either language.
+// hydrate after it, and until they do they still show the server's Thai. The shell can also hydrate before the
+// rest of the document has arrived, or while a streamed part still waits, undisplayed, to be swapped in. So the
+// page stays hidden until the document is parsed and no interface text in it is Thai, displayed or not, checked
+// once per frame. Stored content (data-content) is Thai in either language.
 import { useEffect } from 'react';
 import { PENDING_ATTR, langSnapshot } from '@/lib/i18n/lang';
 import { hasThai } from '@/lib/i18n/thai';
 import { useLang } from '@/lib/i18n/use-t';
 
-function showsThaiInterfaceText(): boolean {
+function holdsThaiInterfaceText(): boolean {
+  if (document.readyState === 'loading') return true;
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const el = n.parentElement;
     if (!el || !hasThai(n.nodeValue ?? '') || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TEXTAREA)$/.test(el.tagName)) continue;
-    // display:none only: the body itself is visibility:hidden while this runs.
-    if (el.closest('[data-content]') || el.checkVisibility?.() === false) continue;
+    if (el.closest('[data-content]')) continue;
     return true;
   }
   return false;
@@ -31,7 +33,7 @@ export function LangReady() {
     if (!root.hasAttribute(PENDING_ATTR)) return;
     let frame = 0;
     const lift = () => {
-      if (lang === 'en' && showsThaiInterfaceText()) frame = requestAnimationFrame(lift);
+      if (lang === 'en' && holdsThaiInterfaceText()) frame = requestAnimationFrame(lift);
       else root.removeAttribute(PENDING_ATTR);
     };
     lift();
