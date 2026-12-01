@@ -360,6 +360,18 @@ create table public.chat_turn_claims (
 );
 alter table public.chat_turn_claims enable row level security;
 
+-- Reply rating (migration-message-ratings.sql): one physician's up/down on one assistant message. Not part of
+-- the transcript: only GET /ples/:id reads it, for the physician who gave it. Deny-all to client roles.
+create table public.message_ratings (
+  message_id   uuid not null references public.messages(id) on delete cascade,
+  physician_id uuid not null references public.professionals(id) on delete cascade,
+  rating       text not null check (rating in ('up', 'down')),
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now(),
+  primary key (message_id, physician_id)
+);
+alter table public.message_ratings enable row level security;
+
 -- Store one chat turn (physician + assistant) atomically, keyed or not; refuses a PLE that is no longer
 -- active (SQLSTATE CT409). The assistant row also takes the turn's middleware flags and a streamed
 -- superseded draft + reason (three trailing, defaulted params). Service role only.
