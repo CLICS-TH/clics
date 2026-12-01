@@ -2,6 +2,7 @@
 // The interface is audit-dashboard/lib/i18n (the store on <html lang>, the dictionary) and the switch in the
 // profile menu (components/Toggles.tsx LanguageToggle). The walk uses dashboard-shell's route table, so a route
 // on disk that the table lacks fails here too.
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { PENDING } from '../lib/checklist.mjs';
 import { routeTable, openAs, shellApi, SIGNED_OUT } from './dashboard-shell.mjs';
@@ -12,6 +13,16 @@ import { routeTable, openAs, shellApi, SIGNED_OUT } from './dashboard-shell.mjs'
 // rows `active`; the runner refuses one without the other.
 const READY = false;
 // ---------------------------------------------------------------------------------------------------------
+
+// What counts as Thai script is the dashboard's own rule (audit-dashboard/lib/i18n/thai.ts), read from its
+// source so the scan, the jest guard and lib/server-message.ts cannot drift apart.
+const THAI_RANGE = (() => {
+  const src = readFileSync(new URL('../../../audit-dashboard/lib/i18n/thai.ts', import.meta.url), 'utf8');
+  const m = /export const THAI_RANGE = '([^']+)';/.exec(src);
+  if (!m) throw new Error('audit-dashboard/lib/i18n/thai.ts exports no one-line THAI_RANGE string');
+  return m[1].replace(/\\\\/g, '\\');
+})();
+const THAI = new RegExp(`[${THAI_RANGE}]`);
 
 const LANG_KEY = 'clics_lang';
 const LEGACY_KEY = 'clics_manual_lang';
@@ -42,10 +53,10 @@ async function pages() {
 // Runs in the page before any of its scripts, on every document of the context: the stored language (null
 // leaves storage alone), then a recorder that reads the page before each frame is painted and keeps every
 // piece of visible Thai outside [data-content]. A hidden page (data-lang-pending) has no visible text.
-function initScript({ lang, key, record }) {
+function initScript({ lang, key, record, range }) {
   try { if (lang) localStorage.setItem(key, lang); } catch { /* storage off: the page stays Thai */ }
   if (!record) return;
-  const THAI = /[฀-๿]/;
+  const THAI = new RegExp(`[${range}]`);
   const rec = (window.__langRec = { frames: 0, thai: [], stop: false });
   const seen = new Set();
   const shown = (el) => el.checkVisibility({ checkVisibilityCSS: true, visibilityProperty: true });
@@ -72,9 +83,9 @@ function initScript({ lang, key, record }) {
 // mode 'th' reports a stacked pair (`<Thai> / <Latin word>` or `<Latin word> / <Thai>`). It reads visible text
 // nodes and the aria-label, title, placeholder and alt of visible elements, and skips stored content: anything
 // inside an element carrying data-content.
-function scanPage(mode) {
-  const THAI = /[฀-๿]/;
-  const PAIR = [/[฀-๿][^/]* \/ [^/฀-๿]*[A-Za-z]{3,}/, /[A-Za-z]{3,}[^/฀-๿]* \/ [^/]*[฀-๿]/];
+function scanPage(mode, range) {
+  const THAI = new RegExp(`[${range}]`);
+  const PAIR = [new RegExp(`[${range}][^/]* / [^/${range}]*[A-Za-z]{3,}`), new RegExp(`[A-Za-z]{3,}[^/${range}]* / [^/]*[${range}]`)];
   const bad = mode === 'en' ? (s) => THAI.test(s) : (s) => PAIR.some((re) => re.test(s));
   const shown = (el) => el.checkVisibility({ checkVisibilityCSS: true, visibilityProperty: true });
   const skip = (el) => !el || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(el.tagName) || !!el.closest('[data-content]') || !shown(el);
@@ -97,16 +108,16 @@ function scanPage(mode) {
 // unmarked probe must be reported, as text and as an attribute, and the same probe inside data-content must not.
 async function scanProven(page, mode, route) {
   const probe = mode === 'en' ? 'ทดสอบภาษา' : 'ทดสอบ / Probe';
-  const seen = await page.evaluate(([fn, mode, probe]) => {
+  const seen = await page.evaluate(([fn, mode, probe, range]) => {
     // eslint-disable-next-line no-new-func
     const scan = new Function(`return (${fn})`)();
     const holder = document.createElement('div');
     holder.innerHTML = `<span>${probe} plain</span><span data-content>${probe} stored</span><i aria-label="${probe} attr">x</i><b data-content aria-label="${probe} stored-attr">x</b>`;
     document.body.appendChild(holder);
-    const found = scan(mode);
+    const found = scan(mode, range);
     holder.remove();
-    return { found, clean: scan(mode) };
-  }, [scanPage.toString(), mode, probe]);
+    return { found, clean: scan(mode, range) };
+  }, [scanPage.toString(), mode, probe, THAI_RANGE]);
   const has = (s) => seen.found.some((f) => f.includes(s));
   if (!has(`${probe} plain`) || !has(`${probe} attr`)) throw new Error(`${route}: the scanner missed an unmarked ${mode === 'en' ? 'Thai' : 'stacked'} probe (fail-closed self-test)`);
   if (has('stored')) throw new Error(`${route}: the scanner reported a probe inside [data-content] (fail-closed self-test)`);
@@ -119,7 +130,7 @@ async function openPage(dashboard, p, { lang = null, record = false } = {}) {
     ? await openAs(dashboard, p.path, { as: p.as })
     : await dashboard.open(p.path, { signedIn: p.signedIn });
   if (lang || record) {
-    await page.context().addInitScript(initScript, { lang, key: LANG_KEY, record });
+    await page.context().addInitScript(initScript, { lang, key: LANG_KEY, record, range: THAI_RANGE });
     await page.reload({ waitUntil: 'load' });
     if (p.shell) await page.locator(SHELL).first().waitFor({ timeout: 10000 });
   }
@@ -138,7 +149,7 @@ function watchConsole(page) {
 }
 
 // Shell wording a check can tell the language by, without naming it: the sidebar's links and the sign-out row.
-const shellHasThai = (page) => page.evaluate(() => /[฀-๿]/.test(
+const shellHasThai = async (page) => THAI.test(await page.evaluate(() =>
   [...document.querySelectorAll('[data-sidebar] a[href], [data-sidebar] [role=group] p')].map((e) => e.textContent).join(' ')));
 
 const fmt = (offenders) => offenders.map(([route, texts]) => `${route} (${texts.length}): ${texts.slice(0, 4).map((t) => `"${t}"`).join(', ')}${texts.length > 4 ? ', …' : ''}`).join('; ');
@@ -193,7 +204,7 @@ export const checks = {
     const sw = page.locator('[data-profile-menu] button[data-lang-switch]');
     if ((await sw.count()) !== 1) throw new Error('the profile menu holds no language switch');
     const name = await sw.getAttribute('aria-label');
-    if (!name || /[฀-๿]/.test(name)) throw new Error(`in English the switch's accessible name is "${name}"`);
+    if (!name || THAI.test(name)) throw new Error(`in English the switch's accessible name is "${name}"`);
     const box = await sw.boundingBox();
     if (!box || box.height < 44) throw new Error(`the language switch is ${box?.height}px tall, under the 44px target`);
     await sw.click();
@@ -233,7 +244,7 @@ export const checks = {
         // English on load: recorded from the first frame to load + 1 s.
         const page = await openPage(dashboard, p);
         const hits = watchConsole(page);
-        await page.context().addInitScript(initScript, { lang: 'en', key: LANG_KEY, record: true });
+        await page.context().addInitScript(initScript, { lang: 'en', key: LANG_KEY, record: true, range: THAI_RANGE });
         await page.reload({ waitUntil: 'load' });
         await settle(1000);
         const s = await page.evaluate(() => {

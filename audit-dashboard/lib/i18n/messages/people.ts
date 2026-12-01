@@ -232,7 +232,7 @@ export const people = {
     errSaving: { th: 'เกิดข้อผิดพลาด', en: 'Error saving the decision' },
   },
 
-  // /admin/compensation. English writes THB: the baht sign is Thai script.
+  // /admin/compensation. English writes the currency code, Thai the baht sign.
   comp: {
     baht: { th: '฿{n}', en: 'THB {n}' },
     title: { th: 'ค่าตอบแทนผู้เข้าร่วม', en: 'Participant payouts' },

@@ -4,23 +4,15 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { DICT } from '@/lib/i18n/dictionary';
+import { hasThai, isStackedPair, THAI_RANGE } from '@/lib/i18n/thai';
 
 const ROOT = join(__dirname, '..');
-const THAI = /[฀-๿]/;
-// A stacked pair: Thai, a spaced slash, then a Latin word; or the reverse.
-const STACKED = [
-  /[฀-๿][^/]* \/ [^/฀-๿]*[A-Za-z]{3,}/,
-  /[A-Za-z]{3,}[^/฀-๿]* \/ [^/]*[฀-๿]/,
-];
 
 // The dictionary itself, in both languages.
 const MESSAGES = 'lib/i18n/messages/';
 // Data, not interface wording: the PIS-7 rubric (pinned byte for byte by the mirror tests) and the manual's
 // generated text. Their renderers pick a language.
 const DATA = ['lib/pis7-rubric.ts', 'lib/manual-content.ts'];
-// burn-down for #551: must be empty before the PR opens
-const PENDING: string[] = [
-];
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -30,7 +22,7 @@ function sources(dir: string): string[] {
   });
 }
 const FILES = ['app', 'components', 'lib'].flatMap((d) => sources(join(ROOT, d)));
-const hasThai = (file: string) => THAI.test(readFileSync(join(ROOT, file), 'utf8'));
+const fileHasThai = (file: string) => hasThai(readFileSync(join(ROOT, file), 'utf8'));
 
 describe('no Thai script outside the dictionary (comments included)', () => {
   it('finds the source tree', () => {
@@ -38,16 +30,10 @@ describe('no Thai script outside the dictionary (comments included)', () => {
     expect(FILES).toEqual(expect.arrayContaining(['app/layout.tsx', 'components/Sidebar.tsx', 'lib/labels.ts', ...DATA]));
   });
 
-  it('every file is free of Thai, a dictionary area, data, or still pending', () => {
-    const offenders = FILES.filter((f) => !f.startsWith(MESSAGES) && !DATA.includes(f) && !PENDING.includes(f) && hasThai(f));
-    // Move the wording to lib/i18n/messages/<area>.ts and draw it with t(); never add a file to PENDING.
+  it('every file is free of Thai, a dictionary area, or data', () => {
+    const offenders = FILES.filter((f) => !f.startsWith(MESSAGES) && !DATA.includes(f) && fileHasThai(f));
+    // Move the wording to lib/i18n/messages/<area>.ts and draw it with t().
     expect(offenders).toEqual([]);
-  });
-
-  it('PENDING only shrinks: a listed file that is converted, or gone, must leave the list', () => {
-    const done = PENDING.filter((f) => !FILES.includes(f) || !hasThai(f));
-    expect(done).toEqual([]);
-    expect(new Set(PENDING).size).toBe(PENDING.length);
   });
 });
 
@@ -86,12 +72,11 @@ describe('the dictionary', () => {
   });
 
   it('no English side holds Thai script', () => {
-    expect(all.filter(({ m }) => THAI.test(m.en)).map((e) => e.id)).toEqual([]);
+    expect(all.filter(({ m }) => hasThai(m.en)).map((e) => e.id)).toEqual([]);
   });
 
   it('neither side is a stacked pair', () => {
-    const stacked = (s: string) => STACKED.some((re) => re.test(s));
-    expect(all.filter(({ m }) => stacked(m.th) || stacked(m.en)).map((e) => e.id)).toEqual([]);
+    expect(all.filter(({ m }) => isStackedPair(m.th) || isStackedPair(m.en)).map((e) => e.id)).toEqual([]);
   });
 
   it('both sides carry the same placeholders', () => {
@@ -99,11 +84,21 @@ describe('the dictionary', () => {
   });
 
   it('the stacked-pair rule catches both orders and lets one language through', () => {
-    const stacked = (s: string) => STACKED.some((re) => re.test(s));
-    expect(stacked('ยืนยัน / Confirm')).toBe(true);
-    expect(stacked('Confirm / ยืนยัน')).toBe(true);
-    expect(stacked('ไข้/ไอ')).toBe(false);
-    expect(stacked('จัดการ PLEs · QA')).toBe(false);
-    expect(stacked('$0.10 / $0.50')).toBe(false);
+    expect(isStackedPair('ยืนยัน / Confirm')).toBe(true);
+    expect(isStackedPair('Confirm / ยืนยัน')).toBe(true);
+    expect(isStackedPair('ไข้/ไอ')).toBe(false);
+    expect(isStackedPair('จัดการ PLEs · QA')).toBe(false);
+    expect(isStackedPair('$0.10 / $0.50')).toBe(false);
+  });
+
+  it('Thai script is letters and marks: the baht sign and Thai digits are symbols', () => {
+    expect(hasThai('ก')).toBe(true);
+    expect(hasThai('เ')).toBe(true);
+    expect(hasThai('\u0E4E')).toBe(true);
+    expect(hasThai('฿500')).toBe(false);
+    expect(hasThai('๒๕๖๙')).toBe(false);
+    expect(hasThai('Total PLEs')).toBe(false);
+    // The browser scan reads this constant out of lib/i18n/thai.ts: it must stay a plain one-line string.
+    expect(readFileSync(join(ROOT, 'lib/i18n/thai.ts'), 'utf8')).toContain(`export const THAI_RANGE = '${THAI_RANGE.replace(/\\/g, '\\\\')}';`);
   });
 });
