@@ -12,31 +12,36 @@ import { useIsMobile } from '@/components/ViewportProvider';
 import { StateMessage } from '@/components/ui/state-message';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { radioKeys } from '@/lib/radio-keys';
-import { bangkokDayKey, bangkokDayLabel, bangkokDayTime, bangkokTime, boothDays, playerTag, playerTagTh, rawScore, rowScore, shownScore } from '@/lib/booth';
+import { bangkokDayKey, bangkokDayLabel, bangkokDayTime, bangkokTime, boothDays, playerTagParts, rawScore, rowScore, shownScore } from '@/lib/booth';
+import { pickStored } from '@/lib/i18n/format';
+import { booth as m } from '@/lib/i18n/messages/booth';
+import type { Msg } from '@/lib/i18n/types';
+import { type T, useT } from '@/lib/i18n/use-t';
 import { type ApiResult, type BoothStanding, type BoothStandings, type BoothStandingsCase, formatApiError } from '@/lib/types';
 
 export const REFRESH_MS = 60_000;
-const LOAD_ERROR = 'โหลดกระดานคะแนนไม่สำเร็จ / Could not load the leaderboard.';
+// Held in `error` for a failure that came with no text of its own: the title already says it, in the reader's language.
+const FAILED = '__failed';
 
 type View = 'overall' | 'day' | 'case';
-const VIEWS: { key: View; th: string; en: string }[] = [
-  { key: 'overall', th: 'รวมทุกเคส', en: 'Overall' },
-  { key: 'day', th: 'รายวัน', en: 'By day' },
-  { key: 'case', th: 'รายเคส', en: 'By case' },
+const VIEWS: { key: View; label: Msg }[] = [
+  { key: 'overall', label: m.board.viewOverall },
+  { key: 'day', label: m.board.viewDay },
+  { key: 'case', label: m.board.viewCase },
 ];
 
-const rowCount = (n: number) => `${n.toLocaleString('en-US')} แถว / ${n.toLocaleString('en-US')} ${n === 1 ? 'row' : 'rows'}`;
+const rowCount = (n: number, t: T) => t(n === 1 ? m.board.rowsOne : m.board.rows, { n: n.toLocaleString('en-US') });
 
-// BiLabel's markup, with the line free to break only between the halves or after หมายเลข: a break before the number
-// left it on the next line beside the English ("หมายเลขผู้เข้าร่วม" / "120 Participant #120"). A 320px phone sets a
-// four-digit number as หมายเลข / ผู้เข้าร่วม 1234.
+// The participant's name in its two pieces (lib/booth playerTagParts). The line may break only between them, so
+// the number never leaves its word: the Thai pieces run together with a break opportunity, the English ones take
+// a space.
 function Player({ tag }: { tag: number }) {
-  const [word, rest] = playerTagTh(tag);
+  const { lang } = useT();
+  const [head, tail] = playerTagParts(tag, lang);
   return (
     <span>
-      <span className="whitespace-nowrap">{word}</span><wbr />
-      <span className="whitespace-nowrap">{rest}</span>{' '}
-      <span className="whitespace-nowrap text-[length:max(0.8em,12px)] font-normal">{playerTag(tag, 'en')}</span>
+      <span className="whitespace-nowrap">{head}</span>{lang === 'th' ? <wbr /> : ' '}
+      <span className="whitespace-nowrap">{tail}</span>
     </span>
   );
 }
@@ -45,16 +50,18 @@ function Player({ tag }: { tag: number }) {
 // raw composite that breaks a tie on it sits small beside it, so the operator can see why two equal scores rank as
 // they do. lining-nums: Cormorant sets old-style figures by default, where a 0 reads as a lowercase o and a 9 drops below the line.
 function Score({ row, steps }: { row: BoothStanding; steps: number }) {
+  const { t } = useT();
   return (
     <span className="inline-flex items-baseline gap-2 tabular-nums">
       <span className="font-heading text-2xl font-semibold leading-none text-foreground lining-nums tabular-nums">{shownScore(rowScore(row, steps))}</span>
-      <span className="text-xs text-muted-foreground"><span className="sr-only">ดิบ / raw </span>{rawScore(row.raw)}</span>
+      <span className="text-xs text-muted-foreground"><span className="sr-only">{t(m.board.raw)} </span>{rawScore(row.raw)}</span>
     </span>
   );
 }
 
 function Rows({ rows, label, showCase, steps }: { rows: BoothStanding[]; label: string; showCase: boolean; steps: number }) {
   const mobile = useIsMobile();
+  const { lang } = useT();
   // Phones get a list, not a table: five columns cannot fit 320px, and a sideways-scrolling table on a touch screen
   // is the failure scripts/responsive/mobile-audit.mjs reports.
   if (mobile) {
@@ -66,7 +73,7 @@ function Rows({ rows, label, showCase, steps }: { rows: BoothStanding[]; label: 
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-foreground"><Player tag={r.tag} /></p>
               <p className="text-sm text-muted-foreground tabular-nums [overflow-wrap:anywhere]">
-                {showCase && r.case_id ? `${r.case_id} ` : ''}{bangkokDayTime(r.scored_at)}
+                {showCase && r.case_id ? `${r.case_id} ` : ''}{bangkokDayTime(r.scored_at, lang)}
               </p>
             </div>
             <Score row={r} steps={steps} />
@@ -80,11 +87,11 @@ function Rows({ rows, label, showCase, steps }: { rows: BoothStanding[]; label: 
       <Table label={label}>
         <TableHeader>
           <TableRow>
-            <TableHead num className="w-16 pl-4"><BiLabel th="อันดับ" en="Rank" /></TableHead>
-            <TableHead><BiLabel th="ผู้เข้าร่วม" en="Participant" /></TableHead>
-            <TableHead><BiLabel th="คะแนน (ดิบ)" en="Score (raw)" /></TableHead>
-            {showCase && <TableHead><BiLabel th="เคส" en="Case" /></TableHead>}
-            <TableHead className="pr-4"><BiLabel th="เวลาที่ได้คะแนน" en="Scored" /></TableHead>
+            <TableHead num className="w-16 pl-4"><BiLabel m={m.board.rank} /></TableHead>
+            <TableHead><BiLabel m={m.board.participant} /></TableHead>
+            <TableHead><BiLabel m={m.board.scoreRaw} /></TableHead>
+            {showCase && <TableHead><BiLabel m={m.board.caseColumn} /></TableHead>}
+            <TableHead className="pr-4"><BiLabel m={m.board.scoredAt} /></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -94,7 +101,7 @@ function Rows({ rows, label, showCase, steps }: { rows: BoothStanding[]; label: 
               <TableCell className="text-foreground"><Player tag={r.tag} /></TableCell>
               <TableCell><Score row={r} steps={steps} /></TableCell>
               {showCase && <TableCell className="text-muted-foreground [overflow-wrap:anywhere]">{r.case_id ?? '—'}</TableCell>}
-              <TableCell className="pr-4 text-muted-foreground tabular-nums">{bangkokDayTime(r.scored_at)}</TableCell>
+              <TableCell className="pr-4 text-muted-foreground tabular-nums">{bangkokDayTime(r.scored_at, lang)}</TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -104,9 +111,10 @@ function Rows({ rows, label, showCase, steps }: { rows: BoothStanding[]; label: 
 }
 
 function Board({ rows, label, showCase, empty, steps }: { rows: BoothStanding[]; label: string; showCase: boolean; empty: string; steps: number }) {
+  const { t } = useT();
   return (
     <div className="space-y-2">
-      <p className="text-sm text-muted-foreground tabular-nums" data-testid="booth-row-count">{rowCount(rows.length)}</p>
+      <p className="text-sm text-muted-foreground tabular-nums" data-testid="booth-row-count">{rowCount(rows.length, t)}</p>
       {rows.length === 0 ? <StateMessage kind="empty" title={empty} /> : <Rows rows={rows} label={label} showCase={showCase} steps={steps} />}
     </div>
   );
@@ -149,28 +157,33 @@ function Picker({ label, items, current, onPick }: { label: string; items: PickI
 }
 
 function CasePicker({ cases, current, onPick }: { cases: BoothStandingsCase[]; current: string; onPick: (id: string) => void }) {
+  const { lang, t } = useT();
   return (
-    <Picker label="เลือกเคส / Choose a case" current={current} onPick={onPick} items={cases.map((c) => ({
+    <Picker label={t(m.board.pickCase)} current={current} onPick={onPick} items={cases.map((c) => ({
       key: c.case_id,
-      title: c.teaser ? c.teaser.th : <BiLabel th="เคสที่ถอดออกจากชุดแล้ว" en="Retired case" />,
-      meta: [`${c.case_id}${c.version ? ` ${c.version}` : ''}`, rowCount(c.rows.length)],
+      // The teaser is the case file's own text: stored content, in the reader's language.
+      title: c.teaser ? <span data-content>{pickStored(lang, c.teaser.th, c.teaser.en)}</span> : <BiLabel m={m.board.retiredCase} />,
+      meta: [`${c.case_id}${c.version ? ` ${c.version}` : ''}`, rowCount(c.rows.length, t)],
     }))} />
   );
 }
 
 /** The event's days, newest first; `today` is the Bangkok day of the board's own clock (generated_at). */
 function DayPicker({ days, today, current, onPick }: { days: { day: string; rows: BoothStanding[] }[]; today: string | null; current: string; onPick: (day: string) => void }) {
+  const { lang, t } = useT();
   return (
-    <Picker label="เลือกวัน / Choose a day" current={current} onPick={onPick} items={days.map((d) => ({
+    <Picker label={t(m.board.pickDay)} current={current} onPick={onPick} items={days.map((d) => ({
       key: d.day,
-      title: <BiLabel th={`${bangkokDayLabel(d.day, 'th')}${d.day === today ? ' · วันนี้' : ''}`} en={`${bangkokDayLabel(d.day, 'en')}${d.day === today ? ' · Today' : ''}`} />,
-      meta: [rowCount(d.rows.length)],
+      title: d.day === today ? t(m.board.dayToday, { day: bangkokDayLabel(d.day, lang) }) : bangkokDayLabel(d.day, lang),
+      meta: [rowCount(d.rows.length, t)],
     }))} />
   );
 }
 
 export function BoothLeaderboard({ onLoad }: { onLoad?: (s: BoothStandings) => void }) {
+  const { lang, t } = useT();
   const [data, setData] = useState<BoothStandings | null>(null);
+  // '' no error; FAILED a failure the server gave no text for; else the server's own text.
   const [error, setError] = useState('');
   const [view, setView] = useState<View>('overall');
   const [picked, setPicked] = useState<string | null>(null);
@@ -188,7 +201,7 @@ export function BoothLeaderboard({ onLoad }: { onLoad?: (s: BoothStandings) => v
       inflight.current = false;
       if (!r) return;   // 401: the page is on its way to the sign-in
       if (r.error || !Array.isArray(r.overall) || !Array.isArray(r.cases)) {
-        setError(formatApiError(r.error, LOAD_ERROR));
+        setError(formatApiError(r.error, FAILED));
         return;
       }
       const s = r as BoothStandings;
@@ -230,27 +243,27 @@ export function BoothLeaderboard({ onLoad }: { onLoad?: (s: BoothStandings) => v
     <section className="space-y-4" aria-labelledby="booth-board-heading">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
         <h2 id="booth-board-heading" className="font-heading text-2xl font-semibold text-foreground">
-          <BiLabel th="กระดานคะแนน" en="Leaderboard" />
+          <BiLabel m={m.board.heading} />
         </h2>
         {data && (
           <p className="text-sm text-muted-foreground tabular-nums" data-testid="booth-updated">
-            อัปเดต {bangkokTime(data.generated_at)} น. / Updated {bangkokTime(data.generated_at)}
+            {t(m.board.updated, { time: bangkokTime(data.generated_at) })}
           </p>
         )}
       </div>
 
       {!data ? (
         error
-          ? <StateMessage kind="error" title={LOAD_ERROR} onRetry={() => void load()}>{error !== LOAD_ERROR ? error : null}</StateMessage>
-          : <StateMessage kind="loading" title="กำลังโหลดกระดานคะแนน… / Loading the leaderboard…" />
+          ? <StateMessage kind="error" title={t(m.board.loadFailed)} onRetry={() => void load()}>{error !== FAILED ? error : null}</StateMessage>
+          : <StateMessage kind="loading" title={t(m.board.loading)} />
       ) : (
         <>
           {error && (
-            <StateMessage kind="notice" title="รีเฟรชไม่สำเร็จ กระดานด้านล่างเป็นข้อมูลรอบก่อน / Could not refresh. The board below is the last one that loaded."
-              onRetry={() => void load()}>{error !== LOAD_ERROR ? error : null}</StateMessage>
+            <StateMessage kind="notice" title={t(m.board.refreshFailed)}
+              onRetry={() => void load()}>{error !== FAILED ? error : null}</StateMessage>
           )}
 
-          <div role="tablist" aria-label="มุมมองกระดานคะแนน / Leaderboard view" onKeyDown={onTabKey}
+          <div role="tablist" aria-label={t(m.board.viewAria)} onKeyDown={onTabKey}
             className="grid grid-cols-3 gap-1 rounded-lg border border-field p-1 sm:inline-flex">
             {VIEWS.map((v) => {
               const on = v.key === view;
@@ -268,9 +281,7 @@ export function BoothLeaderboard({ onLoad }: { onLoad?: (s: BoothStandings) => v
                   className={`whitespace-nowrap rounded-md px-1 py-2 text-center text-sm transition-colors sm:px-4
                     ${on ? 'bg-coral-active font-medium text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
                 >
-                  {/* Three tabs share a phone's width, so there the English sits under the Thai, each half whole. */}
-                  <span className="block sm:inline">{v.th}</span>
-                  <span className="block text-[length:max(0.8em,12px)] font-normal sm:ml-1 sm:inline">{v.en}</span>
+                  {t(v.label)}
                 </button>
               );
             })}
@@ -278,27 +289,27 @@ export function BoothLeaderboard({ onLoad }: { onLoad?: (s: BoothStandings) => v
 
           <div role="tabpanel" id="booth-board-panel" aria-labelledby={`booth-tab-${view}`}>
             {view === 'overall' ? (
-              <Board steps={data.steps} rows={data.overall} showCase label="กระดานคะแนนรวม / Overall leaderboard"
-                empty="ยังไม่มีการเล่นที่ได้คะแนน / No scored play yet." />
+              <Board steps={data.steps} rows={data.overall} showCase label={t(m.board.overallLabel)}
+                empty={t(m.board.noScored)} />
             ) : view === 'day' ? (
               !day ? (
-                <StateMessage kind="empty" title="ยังไม่มีการเล่นที่ได้คะแนน / No scored play yet." />
+                <StateMessage kind="empty" title={t(m.board.noScored)} />
               ) : (
                 <div className="grid grid-cols-1 gap-6 @min-[1024px]:grid-cols-[18rem_minmax(0,1fr)]">
                   <DayPicker days={days} today={today} current={day.day} onPick={setPickedDay} />
                   <Board steps={data.steps} rows={day.rows} showCase
-                    label={`กระดานคะแนน ${bangkokDayLabel(day.day, 'th')} / Leaderboard for ${bangkokDayLabel(day.day, 'en')}`}
-                    empty="วันนี้ยังไม่มีการเล่นที่ได้คะแนน / No scored play on this day yet." />
+                    label={t(m.board.dayLabel, { day: bangkokDayLabel(day.day, lang) })}
+                    empty={t(m.board.noScoredDay)} />
                 </div>
               )
             ) : data.cases.length === 0 || !current ? (
-              <StateMessage kind="empty" title="งานนี้ยังไม่มีเคส / This event has no cases." />
+              <StateMessage kind="empty" title={t(m.board.noCases)} />
             ) : (
               <div className="grid grid-cols-1 gap-6 @min-[1024px]:grid-cols-[18rem_minmax(0,1fr)]">
                 <CasePicker cases={data.cases} current={current.case_id} onPick={setPicked} />
                 <Board steps={data.steps} rows={current.rows} showCase={false}
-                  label={`กระดานคะแนนเคส ${current.case_id} / Leaderboard for ${current.case_id}`}
-                  empty="เคสนี้ยังไม่มีการเล่นที่ได้คะแนน / No scored play in this case yet." />
+                  label={t(m.board.caseLabel, { id: current.case_id })}
+                  empty={t(m.board.noScoredCase)} />
               </div>
             )}
           </div>

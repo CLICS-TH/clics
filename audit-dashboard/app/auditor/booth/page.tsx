@@ -7,13 +7,17 @@ import { PageIntro } from '@/components/PageIntro';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { StateMessage } from '@/components/ui/state-message';
+import { bangkokDate } from '@/lib/booth';
+import { pickStored } from '@/lib/i18n/format';
+import { booth as m } from '@/lib/i18n/messages/booth';
+import { useT } from '@/lib/i18n/use-t';
 import type { BoothQueueItem } from '@/lib/types';
 
-const playedOn = (iso: string) => new Date(iso).toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok' });
 // The backend serves the queue 50 plays a page.
 const PER_PAGE = 50;
 
 export default function BoothQueuePage() {
+  const { lang, t } = useT();
   const [page, setPage] = useState(1);
   const [attempt, setAttempt] = useState(0);
   const [queue, setQueue] = useState<{ plays: BoothQueueItem[]; total: number } | null>(null);
@@ -39,25 +43,26 @@ export default function BoothQueuePage() {
   }, [turning, queue, page]);
   const retry = () => { setErr(false); setQueue(null); setAttempt((a) => a + 1); };
   const pages = queue ? Math.max(1, Math.ceil(queue.total / PER_PAGE)) : 1;
+  const pageOf = t(m.queue.pageOf, { page, pages });
 
   return (
     <div className="mx-auto max-w-2xl p-6 md:p-10">
       <PageIntro
-        eyebrow="Auditor · Booth case studies"
-        title="กรณีศึกษาจากบูธ"
-        subtitle="ฝึกให้คะแนน ไม่นับในงานวิจัยนำร่อง / Practice scoring, not counted in the pilot. Score blind, then compare with the demo score."
-        action={<Link href="/auditor/queue" className="text-sm font-medium text-link underline underline-offset-2">← คิว / Queue</Link>}
+        eyebrow={t(m.queue.eyebrow)}
+        title={t(m.queue.title)}
+        subtitle={t(m.queue.subtitle)}
+        action={<Link href="/auditor/queue" className="text-sm font-medium text-link underline underline-offset-2">{t(m.queue.back)}</Link>}
       />
       {err
-        ? <StateMessage kind="error" center onRetry={retry} title="โหลดกรณีศึกษาไม่สำเร็จ / Could not load the case studies." />
+        ? <StateMessage kind="error" center onRetry={retry} title={t(m.queue.loadFailed)} />
         : queue === null
-        ? <StateMessage kind="loading" center title="กำลังโหลด… / Loading…" />
+        ? <StateMessage kind="loading" center title={t(m.loading)} />
         : queue.total === 0
-        ? <StateMessage kind="empty" center title="ยังไม่มีกรณีศึกษาจากบูธ / No booth case studies yet." />
+        ? <StateMessage kind="empty" center title={t(m.queue.empty)} />
         : (
           <>
             <p ref={countLine} tabIndex={-1} aria-live="polite" className="mb-3 text-sm text-muted-foreground tabular-nums focus-visible:outline-none">
-              {queue.total} การเล่น / plays{pages > 1 ? ` · หน้า ${page} จาก ${pages} / page ${page} of ${pages}` : ''}
+              {t(queue.total === 1 ? m.queue.playsOne : m.queue.plays, { n: queue.total })}{pages > 1 ? ` · ${pageOf}` : ''}
             </p>
             <ul className="space-y-3" aria-busy={turning}>
               {queue.plays.map((p) => (
@@ -66,27 +71,27 @@ export default function BoothQueuePage() {
                     className={`block rounded-xl border p-5 hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${p.audited ? 'bg-muted/50' : ''}`}>
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0 flex-[1_1_14rem] space-y-1">
-                        <p className="font-medium text-foreground [overflow-wrap:anywhere]">{p.case.teaser.th}</p>
-                        <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{p.case.teaser.en}</p>
-                        <p className="text-sm text-muted-foreground tabular-nums">เล่นเมื่อ / Played {playedOn(p.played_on)}</p>
+                        {/* The teaser is the case file's own text: stored content, in the reader's language. */}
+                        <p data-content className="font-medium text-foreground [overflow-wrap:anywhere]">{pickStored(lang, p.case.teaser.th, p.case.teaser.en)}</p>
+                        <p className="text-sm text-muted-foreground tabular-nums">{t(m.queue.playedOn, { date: bangkokDate(p.played_on, lang) })}</p>
                       </div>
                       {p.audited
-                        ? <Badge variant="default" className="shrink-0"><Check className="size-3.5" /> ให้คะแนนแล้ว / Scored</Badge>
-                        : <Badge variant="outline" className="shrink-0">รอประเมิน / To score</Badge>}
+                        ? <Badge variant="default" className="shrink-0"><Check className="size-3.5" /> {t(m.queue.scored)}</Badge>
+                        : <Badge variant="outline" className="shrink-0">{t(m.queue.toScore)}</Badge>}
                     </div>
                   </Link>
                 </li>
               ))}
             </ul>
             {pages > 1 && (
-              <nav aria-label="หน้า / Pages" className="mt-6 flex items-center justify-center gap-3">
-                <Button variant="outline" size="icon" aria-label="หน้าที่แล้ว / Previous page" disabled={turning || page <= 1} onClick={() => go(page - 1)}>
+              <nav aria-label={t(m.queue.pages)} className="mt-6 flex items-center justify-center gap-3">
+                <Button variant="outline" size="icon" aria-label={t(m.queue.previousPage)} disabled={turning || page <= 1} onClick={() => go(page - 1)}>
                   <ChevronLeft />
                 </Button>
                 <span className="min-w-0 text-center text-sm text-muted-foreground tabular-nums">
-                  หน้า {page} จาก {pages} / Page {page} of {pages}
+                  {pageOf}
                 </span>
-                <Button variant="outline" size="icon" aria-label="หน้าถัดไป / Next page" disabled={turning || page >= pages} onClick={() => go(page + 1)}>
+                <Button variant="outline" size="icon" aria-label={t(m.queue.nextPage)} disabled={turning || page >= pages} onClick={() => go(page + 1)}>
                   <ChevronRight />
                 </Button>
               </nav>

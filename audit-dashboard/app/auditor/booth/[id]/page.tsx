@@ -1,5 +1,4 @@
 'use client';
-import { useT } from '@/lib/i18n/use-t';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -15,10 +14,11 @@ import { StateMessage } from '@/components/ui/state-message';
 import { computeComposite } from '@/lib/labels';
 import { PIS7_RUBRIC } from '@/lib/pis7-rubric';
 import { pis7Conclusion } from '@/lib/pis7-delta';
+import { pickStored } from '@/lib/i18n/format';
+import { booth as m } from '@/lib/i18n/messages/booth';
+import { tNow, useT } from '@/lib/i18n/use-t';
 import { type ApiError, type BoothStudy, formatApiError } from '@/lib/types';
 
-const DEMO_LABEL = 'คะแนนสาธิต / Demo score';
-const DEMO_REF = { th: 'คะแนนสาธิต', en: 'the demo score' };
 const EMPTY_SCORES: Record<string, number | null> = { d1: null, d2: null, d3: null, d4: null, d5: null, d6: null, d7: null };
 
 type Failure = { error?: ApiError; httpStatus?: number };
@@ -40,7 +40,7 @@ const pis7Of = (m: Record<string, unknown>) => Object.fromEntries(PIS7_RUBRIC.ma
 const signed = (n: number) => { const r = Math.round(n * 10) / 10; return r > 0 ? `+${r.toFixed(1)}` : r.toFixed(1); };
 
 export default function BoothStudyPage() {
-  const { lang } = useT();
+  const { lang, t } = useT();
   const { id } = useParams<{ id: string }>();
   const [view, setView] = useState<View>({ kind: 'loading' });
   const [scores, setScores] = useState<Record<string, number | null>>({ ...EMPTY_SCORES });
@@ -52,7 +52,7 @@ export default function BoothStudyPage() {
     const f = (r ?? {}) as Failure;
     setView(f.httpStatus === 404
       ? { kind: 'not_found' }
-      : { kind: 'failed', detail: formatApiError(f.error, 'โหลดไม่สำเร็จ / Could not load.') });
+      : { kind: 'failed', detail: formatApiError(f.error, tNow(m.study.loadFailedShort)) });
   }), [id]);
 
   useEffect(() => { load(); }, [load]);
@@ -70,27 +70,27 @@ export default function BoothStudyPage() {
       if (study?.state === 'revealed') { setView({ kind: 'study', study }); return; }
       const f = (r ?? {}) as Failure;
       if (f.httpStatus === 409) {
-        toast('คุณให้คะแนนกรณีนี้ไปแล้ว / You have already scored this case.', 'info');
+        toast(tNow(m.study.alreadyScored), 'info');
         await load();
         return;
       }
-      toast(formatApiError(f.error, 'ส่งไม่สำเร็จ / Could not submit.'), 'error');
+      toast(formatApiError(f.error, tNow(m.study.submitFailed)), 'error');
     } finally {
       setSubmitting(false);
     }
   }
 
   const backToList = (
-    <Link href="/auditor/booth" className="text-sm font-medium text-link underline underline-offset-2">← กลับ / Back</Link>
+    <Link href="/auditor/booth" className="text-sm font-medium text-link underline underline-offset-2">{t(m.study.back)}</Link>
   );
 
   if (view.kind === 'loading') {
-    return <div className="mx-auto max-w-3xl p-6 md:p-10"><StateMessage kind="loading" center title="กำลังโหลด… / Loading…" /></div>;
+    return <div className="mx-auto max-w-3xl p-6 md:p-10"><StateMessage kind="loading" center title={t(m.loading)} /></div>;
   }
   if (view.kind === 'not_found') {
     return (
       <div className="mx-auto max-w-3xl p-6 md:p-10">
-        <StateMessage kind="error" center title="ไม่พบกรณีศึกษานี้ / This case study could not be found.">
+        <StateMessage kind="error" center title={t(m.study.notFound)}>
           <div className="mt-3">{backToList}</div>
         </StateMessage>
       </div>
@@ -99,8 +99,8 @@ export default function BoothStudyPage() {
   if (view.kind === 'failed') {
     return (
       <div className="mx-auto max-w-3xl p-6 md:p-10">
-        <StateMessage kind="error" onRetry={retry} title="โหลดกรณีศึกษาไม่สำเร็จ / Could not load this case study.">
-          <p className="text-base">รายละเอียด / Detail: {view.detail}</p>
+        <StateMessage kind="error" onRetry={retry} title={t(m.study.loadFailed)}>
+          <p className="text-base">{t(m.study.detail)} {view.detail}</p>
           <div className="mt-3">{backToList}</div>
         </StateMessage>
       </div>
@@ -115,46 +115,49 @@ export default function BoothStudyPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-6 md:p-10">
       <PageIntro
-        eyebrow="Auditor · Booth case study"
-        title="ประเมินกรณีศึกษาจากบูธ"
-        subtitle="ฝึกให้คะแนน ไม่นับในงานวิจัยนำร่อง / Practice scoring, not counted in the pilot. The demo score stays hidden until you submit."
+        eyebrow={t(m.study.eyebrow)}
+        title={t(m.study.title)}
+        subtitle={t(m.study.subtitle)}
         action={backToList}
       />
       {/* grid-cols-1, not bare `grid`: a shrinkable column on mobile, so a long transcript line cannot
           widen the page past the viewport. */}
       <div className="grid grid-cols-1 gap-6 @min-[1024px]:grid-cols-2 lg:items-start">
         <div className="space-y-3 lg:sticky lg:top-6">
-          <div className="space-y-1">
-            <p className="font-medium text-foreground [overflow-wrap:anywhere]">{study.play.case.teaser.th}</p>
-            <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{study.play.case.teaser.en}</p>
-          </div>
+          {/* The teaser is the case file's own text: stored content, in the reader's language. */}
+          <p data-content className="font-medium text-foreground [overflow-wrap:anywhere]">
+            {pickStored(lang, study.play.case.teaser.th, study.play.case.teaser.en)}
+          </p>
           <TranscriptView messages={study.messages} />
         </div>
         <div className="space-y-6">
           <div className="rounded-xl border p-5">
-            <h2 className="mb-1 font-sans text-xl font-semibold">การให้คะแนน PIS-7</h2>
-            <p className="mb-4 text-sm text-muted-foreground">แตะระดับ 0–5 ของแต่ละหมวด / Tap a 0–5 level per domain.</p>
+            <h2 className="mb-1 font-sans text-xl font-semibold">{t(m.study.scoringHeading)}</h2>
+            <p className="mb-4 text-sm text-muted-foreground">{t(m.study.tapHint)}</p>
             <DomainScorer scores={shown} onChange={(k, v) => setScores((s) => ({ ...s, [k]: v }))} disabled={revealed} />
             <div className="mt-4 flex items-baseline justify-end gap-2">
-              <span className="text-sm text-muted-foreground">คะแนนรวม / Total</span>
+              <span className="text-sm text-muted-foreground">{t(m.study.total)}</span>
               <span className="text-3xl font-semibold tabular-nums text-primary">{total != null ? total.toFixed(1) : '—'}</span>
               <span className="text-sm text-muted-foreground">/ 100</span>
             </div>
             {revealed
-              ? <p className="mt-3 flex items-center justify-center gap-1.5 font-medium text-[var(--ok)]"><Check className="size-4" /> บันทึกแล้ว / Submitted</p>
+              ? <p className="mt-3 flex items-center justify-center gap-1.5 font-medium text-[var(--ok)]"><Check className="size-4" /> {t(m.study.submitted)}</p>
               : <Button className="mt-3 w-full" onClick={submit} disabled={submitting || !allSet}>
-                  {submitting ? 'กำลังบันทึก… / Saving…' : !allSet ? 'ให้คะแนนให้ครบทุกหมวด / Score all 7 domains' : 'ส่งคะแนน / Submit score'}
+                  {t(submitting ? m.saving : !allSet ? m.study.scoreAll : m.study.submit)}
                 </Button>}
           </div>
           {study.state === 'revealed' && (
             <div className="space-y-3 rounded-xl border bg-secondary p-5">
-              <h3 className="font-sans text-base font-medium">เทียบกับคะแนนสาธิต รายหมวด PIS-7 / PIS-7 by domain, vs the demo score</h3>
+              <h3 className="font-sans text-base font-medium">{t(m.study.compareHeading)}</h3>
               <p className="text-sm tabular-nums text-foreground">
-                คะแนนรวม / Total: คุณ / You {study.audit.composite.toFixed(1)} · {DEMO_LABEL} {study.demo.composite.toFixed(1)} ·
-                ต่างกัน / Difference {signed(study.audit.composite - study.demo.composite)}
+                {t(m.study.totalsLine, {
+                  you: study.audit.composite.toFixed(1),
+                  demo: study.demo.composite.toFixed(1),
+                  diff: signed(study.audit.composite - study.demo.composite),
+                })}
               </p>
-              <Pis7Radar ai={study.demo} human={study.audit} label={DEMO_LABEL} />
-              <p className="text-sm leading-relaxed text-muted-foreground">{pis7Conclusion(study.demo, study.audit, lang, DEMO_REF)}</p>
+              <Pis7Radar ai={study.demo} human={study.audit} label={t(m.study.demoLabel)} />
+              <p className="text-sm leading-relaxed text-muted-foreground">{pis7Conclusion(study.demo, study.audit, lang, m.study.demoRef)}</p>
             </div>
           )}
         </div>

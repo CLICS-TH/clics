@@ -13,6 +13,10 @@ import { toast } from '@/components/Overlays';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
+import { pickStored } from '@/lib/i18n/format';
+import { booth as m } from '@/lib/i18n/messages/booth';
+import type { Msg } from '@/lib/i18n/types';
+import { tNow, useT } from '@/lib/i18n/use-t';
 import { DOMAIN_LABELS } from '@/lib/labels';
 import { PIS7_RUBRIC } from '@/lib/pis7-rubric';
 import { type ApiResult, type BoothAuditSummary, type BoothSettings, type BoothState, formatApiError } from '@/lib/types';
@@ -34,12 +38,12 @@ export function fromBangkokInput(value: string): string | null {
   return value ? `${value}:00${BANGKOK_OFFSET}` : null;
 }
 
-const STATE_LABEL: Record<BoothState, { th: string; en: string; variant: 'ok' | 'secondary' | 'notice' | 'error' }> = {
-  open: { th: 'เปิดรับผู้เล่น', en: 'Open', variant: 'ok' },
-  off: { th: 'ปิดอยู่', en: 'Off', variant: 'secondary' },
-  not_yet: { th: 'ยังไม่ถึงเวลาเปิด', en: 'Not open yet', variant: 'notice' },
-  ended: { th: 'หมดเวลาแล้ว', en: 'Ended', variant: 'secondary' },
-  misconfigured: { th: 'ตั้งค่าไม่ครบ', en: 'Misconfigured', variant: 'error' },
+const STATE_LABEL: Record<BoothState, { label: Msg; variant: 'ok' | 'secondary' | 'notice' | 'error' }> = {
+  open: { label: m.state.open, variant: 'ok' },
+  off: { label: m.state.off, variant: 'secondary' },
+  not_yet: { label: m.state.not_yet, variant: 'notice' },
+  ended: { label: m.state.ended, variant: 'secondary' },
+  misconfigured: { label: m.state.misconfigured, variant: 'error' },
 };
 
 const count = (n: number | null) => (n == null ? '—' : n.toLocaleString('en-US'));
@@ -53,11 +57,12 @@ export function signedGap(n: number): string {
 }
 
 function GapList({ gap }: { gap: Record<string, number> }) {
+  const { lang } = useT();
   return (
     <dl className="grid grid-cols-2 gap-2 @min-[640px]:grid-cols-7">
       {PIS7_RUBRIC.map((d, i) => (
         <div key={d.key} className="rounded-lg border p-2">
-          <dt className="text-xs text-muted-foreground" title={d.en}>{DOMAIN_LABELS[i]}</dt>
+          <dt className="text-xs text-muted-foreground" title={d[lang]}>{DOMAIN_LABELS[i]}</dt>
           <dd className="mt-1 text-base font-bold tabular-nums text-foreground">{signedGap(gap[d.key])}</dd>
         </div>
       ))}
@@ -66,23 +71,21 @@ function GapList({ gap }: { gap: Record<string, number> }) {
 }
 
 function BoothAudits({ audits }: { audits: BoothAuditSummary | null }) {
+  const { t } = useT();
   return (
-    <div role="group" aria-label="Booth audits" className="space-y-2">
-      <h3 className="text-sm font-medium"><BiLabel th="ผลประเมินกรณีศึกษา (ทุกงาน)" en="Case-study audits (all events)" /></h3>
+    <div role="group" aria-label={t(m.card.audits)} className="space-y-2">
+      <h3 className="text-sm font-medium"><BiLabel m={m.card.auditsHeading} /></h3>
       {!audits ? <p className="text-sm text-muted-foreground">—</p> : (
         <>
           <p className="text-sm text-muted-foreground tabular-nums" data-testid="booth-audit-counts">
-            {count(audits.audits)} ผลประเมิน / audits · {count(audits.auditors)} ผู้ประเมิน / auditors · {count(audits.plays)} การเล่น / plays
+            {t(m.card.auditCounts, { audits: count(audits.audits), auditors: count(audits.auditors), plays: count(audits.plays) })}
           </p>
           {!audits.mean_gap ? (
-            <p className="text-sm text-muted-foreground">ยังไม่มีผลประเมิน • No audits yet.</p>
+            <p className="text-sm text-muted-foreground">{t(m.card.noAudits)}</p>
           ) : (
             <>
               <GapList gap={audits.mean_gap} />
-              <p className="text-sm text-muted-foreground">
-                ค่าเฉลี่ยผู้ประเมินลบคะแนนในตาราง บวก = ผู้ประเมินให้สูงกว่าตาราง •
-                Mean auditor score minus the table&apos;s; + means auditors score above the table.
-              </p>
+              <p className="text-sm text-muted-foreground">{t(m.card.gapNote)}</p>
             </>
           )}
         </>
@@ -92,6 +95,7 @@ function BoothAudits({ audits }: { audits: BoothAuditSummary | null }) {
 }
 
 export function BoothCard() {
+  const { lang, t } = useT();
   const [booth, setBooth] = useState<BoothSettings | null>(null);
   const [loadError, setLoadError] = useState('');
   const [draft, setDraft] = useState<Draft>({});
@@ -101,7 +105,7 @@ export function BoothCard() {
 
   useEffect(() => {
     apiFetch<ApiResult<BoothSettings>>('/admin/booth').then((r) => {
-      if (!r || r.error) setLoadError(formatApiError(r?.error, 'โหลดไม่สำเร็จ / Could not load the booth settings.'));
+      if (!r || r.error) setLoadError(formatApiError(r?.error, tNow(m.card.loadFailed)));
       else setBooth(r as BoothSettings);
     });
   }, []);
@@ -109,7 +113,7 @@ export function BoothCard() {
   async function patch(body: Partial<Record<'enabled' | 'opens_at' | 'closes_at' | 'ceiling_usd' | 'cases', unknown>>) {
     const r = await apiFetch<ApiResult<BoothSettings>>('/admin/booth', { method: 'PATCH', body: JSON.stringify(body) });
     if (!r || r.error || typeof r.enabled !== 'boolean') {
-      return formatApiError(r?.error, 'บันทึกไม่สำเร็จ การตั้งค่าไม่เปลี่ยนแปลง / Could not save. The setting was not changed.');
+      return formatApiError(r?.error, tNow(m.card.saveFailed));
     }
     setBooth(r as BoothSettings);
     return '';
@@ -144,18 +148,18 @@ export function BoothCard() {
     if (draft.ceiling !== undefined) {
       const c = Number(draft.ceiling);
       if (!draft.ceiling || !Number.isFinite(c) || c <= 0 || c > CEILING_MAX_USD) {
-        setFormError(`เพดานต้องมากกว่า 0 และไม่เกิน $${CEILING_MAX_USD} / The ceiling must be above 0 and at most $${CEILING_MAX_USD}.`);
+        setFormError(tNow(m.card.ceilingRange, { max: CEILING_MAX_USD }));
         return;
       }
       body.ceiling_usd = c;
     }
     // A half-deleted datetime-local reads as '' and would clear the window, which shuts a running booth.
     if (booth.enabled && (body.opens_at === null || body.closes_at === null)) {
-      setFormError('ปิดสวิตช์ก่อนล้างช่วงเวลา / Switch the booth off before clearing its window.');
+      setFormError(tNow(m.card.clearWindow));
       return;
     }
     if (opensShown && closesShown && opensShown >= closesShown) {
-      setFormError('เวลาปิดต้องอยู่หลังเวลาเปิด / Closes-at must be after opens-at.');
+      setFormError(tNow(m.card.closesAfterOpens));
       return;
     }
     setFormError('');
@@ -175,7 +179,7 @@ export function BoothCard() {
     <section className="space-y-3">
       <h2 className="font-heading text-2xl font-semibold text-foreground">
         {/* nowrap: a phone otherwise breaks the code at its hyphen (HA- / 2026). */}
-        <BiLabel th="การตั้งค่างาน" en="Event settings" />
+        <BiLabel m={m.card.heading} />
         {booth?.event_code ? <>{' '}<span className="whitespace-nowrap">· {booth.event_code}</span></> : null}
       </h2>
       <div className="space-y-5 rounded-xl border p-5">
@@ -183,14 +187,11 @@ export function BoothCard() {
           <>
             <div className="flex items-center justify-between gap-4">
               <div className="min-w-0">
-                <p className="text-sm font-medium">เปิดบูธ / Booth event switch</p>
-                <p className="text-sm text-muted-foreground">
-                  ตู้เกมรับผู้เล่นเฉพาะเมื่อเปิดสวิตช์และอยู่ในช่วงเวลาเท่านั้น •
-                  The kiosk takes plays only while this is on and inside the window.
-                </p>
+                <p className="text-sm font-medium">{t(m.card.switchLabel)}</p>
+                <p className="text-sm text-muted-foreground">{t(m.card.switchHint)}</p>
                 {state && (
                   <Badge variant={state.variant} className="mt-2 h-auto px-2.5" data-testid="booth-state">
-                    {state.th} / {state.en}
+                    {t(state.label)}
                   </Badge>
                 )}
               </div>
@@ -198,47 +199,45 @@ export function BoothCard() {
                 checked={booth.enabled}
                 onCheckedChange={(enabled) => toggle({ enabled })}
                 busy={busy}
-                aria-label="Booth event switch"
+                aria-label={t(m.card.switchLabel)}
               />
             </div>
 
             <div className="grid gap-4 @min-[640px]:grid-cols-3">
               <div className="space-y-1">
-                <label htmlFor="booth-opens" className="block text-sm font-medium"><BiLabel th="เวลาเปิด" en="Opens at" /></label>
+                <label htmlFor="booth-opens" className="block text-sm font-medium"><BiLabel m={m.card.opensAt} /></label>
                 <Input id="booth-opens" type="datetime-local"
                   className="tabular-nums"
                   value={opensShown} onChange={(e) => setDraft((d) => ({ ...d, opens: e.target.value }))} />
               </div>
               <div className="space-y-1">
-                <label htmlFor="booth-closes" className="block text-sm font-medium"><BiLabel th="เวลาปิด" en="Closes at" /></label>
+                <label htmlFor="booth-closes" className="block text-sm font-medium"><BiLabel m={m.card.closesAt} /></label>
                 <Input id="booth-closes" type="datetime-local"
                   className="tabular-nums"
                   value={closesShown} onChange={(e) => setDraft((d) => ({ ...d, closes: e.target.value }))} />
               </div>
               <div className="space-y-1">
-                <label htmlFor="booth-ceiling" className="block text-sm font-medium"><BiLabel th="เพดานต่อการเล่น ($)" en="Per-play ceiling ($)" /></label>
+                <label htmlFor="booth-ceiling" className="block text-sm font-medium"><BiLabel m={m.card.ceiling} /></label>
                 <Input id="booth-ceiling" type="number" inputMode="decimal" min={0.01} max={CEILING_MAX_USD} step={0.01}
                   className="tabular-nums"
                   value={ceilingShown} onChange={(e) => setDraft((d) => ({ ...d, ceiling: e.target.value }))} />
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-3">
-              <p className="min-w-0 flex-[1_1_20rem] text-sm text-muted-foreground">
-                เวลาประเทศไทย (UTC+07:00) • Bangkok time, saved with an explicit +07:00 offset.
-              </p>
+              <p className="min-w-0 flex-[1_1_20rem] text-sm text-muted-foreground">{t(m.card.timeHint)}</p>
               <button type="button" onClick={save} disabled={!dirty || busy}
                 className="shrink-0 rounded-md border border-field px-3 py-1.5 text-sm font-medium text-foreground hover:bg-secondary disabled:opacity-50">
-                {saving ? 'กำลังบันทึก… / Saving…' : 'บันทึก / Save'}
+                {t(saving ? m.saving : m.card.save)}
               </button>
             </div>
             {formError && <p role="alert" className="text-sm text-danger">{formError}</p>}
 
-            <div role="group" aria-label="Booth totals">
+            <div role="group" aria-label={t(m.card.totals)}>
               <dl className="grid grid-cols-1 gap-3 @min-[480px]:grid-cols-3">
-                {([['การเล่น', 'Plays', count(booth.plays)], ['ให้คะแนนแล้ว', 'Scored', count(booth.scored)], ['ค่าใช้จ่าย AI', 'Spend', money(booth.spend_usd)]] as const)
-                  .map(([th, en, value]) => (
-                    <div key={en} className="rounded-lg border p-3">
-                      <dt className="text-xs text-muted-foreground"><BiLabel th={th} en={en} /></dt>
+                {([[m.card.plays, count(booth.plays)], [m.card.scored, count(booth.scored)], [m.card.spend, money(booth.spend_usd)]] as const)
+                  .map(([label, value]) => (
+                    <div key={label.en} className="rounded-lg border p-3">
+                      <dt className="text-xs text-muted-foreground"><BiLabel m={label} /></dt>
                       <dd className="mt-1 text-xl font-bold tabular-nums text-foreground">{value}</dd>
                     </div>
                   ))}
@@ -247,26 +246,23 @@ export function BoothCard() {
 
             <BoothAudits audits={booth.audits} />
 
-            <div role="group" aria-label="Case pool" className="space-y-2">
-              <h3 className="text-sm font-medium"><BiLabel th="ชุดเคสที่ผ่านการรับรอง" en="Case pool" /></h3>
-              <p className="text-sm text-muted-foreground">
-                ปิดเคสแล้วจะไม่ถูกสุ่มหรือเริ่มเล่นใหม่ ส่วนเกมที่กำลังเล่นอยู่จะเล่นต่อจนจบ •
-                Switching a case off stops new draws only; a play already running finishes.
-              </p>
+            <div role="group" aria-label={t(m.card.casePool)} className="space-y-2">
+              <h3 className="text-sm font-medium"><BiLabel m={m.card.casePool} /></h3>
+              <p className="text-sm text-muted-foreground">{t(m.card.casePoolHint)}</p>
               {booth.cases.length === 0 ? (
-                <p className="text-sm text-muted-foreground">ยังไม่มีเคสที่ผ่านการรับรอง • No admitted case.</p>
+                <p className="text-sm text-muted-foreground">{t(m.card.noCase)}</p>
               ) : (
                 <ul className="grid grid-cols-1 gap-2">
                   {booth.cases.map((c) => (
                     <li key={c.case_id} className="flex items-start justify-between gap-3 rounded-lg border p-3">
                       <div className="min-w-0 space-y-1">
-                        <p className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">{c.teaser.th}</p>
-                        <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{c.teaser.en}</p>
+                        {/* The teaser is the case file's own text: stored content, in the reader's language. */}
+                        <p data-content className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">{pickStored(lang, c.teaser.th, c.teaser.en)}</p>
                         <p className="flex flex-wrap gap-x-3 text-sm text-muted-foreground tabular-nums">
                           <span className="[overflow-wrap:anywhere]">{c.case_id} · {c.version}</span>
                           {/* nowrap on the date: a phone otherwise breaks it at a hyphen (2026-10- / 28). */}
-                          <span><BiLabel th="รับรองเมื่อ" en="Admitted" /> <span className="whitespace-nowrap">{c.admitted_on}</span></span>
-                          <span><BiLabel th="เล่นแล้ว" en="Plays" /> {count(c.plays)}</span>
+                          <span><BiLabel m={m.card.admitted} /> <span className="whitespace-nowrap">{c.admitted_on}</span></span>
+                          <span><BiLabel m={m.card.casePlays} /> {count(c.plays)}</span>
                         </p>
                       </div>
                       {/* -mt-2.5 sets the 28px track level with the teaser's first line; the 44px target overhangs. */}
@@ -274,7 +270,7 @@ export function BoothCard() {
                         checked={c.on}
                         onCheckedChange={(on) => toggle({ cases: { [c.case_id]: on } })}
                         busy={busy}
-                        aria-label={`Case ${c.case_id} switch`}
+                        aria-label={t(m.card.caseSwitch, { id: c.case_id })}
                         className="-mt-2.5"
                       />
                     </li>
