@@ -91,6 +91,25 @@ describe('LangReady', () => {
     render(<LangReady />);
     await waitFor(() => expect(root().hasAttribute(PENDING_ATTR)).toBe(false));
   });
+
+  // A route under a loading.tsx boundary hydrates after the shell: its server-rendered Thai is still there.
+  it('keeps the page hidden while interface text is still Thai, and stored content does not count', async () => {
+    localStorage.setItem(LANG_KEY, 'en');
+    boot();
+    const stale = document.createElement('p');
+    stale.textContent = 'กำลังโหลด…';
+    const stored = document.createElement('p');
+    stored.setAttribute('data-content', '');
+    stored.textContent = 'นพ. สมชาย ใจดี';
+    document.body.append(stale, stored);
+    try {
+      render(<LangReady />);
+      await new Promise((r) => setTimeout(r, 80));
+      expect(root().hasAttribute(PENDING_ATTR)).toBe(true);
+      stale.textContent = 'Loading…';
+      await waitFor(() => expect(root().hasAttribute(PENDING_ATTR)).toBe(false));
+    } finally { stale.remove(); stored.remove(); }
+  });
 });
 
 describe('setLang', () => {

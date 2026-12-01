@@ -1,15 +1,41 @@
 'use client';
 // Shows the page to an English reader once React has drawn it in English. The server renders Thai and the first
 // hydration render must match it, so LANG_BOOT (lib/i18n/lang.ts) hides the body before paint; this effect
-// lifts that only when the rendered language is the stored one. A Thai reader never has the attribute.
+// lifts that only when the page reads in the stored language. A Thai reader never has the attribute.
+//
+// The shell re-rendering in English is not enough: the routes under a loading.tsx boundary (/admin, /auditor)
+// hydrate after it, and until they do they still show the server's Thai. So the page stays hidden while any
+// interface text is Thai, checked once per frame. Stored content (data-content) is Thai in either language.
 import { useEffect } from 'react';
 import { PENDING_ATTR, langSnapshot } from '@/lib/i18n/lang';
+import { hasThai } from '@/lib/i18n/thai';
 import { useLang } from '@/lib/i18n/use-t';
+
+function showsThaiInterfaceText(): boolean {
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const el = n.parentElement;
+    if (!el || !hasThai(n.nodeValue ?? '') || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TEXTAREA)$/.test(el.tagName)) continue;
+    // display:none only: the body itself is visibility:hidden while this runs.
+    if (el.closest('[data-content]') || el.checkVisibility?.() === false) continue;
+    return true;
+  }
+  return false;
+}
 
 export function LangReady() {
   const lang = useLang();
   useEffect(() => {
-    if (lang === langSnapshot()) document.documentElement.removeAttribute(PENDING_ATTR);
+    if (lang !== langSnapshot()) return;
+    const root = document.documentElement;
+    if (!root.hasAttribute(PENDING_ATTR)) return;
+    let frame = 0;
+    const lift = () => {
+      if (lang === 'en' && showsThaiInterfaceText()) frame = requestAnimationFrame(lift);
+      else root.removeAttribute(PENDING_ATTR);
+    };
+    lift();
+    return () => cancelAnimationFrame(frame);
   }, [lang]);
   return null;
 }
