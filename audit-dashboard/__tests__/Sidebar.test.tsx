@@ -3,7 +3,7 @@
 // profile menu and the two ways out to the Portal, the skip link and the one main landmark, collapse that
 // survives a reload, and the phone drawer. Layout (no overflow, no wrapped label at every width) is measured
 // in a browser by scripts/responsive/nav-width-audit.mjs; jest pins the source of it (whitespace-nowrap).
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 let mockPath = '/admin/ples';
 let mockMobile = false;
@@ -352,6 +352,13 @@ describe('collapse (desktop)', () => {
     expect(sidebar()).not.toBeNull();
     expect(localStorage.getItem('clics_dash_sidebar')).toBeNull();
   });
+
+  it('Expand puts focus on the sidebar\'s collapse button (the control that undoes it)', () => {
+    shell();
+    fireEvent.click(screen.getByRole('button', { name: /Collapse sidebar/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Expand sidebar/ }));
+    expect(screen.getByRole('button', { name: /Collapse sidebar/ })).toHaveFocus();
+  });
 });
 
 describe('phone drawer', () => {
@@ -402,6 +409,40 @@ describe('phone drawer', () => {
     shell();
     fireEvent.click(menuBtn());
     fireEvent.click(dialog()!.querySelector('a[href="/admin/users"]')!);
+    expect(dialog()).toBeNull();
+  });
+
+  it('a followed link moves focus on to the page content', async () => {
+    shell();
+    menuBtn().focus();
+    fireEvent.click(menuBtn());
+    fireEvent.click(dialog()!.querySelector('a[href="/admin/users"]')!);
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
+  });
+
+  // jsdom cannot navigate, so a navigation is a re-render at a new path (as usePathname reports after Back).
+  const page = () => <AppShell><p>page body</p></AppShell>;   // a fresh element, or React skips the re-render
+
+  it('a navigation (Back) closes it, and coming Forward does not reopen it', () => {
+    const { rerender } = render(page());
+    fireEvent.click(menuBtn());
+    mockPath = '/admin/invites';
+    rerender(page());
+    expect(dialog()).toBeNull();
+    expect(menuBtn()).toHaveAttribute('aria-expanded', 'false');
+    mockPath = '/admin/ples';
+    rerender(page());
+    expect(dialog()).toBeNull();
+  });
+
+  it('leaving phone width drops it, so returning to phone width does not reopen it', () => {
+    const { rerender } = render(page());
+    fireEvent.click(menuBtn());
+    mockMobile = false;
+    rerender(page());
+    expect(dialog()).toBeNull();
+    mockMobile = true;
+    rerender(page());
     expect(dialog()).toBeNull();
   });
 });

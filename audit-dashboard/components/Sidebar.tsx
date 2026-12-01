@@ -69,7 +69,7 @@ export function Sidebar({ user, onNavigate, onClose, mode }: {
         <Link href="/home" onClick={onNavigate} className="rounded-md px-2 py-1">
           <ClicsLogo size={24} animated="none" />
         </Link>
-        <button type="button" onClick={onClose} className={ICON_BTN}
+        <button type="button" onClick={onClose} className={ICON_BTN} data-sidebar-toggle
           aria-label={mode === 'drawer' ? 'ปิดเมนู / Close menu' : 'ซ่อนแถบเมนู / Collapse sidebar'}>
           {mode === 'drawer' ? <X className="size-5" aria-hidden="true" /> : <PanelLeftClose className="size-5" aria-hidden="true" />}
         </button>

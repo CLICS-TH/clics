@@ -59,23 +59,30 @@ function scrollBehavior(): ScrollBehavior {
 
 // Under each AI reply: copies that reply's text, then says so for a moment.
 function CopyReply({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
   async function copy() {
+    clearTimeout(timer.current);
     try {
       await navigator.clipboard.writeText(text);
-      setFailed(false); setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      setState('copied');
     } catch {
-      setFailed(true);
+      setState('failed');
     }
+    timer.current = setTimeout(() => setState('idle'), 2000);
   }
+  const copied = state === 'copied';
   return (
+    <>
     <button type="button" onClick={copy} data-reply-copy
       className="mt-1 inline-flex min-h-11 items-center gap-1.5 rounded-md px-3 text-base text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground">
       {copied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
-      {copied ? <BiLabel th="คัดลอกแล้ว" en="Copied" /> : failed ? <BiLabel th="คัดลอกไม่สำเร็จ" en="Copy failed" /> : <BiLabel th="คัดลอก" en="Copy" />}
+      {copied ? <BiLabel th="คัดลอกแล้ว" en="Copied" /> : state === 'failed' ? <BiLabel th="คัดลอกไม่สำเร็จ" en="Copy failed" /> : <BiLabel th="คัดลอก" en="Copy" />}
     </button>
+    {/* Outside the button, so it does not join the button's name; present before the click, so it is read. */}
+    <span role="status" className="sr-only">{copied ? 'คัดลอกแล้ว / Copied' : state === 'failed' ? 'คัดลอกไม่สำเร็จ / Copy failed' : ''}</span>
+    </>
   );
 }
 
@@ -182,9 +189,9 @@ export function AuditorChatBox({ pleId }: { pleId: string }) {
         {sending && (
           <div data-thinking aria-hidden="true" className="flex items-center gap-2 self-start text-base text-muted-foreground">
             <span className="flex gap-1">
-              <span className="size-1.5 animate-pulse rounded-full bg-current" />
-              <span className="size-1.5 animate-pulse rounded-full bg-current [animation-delay:150ms]" />
-              <span className="size-1.5 animate-pulse rounded-full bg-current [animation-delay:300ms]" />
+              <span className="size-1.5 motion-safe:animate-pulse rounded-full bg-current" />
+              <span className="size-1.5 motion-safe:animate-pulse rounded-full bg-current [animation-delay:150ms]" />
+              <span className="size-1.5 motion-safe:animate-pulse rounded-full bg-current [animation-delay:300ms]" />
             </span>
             {THINKING}
           </div>

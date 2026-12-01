@@ -1,6 +1,6 @@
 // AuditorChatBox: IME-safe Enter, scroll that respects reduced motion and a reader who scrolled up,
 // and a discuss call that has a generous timeout and never re-sends on its own.
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 const mockApi = jest.fn();
 jest.mock('@/lib/api', () => ({ apiFetch: (...a: unknown[]) => mockApi(...a), REQUEST_TIMEOUT_CODE: 'timeout' }));
@@ -154,6 +154,90 @@ describe('Copy under each AI reply', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /คัดลอก/ })); });
     expect(screen.getByRole('button', { name: /คัดลอก/ })).toHaveTextContent('Copy failed');
   });
+
+  describe('the notice lasts two seconds and is announced', () => {
+    const oneReply = () => mockApi.mockImplementation((path: string) =>
+      Promise.resolve(/\/discussion$/.test(path) ? [{ role: 'assistant', content: 'a' }] : {}));
+    const copyBtn = () => document.querySelector('[data-reply-copy]') as HTMLElement;
+    const click = () => act(async () => { fireEvent.click(copyBtn()); });
+    const advance = (ms: number) => act(() => { jest.advanceTimersByTime(ms); });
+    beforeEach(() => { jest.useFakeTimers(); oneReply(); });
+    afterEach(() => { jest.useRealTimers(); });
+
+    it('Copied returns to Copy after 2s', async () => {
+      await renderBox();
+      await click();
+      expect(copyBtn()).toHaveTextContent('Copied');
+      advance(2000);
+      expect(copyBtn()).toHaveTextContent(/^คัดลอกCopy$/);
+    });
+
+    it('Copy failed returns to Copy after 2s too', async () => {
+      writeText.mockRejectedValue(new Error('denied'));
+      await renderBox();
+      await click();
+      expect(copyBtn()).toHaveTextContent('Copy failed');
+      advance(2000);
+      expect(copyBtn()).toHaveTextContent(/^คัดลอกCopy$/);
+    });
+
+    it('a second click restarts the 2s, so the first click\'s timer cannot cut it short', async () => {
+      await renderBox();
+      await click();
+      advance(1500);
+      await click();
+      advance(1000);
+      expect(copyBtn()).toHaveTextContent('Copied');
+      advance(1000);
+      expect(copyBtn()).toHaveTextContent(/^คัดลอกCopy$/);
+    });
+
+    // React keeps timers of its own, so the count is not the signal: the reset timer itself must be cleared.
+    it('unmounting clears the pending reset timer', async () => {
+      const set = jest.spyOn(global, 'setTimeout');
+      const clear = jest.spyOn(global, 'clearTimeout');
+      render(<AuditorChatBox pleId="p1" />);
+      await act(async () => {});
+      await click();
+      const i = set.mock.calls.findIndex(([, ms]) => ms === 2000);
+      expect(i).toBeGreaterThanOrEqual(0);
+      const id = set.mock.results[i].value;
+      clear.mockClear();
+      cleanup();
+      expect(clear).toHaveBeenCalledWith(id);
+      set.mockRestore(); clear.mockRestore();
+    });
+
+    it('a polite status beside the button announces Copied and Copy failed; the button keeps its name', async () => {
+      await renderBox();
+      const status = within(copyBtn().parentElement!).getByRole('status');
+      expect(status).toHaveTextContent('');
+      expect(copyBtn().contains(status)).toBe(false);
+      await click();
+      expect(status).toHaveTextContent('Copied');
+      expect(screen.getByRole('button', { name: /คัดลอกแล้ว/ })).not.toHaveAccessibleName(/คัดลอกแล้ว \/ Copied/);
+      advance(2000);
+      expect(status).toHaveTextContent('');
+      writeText.mockRejectedValue(new Error('denied'));
+      await click();
+      expect(status).toHaveTextContent('Copy failed');
+    });
+  });
+});
+
+// Motion under prefers-reduced-motion: jsdom applies no CSS, so the class is the observable contract here.
+it('the thinking dots pulse only when motion is allowed', async () => {
+  mockApi.mockImplementation((path: string) =>
+    /\/discussion$/.test(path) ? Promise.resolve([]) : new Promise(() => {}));
+  await renderBox();
+  type('q');
+  await act(async () => { fireEvent.keyDown(box(), { key: 'Enter' }); });
+  const dots = Array.from(document.querySelectorAll('[data-thinking] span span'));
+  expect(dots).toHaveLength(3);
+  for (const d of dots) {
+    expect(d).toHaveClass('motion-safe:animate-pulse');
+    expect(d).not.toHaveClass('animate-pulse');
+  }
 });
 
 describe('scrolling', () => {
