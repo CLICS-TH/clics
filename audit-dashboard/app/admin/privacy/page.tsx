@@ -13,6 +13,7 @@ import { TranscriptView } from '@/components/TranscriptView';
 import { toast } from '@/components/Overlays';
 import type { CleRow, ApiResult } from '@/lib/types';
 import { useT } from '@/lib/i18n/use-t';
+import { dateLocale } from '@/lib/i18n/format';
 import type { Msg } from '@/lib/i18n/types';
 import { oversight } from '@/lib/i18n/messages/oversight';
 import { shell } from '@/lib/i18n/messages/shell';
@@ -41,7 +42,7 @@ const FILTERS: { key: string; label: Msg }[] = [
 
 export default function PrivacyReviewPage() {
   const { t, lang } = useT();
-  const locale = lang === 'en' ? 'en-GB' : 'th-TH';
+  const locale = dateLocale(lang);
   const [filter, setFilter] = useState('pending');
   const [ples, setPles] = useState<CleRow[] | null>(null);
   const [err, setErr] = useState(false);

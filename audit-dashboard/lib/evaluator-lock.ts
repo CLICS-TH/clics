@@ -13,7 +13,7 @@ import type {
   ManifestExpectedForCandidate,
 } from './types';
 import { ai } from './i18n/messages/ai';
-import { format } from './i18n/format';
+import { dateLocale, format } from './i18n/format';
 import type { Lang, Msg } from './i18n/types';
 
 const F = ai.lockField;
@@ -272,11 +272,11 @@ export const DRIFT_COPY = ai.drift;
 
 export const shortSha = (s: string | null | undefined, n = 12): string => (s ? `${s.slice(0, n)}…` : '—');
 
-/** th-TH date and time, as AiProviderPanel prints a lock time. An unparseable value is shown as sent. */
-export function fmtDate(s: string | null | undefined): string {
+/** Date and time in the reader's language. An unparseable value is shown as sent. */
+export function fmtDate(s: string | null | undefined, lang: Lang): string {
   if (!s) return '—';
   const d = new Date(s);
-  return Number.isNaN(d.getTime()) ? s : d.toLocaleString('th-TH');
+  return Number.isNaN(d.getTime()) ? s : d.toLocaleString(dateLocale(lang));
 }
 
 /** A diff value: null is "none" (worded in `lang`), an array is its items, anything else its text. */

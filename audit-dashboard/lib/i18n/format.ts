@@ -14,3 +14,8 @@ export function format(msg: Msg, lang: Lang, vars?: Vars): string {
 export function pickStored(lang: Lang, th?: string | null, en?: string | null): string {
   return (lang === 'en' ? en || th : th || en) || '';
 }
+
+/** The locale dates and times are printed in: Thai counts the Buddhist year, English reads day-month-year. */
+export function dateLocale(lang: Lang): 'th-TH' | 'en-GB' {
+  return lang === 'en' ? 'en-GB' : 'th-TH';
+}

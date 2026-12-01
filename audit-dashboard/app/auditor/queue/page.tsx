@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { StateMessage } from '@/components/ui/state-message';
 import { auditor } from '@/lib/i18n/messages/auditor';
 import { useT } from '@/lib/i18n/use-t';
+import { dateLocale } from '@/lib/i18n/format';
 
 const m = auditor.queue;
 
@@ -27,7 +28,7 @@ export default function AuditorQueue() {
   const router = useRouter();
   const { lang, t } = useT();
   // Thai dates in the Buddhist era, as on every other dashboard page; English dates day-first.
-  const day = (iso: string) => new Date(iso).toLocaleDateString(lang === 'en' ? 'en-GB' : 'th-TH');
+  const day = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(lang));
   const meta = (p: CleItem) => t(m.rowMeta, { turns: p.turn_count, tokens: p.token_count });
   const [remainingBefore, remainingAfter] = t(m.remaining).split('{n}');
 

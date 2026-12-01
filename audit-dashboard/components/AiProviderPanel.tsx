@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { AlertTriangle, Lock } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import type { ProviderEvaluatorLock } from '@/lib/types';
-import { UNBOUND_COPY } from '@/lib/evaluator-lock';
+import { UNBOUND_COPY, fmtDate } from '@/lib/evaluator-lock';
 import { ai } from '@/lib/i18n/messages/ai';
 import { shell } from '@/lib/i18n/messages/shell';
 import { tNow, useT } from '@/lib/i18n/use-t';
@@ -53,7 +53,7 @@ const PROVIDER_WHERE: Record<string, Msg> = ai.providerWhere;
 const OPERATIONAL: Purpose[] = ['chat', 'criteria', 'discuss', 'embed'];
 
 export function AiProviderPanel() {
-  const { t } = useT();
+  const { t, lang } = useT();
   const [data, setData] = useState<ApiShape | null>(null);
   const [saving, setSaving] = useState<Purpose | 'lock' | null>(null);
   const [err, setErr] = useState('');
@@ -188,7 +188,7 @@ export function AiProviderPanel() {
             {locked ? (
               <div className="mt-3 border-l-4 border-l-chart-warn bg-muted px-4 py-3">
                 <p className="text-sm text-foreground">
-                  {t(m.lockedSinceBefore)} <span className="font-mono">{new Date(data.evaluator_locked_at!).toLocaleString('th-TH')}</span>{' '}
+                  {t(m.lockedSinceBefore)} <span className="font-mono">{fmtDate(data.evaluator_locked_at, lang)}</span>{' '}
                   {t(m.lockedSinceAfter)}
                 </p>
                 {/* A lock the health check cannot tie to the instrument that is scoring. `=== false`, not

@@ -12,7 +12,7 @@ import { apiFetch } from '@/lib/api';
 import { PageIntro } from '@/components/PageIntro';
 import { Button } from '@/components/ui/button';
 import type { ReadinessManifest, ReadinessModelLock } from '@/lib/types';
-import { DRIFT_COPY, LOCK_NOTE, LOCK_REASON, classifyDrift } from '@/lib/evaluator-lock';
+import { DRIFT_COPY, LOCK_NOTE, LOCK_REASON, classifyDrift, fmtDate } from '@/lib/evaluator-lock';
 import { DriftKeyList } from '@/components/DriftKeyList';
 import { ai } from '@/lib/i18n/messages/ai';
 import { tNow, useT, type T } from '@/lib/i18n/use-t';
@@ -49,11 +49,6 @@ const m = ai.readiness;
 const shared = ai.confirm;
 
 const short = (s: string | null | undefined) => (s ? `${s.slice(0, 12)}…` : null);
-const thDate = (s: string | null | undefined) => {
-  if (!s) return '—';
-  const d = new Date(s);
-  return Number.isNaN(d.getTime()) ? s : d.toLocaleString('th-TH');
-};
 
 
 // The same verdict rimpl's /health/deep reaches (routes/health.js): `up` and `warn` both SERVE — a
@@ -342,7 +337,7 @@ function evaluatorMatch(t: T, l: ReadinessModelLock, drifted: boolean): string {
 }
 
 function ModelLockBlock({ l }: { l: ReadinessModelLock }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const status: Status | 'unknown' = l.status === 'up' ? 'up' : l.status === 'unknown' ? 'unknown' : 'down';
   const view = status === 'unknown'
     ? { tone: 'text-muted-foreground', Icon: HelpCircle, label: shared.unknown }
@@ -362,7 +357,7 @@ function ModelLockBlock({ l }: { l: ReadinessModelLock }) {
           </span>
           <span className="text-foreground">
             {l.locked === true
-              ? t(m.lockedSince, { date: thDate(l.locked_at) })
+              ? t(m.lockedSince, { date: fmtDate(l.locked_at, lang) })
               : t(l.locked === false ? m.notLocked : m.lockUnreadable)}
           </span>
         </div>

@@ -815,7 +815,7 @@ describe('Model Lock — the pure helpers', () => {
 
   it('formatters', () => {
     expect(shortSha(null)).toBe('—');
-    expect(fmtDate(null)).toBe('—');
+    expect(fmtDate(null, 'th')).toBe('—');
     expect(fmtValue([], 'th')).toBe('— (ไม่มี)');
     expect(fmtValue(null, 'en')).toBe('— (none)');
     expect(fmtValue(3, 'th')).toBe('3');
@@ -1220,7 +1220,7 @@ describe('Model Lock — in English', () => {
     wire(state({ locked_at: T, current: RECORD, in_force: true }));
     render(<EvaluatorLockPage />);
     const banner = await screen.findByRole('region', { name: /Locked since/ });
-    expect(banner).toHaveTextContent(`Locked since ${new Date(T).toLocaleString('th-TH')}`);
+    expect(banner).toHaveTextContent(`Locked since ${new Date(T).toLocaleString('en-GB')}`);
     expect(banner).toHaveTextContent('Provider');
     expect(banner).toHaveTextContent('temperature 0 · top_p 1 · max_tokens 1500 · seed none');
     expect(banner).toHaveTextContent('Changing this after the freeze means stopping scoring');
@@ -1249,7 +1249,7 @@ describe('Model Lock — in English', () => {
     await formReadyEn();
     fillRequiredEn();
     fireEvent.click(submitEn());
-    expect(await screen.findByText(`Locked at ${new Date(T).toLocaleString('th-TH')}`)).toBeInTheDocument();
+    expect(await screen.findByText(`Locked at ${new Date(T).toLocaleString('en-GB')}`)).toBeInTheDocument();
     expect(toast).toHaveBeenCalledWith('Configuration frozen.', 'success');
     expect(await screen.findByRole('heading', { name: /Locked since/ })).toBeInTheDocument();
   });

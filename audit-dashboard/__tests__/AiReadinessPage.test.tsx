@@ -522,7 +522,7 @@ describe('AI readiness — in English', () => {
     expect(screen.getByText('1 other value(s) differ')).toBeInTheDocument();
     const section = screen.getByRole('heading', { name: 'Evaluator Model Lock' }).closest('section') as HTMLElement;
     expect(within(section).getByText('Down')).toHaveClass('text-danger');
-    expect(within(section).getByText(/^Locked since /)).toHaveTextContent(new Date('2026-10-14T03:00:00Z').toLocaleString('th-TH'));
+    expect(within(section).getByText(/^Locked since /)).toHaveTextContent(new Date('2026-10-14T03:00:00Z').toLocaleString('en-GB'));
     // The digest line is identifiers, the same in both languages.
     expect(within(section).getByText(/frozen manifest/)).toHaveTextContent(`local · frozen manifest ${SHA.slice(0, 12)}… · live ${SHA.slice(0, 12)}… · evaluator digest match, live config drifted`);
     expect(within(section).getByText(

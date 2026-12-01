@@ -16,7 +16,7 @@ import { PageIntro } from '@/components/PageIntro';
 import { toast } from '@/components/Overlays';
 import type { ApiResult } from '@/lib/types';
 import { BadgeCheck, XCircle, ShieldQuestion } from 'lucide-react';
-import { pickStored } from '@/lib/i18n/format';
+import { dateLocale, pickStored } from '@/lib/i18n/format';
 import { people } from '@/lib/i18n/messages/people';
 import { shell } from '@/lib/i18n/messages/shell';
 import { useT } from '@/lib/i18n/use-t';
@@ -56,7 +56,6 @@ const FILTERS: { key: string; label: Msg }[] = [
 
 export default function IdentityQueuePage() {
   const { lang, t } = useT();
-  const dateLocale = lang === 'en' ? 'en-GB' : 'th-TH';
   const [filter, setFilter] = useState('pending');
   const [rows, setRows] = useState<Verification[] | null>(null);
   const [err, setErr] = useState(false);
@@ -134,7 +133,7 @@ export default function IdentityQueuePage() {
               <dt className="text-muted-foreground">{t(m.licence)}</dt>
               <dd className="break-words" data-content>{v.license_number ?? '—'}</dd>
               <dt className="text-muted-foreground">{t(m.submitted)}</dt>
-              <dd>{new Date(v.submitted_at).toLocaleString(dateLocale)}</dd>
+              <dd>{new Date(v.submitted_at).toLocaleString(dateLocale(lang))}</dd>
             </dl>
 
             <p className={`mt-3 inline-flex items-center gap-1.5 text-xs ${check.tone}`}>
@@ -183,7 +182,7 @@ export default function IdentityQueuePage() {
             ) : (
               <p className="mt-3 text-sm text-muted-foreground">
                 {t(v.status === 'verified' ? m.filterVerified : m.filterRejected)}
-                {v.decided_at ? ` · ${new Date(v.decided_at).toLocaleString(dateLocale)}` : ''}
+                {v.decided_at ? ` · ${new Date(v.decided_at).toLocaleString(dateLocale(lang))}` : ''}
                 {v.reject_reason ? <> · <span data-content>{v.reject_reason}</span></> : ''}
               </p>
             )}

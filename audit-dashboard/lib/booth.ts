@@ -1,7 +1,7 @@
 // Formatting for the Booth Mode page. The participant number and the score mirror what the kiosk shows
 // (physician-ui/public/js/booth-copy.js tagText and scoreText), so a visitor's "Participant #042, 87" reads the same
 // on the booth screen and on the superadmin's leaderboard.
-import { format } from './i18n/format';
+import { dateLocale, format } from './i18n/format';
 import { booth } from './i18n/messages/booth';
 import type { Lang } from './i18n/types';
 
@@ -42,14 +42,14 @@ export const rowScore = (row: { score: number; tier_path?: string | null }, step
 
 // Asia/Bangkok explicitly: the operator reads Thai wall-clock time whatever the machine's own zone. The month's
 // name follows the reader's language.
-const dayTime = (locale: string) => new Intl.DateTimeFormat(locale, {
+const dayTime = (lang: Lang) => new Intl.DateTimeFormat(dateLocale(lang), {
   timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });
-const DAY_TIME: Record<Lang, Intl.DateTimeFormat> = { th: dayTime('th-TH'), en: dayTime('en-GB') };
-const TIME = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const DAY_TIME: Record<Lang, Intl.DateTimeFormat> = { th: dayTime('th'), en: dayTime('en') };
+const TIME = new Intl.DateTimeFormat(dateLocale('th'), { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const DATE: Record<Lang, Intl.DateTimeFormat> = {
-  th: new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok' }),
-  en: new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok' }),
+  th: new Intl.DateTimeFormat(dateLocale('th'), { timeZone: 'Asia/Bangkok' }),
+  en: new Intl.DateTimeFormat(dateLocale('en'), { timeZone: 'Asia/Bangkok' }),
 };
 
 const part = (parts: Intl.DateTimeFormatPart[], type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? '';
@@ -78,8 +78,8 @@ export function bangkokDate(iso: string, lang: Lang): string {
 }
 
 const DAY_KEY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' });
-const DAY_TH = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', weekday: 'short', day: 'numeric', month: 'short' });
-const DAY_EN = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', weekday: 'short', day: 'numeric', month: 'short' });
+const dayLabel = (lang: Lang) => new Intl.DateTimeFormat(dateLocale(lang), { timeZone: 'Asia/Bangkok', weekday: 'short', day: 'numeric', month: 'short' });
+const DAY_LABEL: Record<Lang, Intl.DateTimeFormat> = { th: dayLabel('th'), en: dayLabel('en') };
 
 /** The Bangkok calendar day of `iso`, `2026-11-24`; null for a time that does not parse. The kiosk's "today" board
  *  starts its day at Bangkok midnight too (backend services/booth.js bangkokDayStart). */
@@ -94,7 +94,7 @@ export function bangkokDayKey(iso: string): string | null {
 export function bangkokDayLabel(key: string, lang: Lang): string {
   const d = new Date(`${key}T12:00:00+07:00`);
   if (Number.isNaN(d.getTime())) return key;
-  const p = (lang === 'th' ? DAY_TH : DAY_EN).formatToParts(d);
+  const p = DAY_LABEL[lang].formatToParts(d);
   return `${part(p, 'weekday')} ${part(p, 'day')} ${part(p, 'month')}`;
 }
 

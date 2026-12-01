@@ -14,7 +14,7 @@ import { type ApiResult, type UsageSettings, formatApiError } from '@/lib/types'
 import { UsageMeter } from '@/components/UsageMeter';
 import { confirmDialog } from '@/components/Overlays';
 import { BarChart3, RotateCcw, Pencil, Power, Trash2, Building2, Eye, EyeOff, Stethoscope } from 'lucide-react';
-import { pickStored } from '@/lib/i18n/format';
+import { dateLocale, pickStored } from '@/lib/i18n/format';
 import { people } from '@/lib/i18n/messages/people';
 import { shell } from '@/lib/i18n/messages/shell';
 import type { Msg } from '@/lib/i18n/types';
@@ -96,7 +96,6 @@ const ROLE_FILTERS: { key: string; label: Msg }[] = [
 
 export default function UsersPage() {
   const { lang, t } = useT();
-  const dateLocale = lang === 'en' ? 'en-GB' : 'th-TH';
   const posText = (key?: string | null) => { const label = positionLabel(key); return label ? t(label) : null; };
   const CHART = useChartColors();
   const [users, setUsers] = useState<User[]>([]);
@@ -935,7 +934,7 @@ export default function UsersPage() {
                     {r.full_name_th || r.full_name_en || '—'}
                     {r.full_name_th && r.full_name_en ? <span className="text-xs text-muted-foreground"> · {r.full_name_en}</span> : null}
                   </p>
-                  <p className="text-xs text-muted-foreground"><span data-content>{r.email ?? '—'}</span> · {new Date(r.created_at).toLocaleDateString(dateLocale)}</p>
+                  <p className="text-xs text-muted-foreground"><span data-content>{r.email ?? '—'}</span> · {new Date(r.created_at).toLocaleDateString(dateLocale(lang))}</p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   {/* Admins see pending requests read-only; only superadmin can decide them. */}

@@ -1,5 +1,6 @@
 'use client';
 import { useT } from '@/lib/i18n/use-t';
+import type { Lang } from '@/lib/i18n/types';
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api';
 import { getUser } from '@/lib/auth';
@@ -12,7 +13,7 @@ import { ROLE_LABELS, INVITE_STATUS_MAP, roleToWire, POSITION_OPTIONS } from '@/
 import { type ApiResult, formatApiError } from '@/lib/types';
 import { confirmDialog } from '@/components/Overlays';
 import { Check, Copy, Mail, Building2 } from 'lucide-react';
-import { pickStored } from '@/lib/i18n/format';
+import { dateLocale, pickStored } from '@/lib/i18n/format';
 import { people } from '@/lib/i18n/messages/people';
 
 const m = people.invites;
@@ -34,10 +35,8 @@ type Invite = {
 };
 type CreatedInvite = Invite & { accept_url?: string; email_sent?: boolean };
 
-// Thai reads th-TH (Buddhist era), like every other dashboard page. English reads en-GB: the th-TH medium
-// date spells its month in Thai script.
-const fmtDate = (d: string | null, lang: 'th' | 'en') =>
-  d ? new Date(d).toLocaleString(lang === 'en' ? 'en-GB' : 'th-TH', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+const fmtDate = (d: string | null, lang: Lang) =>
+  d ? new Date(d).toLocaleString(dateLocale(lang), { dateStyle: 'medium', timeStyle: 'short' }) : '—';
 
 export default function InvitesPage() {
   const { lang, t } = useT();

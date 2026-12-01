@@ -10,7 +10,7 @@ import { PageIntro } from '@/components/PageIntro';
 import { Button } from '@/components/ui/button';
 import { STATUS_MAP, caseCategory } from '@/lib/labels';
 import type { PhysicianProfile, ProfileSession } from '@/lib/types';
-import { pickStored } from '@/lib/i18n/format';
+import { dateLocale, pickStored } from '@/lib/i18n/format';
 import { oversight } from '@/lib/i18n/messages/oversight';
 
 const m = oversight.lpdp;
@@ -93,7 +93,7 @@ export default function PhysicianProfilePage() {
                     <div className="min-w-0">
                       <p className="text-sm font-medium truncate" data-content>{s.chief_complaint || '—'}</p>
                       <p className="text-xs text-muted-foreground">
-                        {new Date(s.started_at).toLocaleDateString(lang === 'en' ? 'en-GB' : 'th-TH')} · {t(m.turns, { n: s.turn_count ?? 0 })} · {STATUS_MAP[s.status] ? t(STATUS_MAP[s.status]) : s.status}
+                        {new Date(s.started_at).toLocaleDateString(dateLocale(lang))} · {t(m.turns, { n: s.turn_count ?? 0 })} · {STATUS_MAP[s.status] ? t(STATUS_MAP[s.status]) : s.status}
                       </p>
                     </div>
                     <div className="text-right whitespace-nowrap text-sm">

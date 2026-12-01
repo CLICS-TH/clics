@@ -8,6 +8,7 @@ import { Skeleton } from '@/components/Skeleton';
 import { useIsMobile } from '@/components/ViewportProvider';
 import { oversight } from '@/lib/i18n/messages/oversight';
 import { useT } from '@/lib/i18n/use-t';
+import { dateLocale } from '@/lib/i18n/format';
 
 const m = oversight.ethics;
 
@@ -21,7 +22,7 @@ type LogResp = { events: Ev[]; total: number };
 export default function EthicsPage() {
   const router = useRouter();
   const mobile = useIsMobile();
-  const { t } = useT();
+  const { t, lang } = useT();
   const [log, setLog] = useState<LogResp | null>(null);
   useEffect(() => {
     const role = getUser()?.role;
@@ -44,7 +45,7 @@ export default function EthicsPage() {
           {log.events.map((e) => (
             <div key={e.id} className="rounded-xl border border-border p-4 space-y-1">
               <p className="font-mono text-sm break-all" data-content>{e.action}</p>
-              <p className="text-xs tabular-nums text-muted-foreground">{new Date(e.created_at).toLocaleString()}</p>
+              <p className="text-xs tabular-nums text-muted-foreground">{new Date(e.created_at).toLocaleString(dateLocale(lang))}</p>
               <p className="text-xs text-muted-foreground" data-content>
                 {e.actor_role ?? '—'}{e.target_type ? ` · ${e.target_type}:${e.target_id ?? ''}` : ''}
               </p>
@@ -66,7 +67,7 @@ export default function EthicsPage() {
             <tbody>
               {log.events.map((e) => (
                 <tr key={e.id} className="border-t">
-                  <td className="p-3 tabular-nums text-muted-foreground whitespace-nowrap">{new Date(e.created_at).toLocaleString()}</td>
+                  <td className="p-3 tabular-nums text-muted-foreground whitespace-nowrap">{new Date(e.created_at).toLocaleString(dateLocale(lang))}</td>
                   <td className="p-3" data-content>{e.actor_role ?? '—'}</td>
                   <td className="p-3 font-mono" data-content>{e.action}</td>
                   <td className="p-3 text-muted-foreground" data-content>{e.target_type ? `${e.target_type}:${e.target_id ?? ''}` : '—'}</td>

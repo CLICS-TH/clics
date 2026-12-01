@@ -30,6 +30,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { REPORT_REASON, REPORTED_REPLY_SIGNAL } from '@/lib/report-reasons';
 import { useT } from '@/lib/i18n/use-t';
+import { dateLocale } from '@/lib/i18n/format';
 import type { Msg } from '@/lib/i18n/types';
 import { oversight } from '@/lib/i18n/messages/oversight';
 import { shell } from '@/lib/i18n/messages/shell';
@@ -100,7 +101,7 @@ function ReportEvidence({ e }: { e: Record<string, unknown> }) {
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
               {typeof r.turn === 'number' ? t(m.replyN, { n: r.turn }) : t(m.replyUnknown)}
-              {r.reported_at ? ` · ${new Date(r.reported_at).toLocaleString(lang === 'en' ? 'en-GB' : 'th-TH')}` : ''}
+              {r.reported_at ? ` · ${new Date(r.reported_at).toLocaleString(dateLocale(lang))}` : ''}
             </p>
             {r.note ? (
               <p data-content className="mt-2 border-l-2 border-border pl-3 text-sm leading-relaxed whitespace-pre-wrap break-words text-foreground">
@@ -322,7 +323,7 @@ export default function IntegrityQueuePage() {
                 <Badge className={SEV[worst].cls}>{t(SEV[worst].label)}</Badge>
                 {r.is_test && <Badge variant="outline">{t(m.testBadge)}</Badge>}
                 <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-                  {t(m.turns, { n: r.turn_count ?? '—' })} · {r.ended_at ? new Date(r.ended_at).toLocaleDateString(lang === 'en' ? 'en-GB' : 'th-TH') : '—'}
+                  {t(m.turns, { n: r.turn_count ?? '—' })} · {r.ended_at ? new Date(r.ended_at).toLocaleDateString(dateLocale(lang)) : '—'}
                 </span>
               </div>
 

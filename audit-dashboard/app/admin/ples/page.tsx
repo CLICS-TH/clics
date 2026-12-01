@@ -12,7 +12,7 @@ import { PageIntro } from '@/components/PageIntro';
 import { useIsMobile } from '@/components/ViewportProvider';
 import { STATUS_MAP } from '@/lib/labels';
 import { BiLabel } from '@/components/BiLabel';
-import { pickStored } from '@/lib/i18n/format';
+import { dateLocale, pickStored } from '@/lib/i18n/format';
 import { oversight } from '@/lib/i18n/messages/oversight';
 import { tNow } from '@/lib/i18n/use-t';
 import { toast } from '@/components/Overlays';
@@ -91,7 +91,7 @@ function AdminClesContent() {
     const c = p.council_id ? councils[p.council_id] : null;
     return c ? <span data-content>{pickStored(lang, c.name_th, c.name_en)}</span> : '—';
   };
-  const dateOf = (iso: string) => new Date(iso).toLocaleDateString(lang === 'en' ? 'en-GB' : 'th-TH');
+  const dateOf = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(lang));
   const physicianName = (p: CleRow) => (p.professionals?.full_name_th ? <span data-content>{p.professionals.full_name_th}</span> : '—');
   const testMark = <span className="ml-2 text-xs uppercase tracking-wide text-muted-foreground border border-border rounded px-1">{t(m.testMark)}</span>;
 

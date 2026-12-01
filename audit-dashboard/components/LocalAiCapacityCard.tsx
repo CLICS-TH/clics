@@ -26,6 +26,8 @@ import { Skeleton } from '@/components/Skeleton';
 import { fmtTokens } from '@/lib/labels';
 import { ai } from '@/lib/i18n/messages/ai';
 import { tNow, useT } from '@/lib/i18n/use-t';
+import { dateLocale } from '@/lib/i18n/format';
+import { langSnapshot } from '@/lib/i18n/lang';
 import type { Msg } from '@/lib/i18n/types';
 import { type ApiResult, type EvalQueueStatus, type HealthDeep, type UsageSettings, formatApiError } from '@/lib/types';
 
@@ -106,7 +108,7 @@ function QueueNow() {
     )
     .then((q) => {
       setQueue(q);
-      setQueueAt(new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+      setQueueAt(new Date().toLocaleTimeString(dateLocale(langSnapshot()), { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
     }), []);
   useEffect(() => { void loadQueue(); }, [loadQueue]);
 

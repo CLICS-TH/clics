@@ -453,7 +453,7 @@ const mono = (v: string | null | undefined) => <span className="font-mono text-x
 const sha = (v: string | null | undefined) => <span className="font-mono text-xs" title={v ?? undefined}>{shortSha(v)}</span>;
 
 function LockBanner({ state }: { state: EvaluatorLockState }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const { locked_at, current, in_force } = state;
   if (in_force && current) {
     const env = Object.entries(current.environment ?? {});
@@ -479,7 +479,7 @@ function LockBanner({ state }: { state: EvaluatorLockState }) {
       <section aria-labelledby="lock-banner-h" className="rounded-lg border border-ok/40 p-4">
         <h2 id="lock-banner-h" className="flex items-center gap-2 font-sans text-base font-medium text-ok">
           <Lock className="size-4 shrink-0" aria-hidden="true" />
-          {t(b.lockedSince, { date: fmtDate(current.locked_at) })}
+          {t(b.lockedSince, { date: fmtDate(current.locked_at, lang) })}
         </h2>
         <dl className="mt-3 grid grid-cols-1 gap-x-4 gap-y-1 text-sm @min-[640px]:grid-cols-[max-content_minmax(0,1fr)]">
           {rows.map(([k, v]) => (
@@ -507,9 +507,9 @@ function LockBanner({ state }: { state: EvaluatorLockState }) {
           <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden="true" />
           <span>{t(b.noRecordTitle)}</span>
         </p>
-        <p className="mt-1 text-sm text-foreground">{t(b.noRecordBody, { date: fmtDate(locked_at) })}</p>
+        <p className="mt-1 text-sm text-foreground">{t(b.noRecordBody, { date: fmtDate(locked_at, lang) })}</p>
         {current && (
-          <p className="mt-1 text-sm text-foreground">{t(b.latestNotInForce, { date: fmtDate(current.locked_at) })}</p>
+          <p className="mt-1 text-sm text-foreground">{t(b.latestNotInForce, { date: fmtDate(current.locked_at, lang) })}</p>
         )}
       </section>
     );
@@ -519,7 +519,7 @@ function LockBanner({ state }: { state: EvaluatorLockState }) {
       <HelpCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       <span>
         {current
-          ? t(b.unlockedWithRecord, { date: fmtDate(current.locked_at) })
+          ? t(b.unlockedWithRecord, { date: fmtDate(current.locked_at, lang) })
           : t(b.unlocked)}
       </span>
     </p>
@@ -842,9 +842,9 @@ function DiffTable({ rows }: { rows: ManifestDiffRow[] }) {
 // ---- the result of a submit ------------------------------------------------------------------------
 
 function SubmitSuccess({ res }: { res: EvaluatorLockPostResult }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   return (
-    <StateMessage kind="notice" title={t(res_.lockedAt, { date: fmtDate(res.locked_at) })}>
+    <StateMessage kind="notice" title={t(res_.lockedAt, { date: fmtDate(res.locked_at, lang) })}>
       <p className="font-mono text-xs">manifest {shortSha(res.manifest_sha256)} · evaluator {shortSha(res.evaluator_sha256)}</p>
     </StateMessage>
   );
@@ -861,7 +861,7 @@ function unknownCause(t: T, res: EvaluatorLockPostResult): string {
 }
 
 function SubmitUnknown({ res, phase, lockedAt }: { res: EvaluatorLockPostResult; phase: UnknownPhase; lockedAt?: string | null }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const why = unknownCause(t, res);
   return (
     <StateMessage kind="notice" role="alert" title={t(OUTCOME_UNKNOWN)}>
@@ -870,7 +870,7 @@ function SubmitUnknown({ res, phase, lockedAt }: { res: EvaluatorLockPostResult;
       {phase === 'checking' && <p className="mt-2">{t(res_.checking)}</p>}
       {phase === 'new_lock' && (
         <>
-          <p className="mt-2 font-medium">{t(res_.newLock, { date: fmtDate(lockedAt) })}</p>
+          <p className="mt-2 font-medium">{t(res_.newLock, { date: fmtDate(lockedAt, lang) })}</p>
           <p className="mt-1">{t(res_.formCleared)}</p>
         </>
       )}
