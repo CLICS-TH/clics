@@ -61,7 +61,7 @@ There are exactly two ways in: sign yourself up with a Google account, or use an
 1. Choose your [[สภาวิชาชีพ / Professional council]]
 2. Medical Council only: choose your [[ระดับการฝึกอบรมสูงสุด / Highest medical training level]] — extern, intern, resident, fellow, or staff
 3. Choose your [[ความเชี่ยวชาญ / Specialty]] (the field is searchable)
-4. Press [[ดำเนินการต่อ / Continue]] — you will be taken straight to your home page
+4. Press [[ดำเนินการต่อ / Continue]] — you will be taken straight to the start screen
 
 ### Giving consent
 
@@ -80,7 +80,7 @@ For transparency: during the pilot, scores are **research data** used to calibra
 
 ## identity | Verifying your professional identity
 
-The research protocol requires your identity to be verified before your first episode, using your national ID together with your medical licence number. Press [[~ ยืนยันตัวตน / Identity]] in the top bar.
+The research protocol requires your identity to be verified before your first episode, using your national ID together with your medical licence number. Press [[~ ยืนยันตัวตน / Identity]] in the sidebar.
 
 1. Enter your [[เลขประจำตัวประชาชน / National ID (13 digits)]] — the number is checked for validity as you type
 2. Enter your [[เลขที่ใบอนุญาตประกอบวิชาชีพเวชกรรม / Medical licence number]]
@@ -98,17 +98,23 @@ Your national ID is encrypted, stored separately from the research data, never s
 When identity verification is switched on, you cannot start a new episode until your status is verified. If pressing start produces an error message you cannot make sense of, come back and check your status here.
 :::
 
-## dashboard | Your home page
+## dashboard | Finding your way around
 
-After signing in you land on your **home page**, which gathers everything in one place. The top menu holds [[~ หน้าหลัก / Home]] · [[~ ความก้าวหน้า / Progress]] · [[~ ยืนยันตัวตน / Identity]] · [[~ การรับเงิน / Payments]] · [[~ ออกจากระบบ / Logout]]
+After signing in you land on the **start screen**, where a new PLE begins. Every signed-in page carries the same **sidebar** on the left, and everything else is reached from it.
 
-![A physician's home page](img/dashboard.png "The home page — your episodes, your folders, and the button that starts a new one")
+### The sidebar
 
-- **AI allowance bar** — how much of your AI budget remains, as a percentage. Each participant has their own budget, for fairness.
-- **Statistics** — press [[~ แสดงสถิติ / Show stats]] to see your total episodes, how many passed, and your latest score. Your choice is remembered.
-- **Folders** — group your episodes into categories, rename them, and move episodes between them.
-- **Your episodes** — all of them, with status (in progress / passed / failed / under review).
-- **Link a Google account** — if your account is not yet linked to Google, a button offers to link it, which makes signing in easier next time.
+From top to bottom:
+
+- **New PLE** — [[เริ่ม PLE ใหม่ / New PLE]] takes you to the start screen.
+- **Search** — type in [[~ ค้นหาประวัติ / Search history]] to narrow the list by title or chief complaint.
+- **History** — under [[~ ประวัติ / History]] are all your PLEs, grouped by folder and marked [[~ เปิดอยู่ / Open]] or [[~ สิ้นสุดแล้ว / Ended]]. Press one to go back to it. Scores are not shown here; they are on the result and progress pages.
+- **A PLE's menu** — the three-dot button beside each PLE offers [[~ เปลี่ยนชื่อ / Rename]], [[~ ย้ายโฟลเดอร์ / Move to folder]] and [[~ ลบ / Delete]]. Deleting asks you to confirm and cannot be undone.
+- **Folders** — press [[~ โฟลเดอร์ใหม่ / New folder]], type a name, then [[~ สร้าง / Create]]. A folder's own three-dot button offers [[~ เปลี่ยนชื่อ / Rename]] and [[~ ลบโฟลเดอร์ / Delete folder]]. Deleting a folder keeps its PLEs and moves them to [[~ ไม่จัดหมวด / Uncategorized]], which is also where a new PLE starts.
+- **Section links** — [[~ ความก้าวหน้า / Progress]] · [[~ ยืนยันตัวตน / Identity]] · [[~ การรับเงิน / Payments]] · [[~ คู่มือ / Manual]]
+- **Profile menu** — your name at the bottom left opens it: the colour theme (system, light or dark), how much of your AI allowance you have used as a percentage, and [[~ ออกจากระบบ / Logout]]. If your account is not yet linked to Google, [[~ เชื่อมบัญชี Google / Link Google account]] appears here too.
+
+On a phone the sidebar stays closed: the menu button at the top left opens it as a drawer over the page. On a computer the button at the top of the sidebar collapses it to a narrow strip and expands it again, and your choice is remembered.
 
 ::: warn Three things the screen does not warn you about in advance
 The system does not flag these in advance, and each of them is easy to mistake for a fault.
@@ -122,10 +128,16 @@ The system does not flag these in advance, and each of them is easy to mistake f
 
 ### Starting a new episode
 
-1. Press [[+ เริ่ม Professional Learning Episode ใหม่]] on your home page
-2. Choose a [[~ โฟลเดอร์ / Folder]] (or leave it uncategorised)
-3. Enter the [[อาการสำคัญ / Chief Complaint]] — for example "a patient presenting with chest pain". **Use a hypothetical case; never a patient's name.**
-4. Press [[เริ่มการสนทนา / Start Session]] and the conversation opens
+The start screen greets you by name and has one box.
+
+1. Press [[เริ่ม PLE ใหม่ / New PLE]] in the sidebar (after signing in you are already there)
+2. Type the [[อาการสำคัญ / Chief Complaint]] in the box, up to 500 characters — for example "a patient presenting with chest pain". **Use a hypothetical case; never a patient's name.**
+3. For a starting point, press one of the three sentence frames under the box. It fills the box with a sentence that has blanks for you to complete, and sends nothing.
+4. Press the arrow button in the box. The PLE is created and the conversation opens.
+
+On a computer, Enter starts the conversation and Shift+Enter adds a line. On a phone or tablet, Enter adds a line and only the arrow button starts.
+
+If you have not yet given consent, the consent panel opens on this screen. If a PLE cannot be started, the reason appears under the box — for example your identity is not yet verified, your AI allowance is used up, or you have completed every episode in the study.
 
 ::: warn Privacy warning
 The chief-complaint field and every message in the conversation must describe a case that cannot be traced to a patient.
@@ -139,7 +151,11 @@ You reason through the case with the AI — asking questions, testing ideas, and
 
 - **Sources** — every AI reply carries at least one citation; press it to search further
 - **A question for you** — the AI will sometimes ask you something back, to push your reasoning
-- **Sending a message** — type and press Enter (Shift+Enter for a new line)
+- **The case** — your chief complaint sits in a case card above the conversation; it is not one of the messages
+- **Sending a message** — on a computer, press Enter (Shift+Enter for a new line); on a phone or tablet, Enter adds a line and only the Send button sends
+- **While you wait** — a thinking indicator shows until the reply starts to appear
+- **Under each AI reply** — copy it, report it, or give it a thumbs up or thumbs down, which you can change or take back
+- **Code** — each code block has its own copy button
 - **Pausing** — press [[~ พักไว้ / Pause]] to save and return later
 - **Progress** — the time, exchange and depth gauges show how close you are to the thresholds
 
@@ -184,7 +200,7 @@ For impartiality, your score may **not appear immediately**. The result page wil
 :::
 
 ::: note The page stops checking after about three minutes
-It refreshes itself for roughly three minutes and then stops. **If you have left it open longer than that and nothing has changed, reload the page** — it is not stuck. While a score is held, that episode also stays off your progress chart and out of "latest score" on your home page.
+It refreshes itself for roughly three minutes and then stops. **If you have left it open longer than that and nothing has changed, reload the page** — it is not stuck. While a score is held, that episode also stays off your progress chart.
 :::
 
 If an episode does not meet the entry criteria it will show [[~ ไม่ผ่าน PLE / Failed]] or [[~ รอตรวจสอบ / Under Review]], together with the results of all six screening criteria.
@@ -217,7 +233,7 @@ Say how the patient's age or comorbidity changes your decision · never accept a
 
 ### Tracking your progress
 
-Press [[~ ความก้าวหน้า / Progress]] to see your PIS-7 scores over time, with your latest score and the change against the one before (▲/▼).
+Press [[~ ความก้าวหน้า / Progress]] in the sidebar to see your PIS-7 scores over time, with your latest score and the change against the one before (▲/▼).
 
 ![The progress chart](img/progress.png "The progress page — your PIS-7 score over time")
 
@@ -225,7 +241,7 @@ An episode still awaiting expert review does not yet appear on the chart.
 
 ### Receiving compensation
 
-Press [[~ การรับเงิน / Payments]] to enter your bank details. You are compensated per completed episode during the pilot.
+Press [[~ การรับเงิน / Payments]] in the sidebar to enter your bank details. You are compensated per completed episode during the pilot.
 
 1. Enter the [[ชื่อบัญชี / Account name]]
 2. Enter the [[ธนาคาร / Bank]]
@@ -260,7 +276,7 @@ Time is counted only while the window is actually in front of you, and it pauses
 
 ### What is the acceptability questionnaire
 
-Once you have completed at least one episode, your home page will invite you to answer a short, one-time questionnaire — about ten minutes — on how acceptable you found the system, the time it took, and how your data was handled.
+Once you have completed at least one episode, the start screen will invite you to answer a short, one-time questionnaire — about ten minutes — on how acceptable you found the system, the time it took, and how your data was handled.
 
 Press [[ส่งแบบสอบถาม / Submit]] when you are done, or [[~ ไม่ตอบแบบสอบถาม / Decline]] at any point. It is entirely voluntary: skip any item, or decline altogether, with no effect on your rights.
 
