@@ -41,24 +41,109 @@ So the move runs like this:
 | The nightly backup: its `pgpass`, keys and cron | CME, as root | *Nightly backup* |
 | The restore drill that counts | the key holder, on a third machine CME names | *Restore drill* |
 
-Still open with CME:
+Decided by CME (28 Nov 2026):
 
 - **D6 and the restore.** The restore creates every table in `public`, which is DDL, and D6 tests refusals
-  on those tables, so "D6 before any DDL" cannot hold for the restore itself. Which comes first is CME's
-  call.
-- **What the restore runs as the superuser.** The restore stream is SQL that comes from the source (Supabase
-  today), and the data host's superuser runs it. A `CHECK` constraint, an expression index, a generated
-  column or a materialized view that calls a function runs that function while the rows load, with the
-  superuser's rights, and a superuser can run programs inside the data host's container (`COPY ... TO
-  PROGRAM`). So whoever can change the source's schema could run code in that container, on cme-dev,
-  during the window. Today the source's
-  schema is CLICS's own migrations, reviewed on main. Two ways to close it, CME's choice: a preflight check
-  that refuses a source with any such object outside the list the migrations make, or a restore role that
-  is not a superuser (the stream's `session_replication_role` then needs `GRANT SET ON PARAMETER`).
+  on those tables, so "D6 before any DDL" cannot hold for the restore itself. The evaluation restores a
+  copy into `clics_mentor` and runs D6 on it; the real move goes ahead only once D6 passes there. On the
+  move day D6 runs again before users are let in, and a failure means going back to Supabase. A
+  schema-only dump goes to CME's review branch before that day.
+- **What the restore runs as the superuser:** a preflight guard, not a restore role that is not a
+  superuser. The guard refuses objects outside the reviewed schema (the schema pin) and blocks
+  `COPY ... TO PROGRAM` (*What the restore runs*).
 - **The nightly backup's `pgpass`.** It is a password file, for `clics_backup` (reads every row, writes
-  none), because a nightly job has nobody at a terminal (*Nightly backup*). Whether that is allowed, or the
-  backup takes another form, is CME's call. vm1's env files (`backend.env` and the rest) hold the services'
+  none), because a nightly job has nobody at a terminal (*Nightly backup*): on vm1, at
+  `/opt/clics/backup/pgpass` (root, 600). vm1's env files (`backend.env` and the rest) hold the services'
   secrets the same way; they sit in the `clics`-owned env directory the rules already provide for.
+
+## What the restore runs
+
+The restore stream is SQL made from Supabase's catalog, and the data host's superuser runs it. `pg_dump`
+writes it, so it carries no statement of the source's choosing; what does run is code the load evaluates:
+a `CHECK` constraint (a table's or a domain's) on each row, an index's expression or predicate, a generated
+column, a partition key, a materialized view's query, a type's own input function. After the load the
+superuser runs source code too: the verify report calls `audit_log_verify()` and `postgrest_exposure()`,
+and `roles.sql` calls `postgrest_exposure()`. A superuser's call can reach outside the database
+(`lo_export` writes a file, `pg_read_file` reads one, `COPY ... TO PROGRAM` runs a program in the data
+host's container), so without checks whoever could change Supabase's schema could run code on the data
+host. Three checks hold the move to what CME reviewed:
+
+- **The schema pin.** `move.sh schema` prints the `public` schema the restore creates, with no rows, and
+  at its top a schema pin. The pin is one sha256 over these definitions in `public`, as the server prints
+  them: functions of every kind (a function's body, settings and `SECURITY DEFINER` flag included),
+  relations with their options, columns with types and defaults, sequences, constraints, indexes,
+  triggers, rules, views, policies, statistics, types, enum labels, operators, collations, text search
+  objects and extensions. Grants and owners are not in it: the verify report compares grants, and the
+  restore sets no owner. Operator classes and families are not in it either; making one takes a
+  superuser, and the guard refuses an index that uses one.
+  - That file goes to CME's review branch. Before CME writes its pin into `db-move.conf` as
+    `RESTORE_SCHEMA_PIN`, CME can check that the pin belongs to the DDL in the file (*Checking a schema
+    file's pin* below).
+  - The preflight refuses a source whose pin differs. The move checks it again inside the snapshot the
+    dump reads. So an object made after the review, or a function body changed after it, stops the move.
+    A legitimate migration after the review means a new schema file, a new review and a new pin.
+  - PostgreSQL prints definitions from the live catalog, not from the dump's snapshot. `pg_dump` does
+    the same for indexes, constraints, triggers and policies. So the move also checks that no catalog row
+    in `public` changed since its snapshot: once after the pin, and again at the end of the stream, before
+    the commit. A change in between stops the move with nothing committed.
+- **The restore guard** (`restore_guard_sql` in `move.sh`) runs at the preflight and again in the move's
+  snapshot. It refuses a source that has any of these, and names each one:
+  - a load-time expression that calls a function or operator that is not `IMMUTABLE`, or is neither built
+    in nor an extension's (every built-in that reaches outside the database is `VOLATILE`);
+  - a function in `public` in a language other than `sql` or `plpgsql`;
+  - an index operator class, or a base or range type, that is neither built in nor an extension's;
+  - a materialized view, a foreign table, a partitioned table or a partition;
+  - an extension in `public` other than `vector`. This list is `RESTORE_EXTENSIONS`, which `run-move.sh`
+    does not pass, so on vm1 it is `vector`.
+
+  Production had none of them on 2026-11-30: its 99 load-time expressions call 14 functions, all
+  `IMMUTABLE` built-ins. The guard keeps what the load evaluates down to built-ins. The pin keeps
+  everything else the superuser later runs (the verify calls, triggers, `SECURITY DEFINER` functions) to
+  reviewed code.
+- **The load** (`guard_stream`, in front of `psql` for `move`, `load` and the restore drill) puts `psql`
+  in restricted mode first (`\restrict` with a key of its own, never lifted). From then on `psql` refuses
+  every meta-command, including one that comes later on a line (`select 1; \! cmd`). The filter refuses:
+  - a `COPY` other than `COPY name (columns) FROM stdin;`;
+  - a line that starts with a meta-command (`pg_dump`'s own `\restrict` and `\unrestrict` are dropped);
+  - `TO` or `FROM PROGRAM` anywhere on a line;
+  - the server file and program functions, by name.
+
+  Rows between a `COPY` and its `\.` pass as data. A refused line never reaches `psql`, and the
+  transaction ends without its commit, so nothing stays. This checks the shape of `pg_dump`'s output. A
+  stream written by hand can still build a statement out of string pieces, so `load` and the drill trust
+  only a stream from `move.sh` itself (a backup restores into a throwaway drill database only).
+
+The guard does not list column defaults (the dump's `COPY` names every column, so no default runs),
+triggers or rules (made after the data), or policies (a superuser bypasses them). The pin covers them all.
+A migration that needs something the guard refuses changes the guard in the same reviewed change.
+
+### Checking a schema file's pin
+
+The pin is printed by whoever runs `schema`. To check that it belongs to the DDL in the file, restore the
+file into a scratch database of the source's major version (PostgreSQL 17 today; 18 prints some
+constraints differently) and let `move.sh pin` compute the pin there. The `supabase/postgres:17.6.1.136`
+image already on vm1 has the roles and `vector`. With the file at `schema.sql` and `move.sh` beside it:
+
+```bash
+docker run -d --name clics-pin-check --log-driver none -e POSTGRES_PASSWORD="$(openssl rand -hex 16)" \
+  supabase/postgres:17.6.1.136
+until docker exec clics-pin-check psql -U supabase_admin -d postgres -Atqc 'select 1' >/dev/null 2>&1; do sleep 2; done
+docker exec clics-pin-check psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -q \
+  -c 'create extension if not exists vector with schema public'
+docker exec -i clics-pin-check psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -q < schema.sql
+docker exec -i -e SRC_FROM=data-host -e CLICS_DATA_HOST=/var/run/postgresql -e CLICS_DATA_SSLMODE=disable \
+  -e CLICS_DATA_PLAINTEXT_OK=1 clics-pin-check bash -s pin < move.sh
+docker rm -f clics-pin-check
+```
+
+The printed pin must equal the file's third line. Only then does it go into `db-move.conf`.
+
+### What the checks do not change
+
+`--no-owner` makes the restoring superuser the owner of every object.
+A `SECURITY DEFINER` function (`audit_log_chain()`, `get_my_role()`) then runs as a
+superuser after the move. On Supabase it runs as `postgres`, which is not one. The code is the reviewed
+code, but a flaw in it would reach further on the data host.
 
 ## What the move does
 
@@ -73,7 +158,9 @@ version (`CLICS_PG_IMAGE` in `db-move.conf`, so its `pg_dump` is not older than 
    extension Supabase keeps in `public` (today `vector`), `auth.uid()` and `auth.role()`, and every column
    of Supabase's moved `auth` tables (pg_dump writes each column even of an empty table, so one the
    target's GoTrue lacks stops the load); each missing one is named. `pg_dump` is not older than Supabase. The source has `booth_plays`, `booth_sort_memos`
-   and `booth_event_purges`, and an audit chain (see below).
+   and `booth_event_purges`, and an audit chain (see below). Nothing the load would run as the superuser
+   goes beyond `IMMUTABLE` built-ins, and the schema pin is `RESTORE_SCHEMA_PIN` (*What the restore
+   runs*). The move checks both again inside its snapshot, the moment the dump copies.
 2. **One snapshot, one stream, one transaction.** `move.sh` exports one snapshot of Supabase and holds it
    open; the dump and the report both read that moment, so a write to Supabase during the move (a browser
    refreshing its token, say) can neither split the dump nor make the report differ. `pg_dump` of `auth`
@@ -155,7 +242,10 @@ With neither, the preflight stops: `AUDIT_CHAIN=required` refuses a source witho
    CLICS_DATA_USER=postgres
    CLICS_DATA_SSLMODE=verify-full
    CLICS_DATA_SSLROOTCERT=/etc/clics/data-ca.crt
+   RESTORE_SCHEMA_PIN=PIN_FROM_THE_REVIEWED_SCHEMA_FILE
    ```
+   `RESTORE_SCHEMA_PIN` is the 64-character value on the third line of the schema file CME reviewed on its
+   branch (`-- Schema pin (RESTORE_SCHEMA_PIN): ...`), once *Checking a schema file's pin* gives the same.
    `CLICS_PG_IMAGE` is an image with bash, psql and pg_dump of the data host's major version (the data
    host's base, `../../data-host/Dockerfile`; `supabase/postgres:17.6.1.136` for an image data host). CME
    pulls it on vm1 and checks it: `docker run --rm --entrypoint pg_dump IMAGE --version`. The data host's
