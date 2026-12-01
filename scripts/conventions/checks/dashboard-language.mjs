@@ -1,28 +1,25 @@
 // audit-dashboard language (every dashboard route). Rows: docs/convention-checklist.md, ids dashboard-language/*.
 // The interface is audit-dashboard/lib/i18n (the store on <html lang>, the dictionary) and the switch in the
 // profile menu (components/Toggles.tsx LanguageToggle). The walk uses dashboard-shell's route table, so a route
-// on disk that the table lacks fails here too.
+// on disk that the table lacks fails here too. It reads each page with no data and with the populated bodies
+// of fixtures/dashboard.mjs, whose stored values are Thai.
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { PENDING } from '../lib/checklist.mjs';
-import { routeTable, openAs, shellApi, SIGNED_OUT } from './dashboard-shell.mjs';
-
-// ---------------------------------------------------------------------------------------------------------
-// #551 SWITCH. false while the page workers convert the remaining routes: the three rows stay `pending #551`
-// in docs/convention-checklist.md and the runner skips them. Set to true in the same change that marks those
-// rows `active`; the runner refuses one without the other.
-const READY = false;
-// ---------------------------------------------------------------------------------------------------------
+import { FLOORS } from '../lib/floors.mjs';
+import { routeTable, openAs, shellApi, SHAPES, SIGNED_OUT } from './dashboard-shell.mjs';
+import { FIXTURES, FIXTURE_HEADERS, SCORED_FIXTURES } from '../fixtures/dashboard.mjs';
 
 // What counts as Thai script is the dashboard's own rule (audit-dashboard/lib/i18n/thai.ts), read from its
-// source so the scan, the jest guard and lib/server-message.ts cannot drift apart.
-const THAI_RANGE = (() => {
+// source so the scan, the jest guard and lib/server-message.ts cannot drift apart. Read on first use.
+let range = null;
+function thaiRange() {
+  if (range) return range;
   const src = readFileSync(new URL('../../../audit-dashboard/lib/i18n/thai.ts', import.meta.url), 'utf8');
   const m = /export const THAI_RANGE = '([^']+)';/.exec(src);
   if (!m) throw new Error('audit-dashboard/lib/i18n/thai.ts exports no one-line THAI_RANGE string');
-  return m[1].replace(/\\\\/g, '\\');
-})();
-const THAI = new RegExp(`[${THAI_RANGE}]`);
+  return (range = m[1].replace(/\\\\/g, '\\'));
+}
+const hasThai = (s) => new RegExp(`[${thaiRange()}]`).test(s);
 
 const LANG_KEY = 'clics_lang';
 const LEGACY_KEY = 'clics_manual_lang';
@@ -32,6 +29,7 @@ const settle = (ms = 500) => new Promise((r) => setTimeout(r, ms));
 // How each signed-out page is opened for the walk. `/` only redirects to /login. /login without a session
 // leaves for the Portal at once, so it is read in the state that stays: a stored token the API does not accept
 // (the stub answers /auth/me with {}), which draws the page's sign-in error. /manual is public as well.
+const SCORED_ROUTES = Object.freeze(['/auditor/ples/[id]', '/auditor/booth/[id]']);
 const SIGNED_OUT_VIEW = Object.freeze({
   '/': null,
   '/login': { path: '/login', signedIn: true },
@@ -47,8 +45,106 @@ async function pages() {
   const unknown = SIGNED_OUT.filter((r) => !(r in SIGNED_OUT_VIEW));
   if (unknown.length) throw new Error(`signed-out route(s) with no view in checks/dashboard-language.mjs: ${unknown.join(', ')}`);
   const signedOut = SIGNED_OUT.filter((r) => SIGNED_OUT_VIEW[r]).map((route) => ({ route, ...SIGNED_OUT_VIEW[route], shell: false }));
-  return [...signedIn, ...signedOut, ...PUBLIC_EXTRA.map((p) => ({ ...p, shell: false }))];
+  // The two scoring pages once the score is in: the comparison, the peer average and the discussion.
+  const scored = signedIn.filter((p) => SCORED_ROUTES.includes(p.route)).map((p) => ({ ...p, route: `${p.route} (scored)`, data: 'scored' }));
+  if (scored.length !== SCORED_ROUTES.length) throw new Error(`a scored route is missing from the route table: ${SCORED_ROUTES.join(', ')}`);
+  return [...signedIn, ...scored, ...signedOut, ...PUBLIC_EXTRA.map((p) => ({ ...p, shell: false }))];
 }
+
+// The stub for the walk. `state.data` picks the bodies: 'empty' is the shell walk's (a page with no rows),
+// 'rows' the populated fixtures, 'scored' those with the two scoring pages after their score.
+function walkApi(dashboard, state) {
+  dashboard.setApi((req, res, path) => {
+    const rows = state.data !== 'empty';
+    const body = state.data === 'scored' && path in SCORED_FIXTURES ? SCORED_FIXTURES[path]
+      : rows && path in FIXTURES ? FIXTURES[path]
+      : path in SHAPES ? SHAPES[path] : {};
+    res.writeHead(200, { 'content-type': 'application/json', ...(rows ? FIXTURE_HEADERS[path] : null) });
+    res.end(JSON.stringify(body));
+  });
+}
+
+// `work` over every item, `size` at a time.
+async function pool(items, work, size = 6) {
+  const queue = [...items];
+  await Promise.all(Array.from({ length: Math.min(size, queue.length) }, async () => {
+    for (let item = queue.shift(); item; item = queue.shift()) await work(item);
+  }));
+}
+
+// Resolves once the page has had no API request in flight for `idle` ms: its data is in and drawn. A request
+// cut off by a reload reports nothing, so a navigation starts the count again.
+function watchRequests(page) {
+  const open = new Set();
+  let last = Date.now();
+  const done = (r) => { open.delete(r); last = Date.now(); };
+  page.on('request', (r) => { if (/^(fetch|xhr)$/.test(r.resourceType())) { open.add(r); last = Date.now(); } });
+  page.on('requestfinished', done);
+  page.on('requestfailed', done);
+  page.on('framenavigated', (f) => { if (f === page.mainFrame()) { open.clear(); last = Date.now(); } });
+  return async (idle = 250, timeout = 8000) => {
+    for (const t0 = Date.now(); (open.size > 0 || Date.now() - last < idle) && Date.now() - t0 < timeout;) await settle(40);
+  };
+}
+
+// Runs in the page at 320px: what a longer label breaks. The document must not scroll sideways, no button's
+// or sidebar link's label may take two lines, and no text may be under the micro floor. A label is the one
+// run of text a boxed control holds: a row that lists several values, a link drawn as plain text and stored
+// content (data-content) may wrap like the text they are. `within` limits the label rule to one part of the page.
+function layoutPage({ floors, within = 'body' }) {
+  const shown = (el) => el.checkVisibility({ checkVisibilityCSS: true, visibilityProperty: true });
+  const name = (el) => `<${el.tagName.toLowerCase()}> "${(el.textContent || el.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').slice(0, 40)}"`;
+  const out = [];
+  const vw = document.documentElement.clientWidth;
+  if (document.documentElement.scrollWidth > vw + 1) {
+    // The widest things that are not inside their own scroll box.
+    const scrolls = (el) => { for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) { if (/(auto|scroll|hidden|clip)/.test(getComputedStyle(a).overflowX)) return true; } return false; };
+    const wide = [...document.body.querySelectorAll('*')].filter((el) => shown(el) && el.getBoundingClientRect().right > vw + 1 && !scrolls(el)).slice(0, 3).map(name);
+    out.push(`the page scrolls sideways (${document.documentElement.scrollWidth}px in ${vw}px): ${wide.join(', ')}`);
+  }
+  const lines = (node) => {
+    const r = document.createRange();
+    r.selectNodeContents(node);
+    return new Set([...r.getClientRects()].filter((b) => b.width > 1).map((b) => Math.round(b.top / 4))).size;
+  };
+  const boxed = (el) => { const c = getComputedStyle(el); return parseFloat(c.borderTopWidth) > 0 || !/^(transparent|rgba\(0, 0, 0, 0\))$/.test(c.backgroundColor); };
+  for (const el of document.querySelector(within)?.querySelectorAll('button, [role=button], a[data-slot=button], [data-sidebar] a[href]') ?? []) {
+    if (!shown(el)) continue;
+    const runs = [];
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) if (n.nodeValue.trim() && shown(n.parentElement)) runs.push(n);
+    if (runs.length !== 1 || runs[0].parentElement.closest('[data-content]')) continue;
+    if (!el.matches('[data-sidebar] a[href]') && !boxed(el)) continue;
+    if (lines(runs[0]) > 1) out.push(`label wraps to ${lines(runs[0])} lines: ${name(el)}`);
+  }
+  const small = new Set();
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    const el = n.parentElement;
+    if (!n.nodeValue.trim() || !el || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|OPTION)$/.test(el.tagName) || !shown(el)) continue;
+    const size = parseFloat(getComputedStyle(el).fontSize);
+    if (size < floors.micro) small.add(`text under ${floors.micro}px (${size}px): "${n.nodeValue.trim().slice(0, 30)}"`);
+  }
+  return [...out, ...small];
+}
+
+// The language controls at 320px, each a 44px target: the profile menu's switch (in the drawer) and the
+// manual's own pair. With the drawer open its links are measured for wrapping too. Returns what fails.
+async function switchTargets(page, p, floors) {
+  const out = [];
+  const sel = p.shell ? '[role=dialog] [data-profile-menu] button[data-lang-switch]' : 'button[data-set-lang]';
+  if (p.shell) {
+    await page.locator('button[data-shell-open]').click();
+    await page.locator('[role=dialog] [data-profile-menu] button[aria-expanded]').click();
+    await page.locator(sel).waitFor({ timeout: 5000 });
+    out.push(...(await page.evaluate(layoutPage, { floors, within: '[role=dialog]' })).filter((f) => /wraps/.test(f)).map((f) => `sidebar open: ${f}`));
+  }
+  const boxes = await page.locator(sel).evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
+  if (p.shell && boxes.length !== 1) out.push(`${boxes.length} language switches in the open profile menu`);
+  for (const [w, h] of boxes) if (w < floors.touch || h < floors.touch) out.push(`language control is ${w}x${h}px, under the ${floors.touch}px target`);
+  return out;
+}
+
 
 // Runs in the page before any of its scripts, on every document of the context: the stored language (null
 // leaves storage alone), then a recorder that reads the page before each frame is painted and keeps every
@@ -81,25 +177,36 @@ function initScript({ lang, key, record, range }) {
 
 // Runs in the page: what a reader of the other language would meet. mode 'en' reports any Thai-script character;
 // mode 'th' reports a stacked pair (`<Thai> / <Latin word>` or `<Latin word> / <Thai>`). It reads visible text
-// nodes and the aria-label, title, placeholder and alt of visible elements, and skips stored content: anything
-// inside an element carrying data-content.
+// nodes, the aria-label, title, placeholder and alt of visible elements, and the value of visible text fields.
+// Stored content is skipped: anything inside an element carrying data-content. On a form field the marker covers
+// the field's value only, so its label and placeholder are still read.
 function scanPage(mode, range) {
   const THAI = new RegExp(`[${range}]`);
   const PAIR = [new RegExp(`[${range}][^/]* / [^/${range}]*[A-Za-z]{3,}`), new RegExp(`[A-Za-z]{3,}[^/${range}]* / [^/]*[${range}]`)];
   const bad = mode === 'en' ? (s) => THAI.test(s) : (s) => PAIR.some((re) => re.test(s));
   const shown = (el) => el.checkVisibility({ checkVisibilityCSS: true, visibilityProperty: true });
-  const skip = (el) => !el || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(el.tagName) || !!el.closest('[data-content]') || !shown(el);
+  const dead = (el) => !el || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(el.tagName) || !shown(el);
+  const stored = (el) => !!el.closest('[data-content]');
+  const field = (el) => /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
+  const cut = (s) => s.replace(/\s+/g, ' ').slice(0, 80);
   const out = new Set();
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = w.nextNode(); n; n = w.nextNode()) {
     const s = n.nodeValue.trim();
-    if (s && bad(s) && !skip(n.parentElement)) out.add(s.replace(/\s+/g, ' ').slice(0, 80));
+    const el = n.parentElement;
+    // A textarea's text node is its first value; the field loop below reads the value it holds now.
+    if (s && bad(s) && !dead(el) && el.tagName !== 'TEXTAREA' && !stored(el)) out.add(cut(s));
   }
   for (const attr of ['aria-label', 'title', 'placeholder', 'alt']) {
     for (const el of document.querySelectorAll(`[${attr}]`)) {
       const s = (el.getAttribute(attr) || '').trim();
-      if (s && bad(s) && !skip(el)) out.add(`[${attr}] ${s.replace(/\s+/g, ' ').slice(0, 80)}`);
+      const skipped = field(el) ? !!el.parentElement?.closest('[data-content]') : stored(el);
+      if (s && bad(s) && !dead(el) && !skipped) out.add(`[${attr}] ${cut(s)}`);
     }
+  }
+  for (const el of document.querySelectorAll('textarea, input:not([type]), input[type=text], input[type=search], input[type=email], input[type=url], input[type=tel]')) {
+    const s = (el.value || '').trim();
+    if (s && bad(s) && !dead(el) && !stored(el)) out.add(`[value] ${cut(s)}`);
   }
   return [...out];
 }
@@ -112,14 +219,15 @@ async function scanProven(page, mode, route) {
     // eslint-disable-next-line no-new-func
     const scan = new Function(`return (${fn})`)();
     const holder = document.createElement('div');
-    holder.innerHTML = `<span>${probe} plain</span><span data-content>${probe} stored</span><i aria-label="${probe} attr">x</i><b data-content aria-label="${probe} stored-attr">x</b>`;
+    holder.innerHTML = `<span>${probe} plain</span><span data-content>${probe} stored</span><i aria-label="${probe} attr">x</i><b data-content aria-label="${probe} stored-attr">x</b>`
+      + `<input value="${probe} typed"><input data-content value="${probe} stored-value" placeholder="${probe} hint">`;
     document.body.appendChild(holder);
     const found = scan(mode, range);
     holder.remove();
     return { found, clean: scan(mode, range) };
-  }, [scanPage.toString(), mode, probe, THAI_RANGE]);
+  }, [scanPage.toString(), mode, probe, thaiRange()]);
   const has = (s) => seen.found.some((f) => f.includes(s));
-  if (!has(`${probe} plain`) || !has(`${probe} attr`)) throw new Error(`${route}: the scanner missed an unmarked ${mode === 'en' ? 'Thai' : 'stacked'} probe (fail-closed self-test)`);
+  if (!has(`${probe} plain`) || !has(`${probe} attr`) || !has(`${probe} typed`) || !has(`${probe} hint`)) throw new Error(`${route}: the scanner missed an unmarked ${mode === 'en' ? 'Thai' : 'stacked'} probe (fail-closed self-test)`);
   if (has('stored')) throw new Error(`${route}: the scanner reported a probe inside [data-content] (fail-closed self-test)`);
   return seen.clean;
 }
@@ -130,7 +238,7 @@ async function openPage(dashboard, p, { lang = null, record = false } = {}) {
     ? await openAs(dashboard, p.path, { as: p.as })
     : await dashboard.open(p.path, { signedIn: p.signedIn });
   if (lang || record) {
-    await page.context().addInitScript(initScript, { lang, key: LANG_KEY, record, range: THAI_RANGE });
+    await page.context().addInitScript(initScript, { lang, key: LANG_KEY, record, range: thaiRange() });
     await page.reload({ waitUntil: 'load' });
     if (p.shell) await page.locator(SHELL).first().waitFor({ timeout: 10000 });
   }
@@ -149,30 +257,68 @@ function watchConsole(page) {
 }
 
 // Shell wording a check can tell the language by, without naming it: the sidebar's links and the sign-out row.
-const shellHasThai = async (page) => THAI.test(await page.evaluate(() =>
+const shellHasThai = async (page) => hasThai(await page.evaluate(() =>
   [...document.querySelectorAll('[data-sidebar] a[href], [data-sidebar] [role=group] p')].map((e) => e.textContent).join(' ')));
 
 const fmt = (offenders) => offenders.map(([route, texts]) => `${route} (${texts.length}): ${texts.slice(0, 4).map((t) => `"${t}"`).join(', ')}${texts.length > 4 ? ', …' : ''}`).join('; ');
 
 export const checks = {
   // Every page, both ways: read in English it holds no Thai outside stored content; read in Thai no label is
-  // a stacked pair. Every page is opened before failing, so one run names every offender.
+  // a stacked pair. Each page is read with no data and with populated data at 1280px, and with populated data
+  // at 320px, where the longer language must also fit: no sideways scroll, no wrapped button or sidebar label.
+  // Every view is opened before failing, so one run names every offender.
   'dashboard-language/one-language': async ({ dashboard }) => {
-    shellApi(dashboard);
+    const state = { data: 'empty' };
+    walkApi(dashboard, state);
+    const all = await pages();
     const offenders = [];
-    for (const p of await pages()) {
-      for (const [mode, lang] of [['en', 'en'], ['th', null]]) {
-        let found;
+    // The stub answers one kind of body at a time, so the walk goes kind by kind, several pages at once.
+    const passes = [
+      ['empty', all.filter((p) => !p.data), [1280]],
+      ['rows', all.filter((p) => p.shell && !p.data), [1280, 320]],
+      ['scored', all.filter((p) => p.data === 'scored'), [1280, 320]],
+      // A page with no API data of its own is read at 320px once.
+      ['empty', all.filter((p) => !p.shell), [320]],
+    ];
+    for (const [data, list, widths] of passes) {
+      state.data = data;
+      await pool(list, async (p) => {
+        let page;
         try {
-          const page = await openPage(dashboard, p, { lang });
-          await settle();
-          found = await scanProven(page, mode, p.route);
-          await page.context().close();
-        } catch (e) { found = [`could not be read: ${e.message.split('\n')[0]}`]; }
-        if (found.length) offenders.push([`${p.route} [${mode === 'en' ? 'English shows Thai' : 'Thai shows a stacked pair'}]`, found]);
-      }
+          page = p.shell ? await openAs(dashboard, p.path, { as: p.as }) : await dashboard.open(p.path, { signedIn: p.signedIn });
+        } catch (e) { offenders.push([`${p.route} [${data}]`, [`could not be opened: ${e.message.split('\n')[0]}`]]); return; }
+        page.setDefaultTimeout(5000);
+        const quiet = watchRequests(page);
+        for (const width of widths) {
+          for (const lang of ['en', 'th']) {
+            const view = `${p.route} [${lang}, ${data === 'empty' ? 'no data' : data}, ${width}px]`;
+            let found;
+            try {
+              await page.setViewportSize({ width, height: 900 });
+              // Thai is read with nothing stored: the default.
+              await page.evaluate(([k, l]) => (l === 'en' ? localStorage.setItem(k, l) : localStorage.removeItem(k)), [LANG_KEY, lang]);
+              await page.reload({ waitUntil: 'load' });
+              if (p.shell) await page.locator(width < 768 ? 'button[data-shell-open]' : SHELL).first().waitFor({ timeout: 10000 });
+              await quiet();
+              const at = await page.evaluate(() => ({ path: location.pathname, lang: document.documentElement.getAttribute('lang'), crashed: !!document.querySelector('[data-route-error]') }));
+              found = (await scanProven(page, lang, view)).map((t) => (lang === 'en' ? `Thai: ${t}` : `stacked pair: ${t}`));
+              if (p.shell && !at.path.endsWith(p.path)) found.push(`landed on ${at.path}`);
+              if (at.lang !== lang) found.push(`<html lang="${at.lang}">`);
+              if (at.crashed) found.push('the page crashed into its error boundary');
+              if (width === 320) {
+                await page.evaluate(() => document.fonts.ready);
+                found.push(...(await page.evaluate(layoutPage, { floors: FLOORS })));
+                if (p.shell || p.path === '/manual') found.push(...(await switchTargets(page, p, FLOORS)));
+              }
+            } catch (e) { found = [`could not be read: ${e.message.split('\n')[0]}`]; }
+            if (found.length) offenders.push([view, found]);
+          }
+        }
+        await page.context().close();
+      });
     }
-    if (offenders.length) throw new Error(`${offenders.length} page view(s) show two languages: ${fmt(offenders)}`);
+    offenders.sort(([a], [b]) => a.localeCompare(b));
+    if (offenders.length) throw new Error(`${offenders.length} page view(s) break single-language display: ${fmt(offenders)}`);
   },
 
   // One stored choice, shared with the Portal: clics_lang.
@@ -204,7 +350,7 @@ export const checks = {
     const sw = page.locator('[data-profile-menu] button[data-lang-switch]');
     if ((await sw.count()) !== 1) throw new Error('the profile menu holds no language switch');
     const name = await sw.getAttribute('aria-label');
-    if (!name || THAI.test(name)) throw new Error(`in English the switch's accessible name is "${name}"`);
+    if (!name || hasThai(name)) throw new Error(`in English the switch's accessible name is "${name}"`);
     const box = await sw.boundingBox();
     if (!box || box.height < 44) throw new Error(`the language switch is ${box?.height}px tall, under the 44px target`);
     await sw.click();
@@ -236,15 +382,17 @@ export const checks = {
   // <html lang> is the chosen language on load and after a switch; an English reader's page hydrates with no
   // warning and never shows Thai on the way, on every page; a Thai reader's hydrates clean too.
   'dashboard-language/html-lang': async ({ dashboard }) => {
-    shellApi(dashboard);
-    const all = await pages();
+    // With populated data: stored Thai is on screen and marked, so the recorder also proves no unmarked Thai
+    // is drawn on the way.
+    walkApi(dashboard, { data: 'rows' });
+    const all = (await pages()).filter((p) => !p.data);
     const broken = [];
-    for (const p of all) {
+    await pool(all, async (p) => {
       try {
         // English on load: recorded from the first frame to load + 1 s.
         const page = await openPage(dashboard, p);
         const hits = watchConsole(page);
-        await page.context().addInitScript(initScript, { lang: 'en', key: LANG_KEY, record: true, range: THAI_RANGE });
+        await page.context().addInitScript(initScript, { lang: 'en', key: LANG_KEY, record: true, range: thaiRange() });
         await page.reload({ waitUntil: 'load' });
         await settle(1000);
         const s = await page.evaluate(() => {
@@ -259,7 +407,8 @@ export const checks = {
         if (hits.length) broken.push(`${p.route}: hydration warning in English: ${hits[0]}`);
         await page.context().close();
       } catch (e) { broken.push(`${p.route}: ${e.message.split('\n')[0]}`); }
-    }
+    });
+    broken.sort();
 
     // Thai on load, and a switch each way, on a signed-in page and a signed-out one.
     for (const p of [all.find((x) => x.route === '/home'), all.find((x) => x.route === '/manual (signed out)')]) {
@@ -285,4 +434,4 @@ export const checks = {
   },
 };
 
-export default READY ? checks : Object.fromEntries(Object.keys(checks).map((id) => [id, PENDING]));
+export default checks;

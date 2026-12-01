@@ -173,8 +173,9 @@ const dashSkip = !dashServed && !process.env.CI && `nothing serves ${DASH}`;
 async function dashboardCheckCopy() {
   const dir = await mkdtemp(join(tmpdir(), 'conventions-checks-'));
   const lib = new URL('./lib/', import.meta.url).href;
+  const fixtures = new URL('./fixtures/', import.meta.url).href;
   for (const f of (await readdir(CHECKS_DIR)).filter((n) => n.endsWith('.mjs'))) {
-    await writeFile(join(dir, f), (await readFile(join(CHECKS_DIR, f), 'utf8')).replaceAll("'../lib/", `'${lib}`));
+    await writeFile(join(dir, f), (await readFile(join(CHECKS_DIR, f), 'utf8')).replaceAll("'../lib/", `'${lib}`).replaceAll("'../fixtures/", `'${fixtures}`));
   }
   const shell = await readFile(join(dir, 'dashboard-shell.mjs'), 'utf8');
   // The probe replaces whatever the file holds for that key (PENDING or the real check, since #549): the file's

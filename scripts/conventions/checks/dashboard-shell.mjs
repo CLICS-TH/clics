@@ -66,7 +66,7 @@ const EXTRA_USERS = Object.freeze({
 // The stub API for the walk: a body each page can render from, {} for the rest. A bare {} crashes the pages
 // listed here into their error boundary (they read fields without a guard, as they may against the real API); the
 // booth endpoints answer with an error envelope, which those components show as a failed load.
-const SHAPES = Object.freeze({
+export const SHAPES = Object.freeze({
   '/oversight/stats': { counts: {}, total: 0 },
   '/oversight/icc': { overall: null },
   '/oversight/rater-spread': { ok: true, empty: true },

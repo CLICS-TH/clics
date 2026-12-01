@@ -178,7 +178,7 @@ export default function ManualPage() {
           <div role="group" aria-label={t(m.chooseLanguage)} className="mt-4 inline-flex gap-1.5">
             {(['th', 'en'] as const).map((l) => (
               <button key={l} type="button" onClick={() => choose(l)} aria-pressed={requested === l} data-set-lang={l}
-                className={`rounded-full border px-3 py-1 text-xs transition-colors ${
+                className={`min-h-11 min-w-11 rounded-full border px-3 py-1 text-xs transition-colors ${
                   requested === l
                     ? 'border-primary bg-primary/12 font-semibold text-link'
                     : 'border-border text-muted-foreground hover:text-foreground'}`}>
