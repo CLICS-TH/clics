@@ -14,6 +14,19 @@ import { type ApiResult, type UsageSettings, formatApiError } from '@/lib/types'
 import { UsageMeter } from '@/components/UsageMeter';
 import { confirmDialog } from '@/components/Overlays';
 import { BarChart3, RotateCcw, Pencil, Power, Trash2, Building2, Eye, EyeOff, Stethoscope } from 'lucide-react';
+import { pickStored } from '@/lib/i18n/format';
+import { people } from '@/lib/i18n/messages/people';
+import { shell } from '@/lib/i18n/messages/shell';
+import type { Msg } from '@/lib/i18n/types';
+
+const m = people.users;
+const sh = people.shared;
+
+// A one-placeholder message with its stored value (a name) marked as content.
+const marked = (text: string, value: string) => {
+  const [before, after = ''] = text.split(/\{\w+\}/);
+  return <>{before}<span data-content>{value}</span>{after}</>;
+};
 
 const PAGE_SIZE = 50;
 
@@ -58,33 +71,33 @@ type AuditorRequest = {
 };
 
 // Account-status filter chips (server-side ?status= on /admin/users; '' = all).
-const STATUS_FILTERS: { key: string; label: string }[] = [
-  // #551: module scope has no t(); the users page worker draws these two in the reader's language.
-  { key: 'active', label: ACCOUNT_STATUS_MAP.active.th },
-  { key: 'deactivated', label: ACCOUNT_STATUS_MAP.deactivated.th },
-  { key: '', label: 'ทั้งหมด / All' },
+const STATUS_FILTERS: { key: string; label: Msg }[] = [
+  { key: 'active', label: ACCOUNT_STATUS_MAP.active },
+  { key: 'deactivated', label: ACCOUNT_STATUS_MAP.deactivated },
+  { key: '', label: m.all },
 ];
 
 // Edit-panel role options — 'special' is a UI-only value that maps to {role:'physician', can_audit:true}.
-const EDIT_ROLE_OPTIONS: { key: string; label: string }[] = [
-  { key: 'admin', label: 'Admin' },
-  { key: 'physician', label: 'แพทย์ Physician' },
-  { key: 'auditor', label: 'Auditor' },
-  { key: 'special', label: 'พิเศษ Special (User+Auditor)' },
+const EDIT_ROLE_OPTIONS: { key: string; label: Msg }[] = [
+  { key: 'admin', label: shell.roleName.admin },
+  { key: 'physician', label: ROLE_LABELS.physician },
+  { key: 'auditor', label: ROLE_LABELS.auditor },
+  { key: 'special', label: sh.roleSpecial },
 ];
 
 // Role filter chips (admin + superadmin; server-side ?role= on /admin/users, council-scoped for
 // admins; '' = all). Reuses the EDIT_ROLE_OPTIONS labels (incl. 'special' = physician + can_audit)
 // and adds Superadmin (the Superadmin chip is shown only to superadmin — see render).
-const ROLE_FILTERS: { key: string; label: string }[] = [
-  { key: '', label: 'ทุกบทบาท / All roles' },
+const ROLE_FILTERS: { key: string; label: Msg }[] = [
+  { key: '', label: m.allRoles },
   ...EDIT_ROLE_OPTIONS,
-  { key: 'superadmin', label: 'Superadmin' },
+  { key: 'superadmin', label: ROLE_LABELS.superadmin },
 ];
 
 export default function UsersPage() {
-  const { t } = useT();
-  const posText = (key?: string | null) => { const m = positionLabel(key); return m ? t(m) : null; };
+  const { lang, t } = useT();
+  const dateLocale = lang === 'en' ? 'en-GB' : 'th-TH';
+  const posText = (key?: string | null) => { const label = positionLabel(key); return label ? t(label) : null; };
   const CHART = useChartColors();
   const [users, setUsers] = useState<User[]>([]);
   const [slots, setSlots] = useState<Slot[]>([]);
@@ -240,7 +253,10 @@ export default function UsersPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, [editing]);
 
-  const councilName = (id?: string | null) => councils.find(c => c.id === id)?.name_th ?? '—';
+  const councilName = (id?: string | null) => {
+    const c = councils.find(x => x.id === id);
+    return (c && pickStored(lang, c.name_th, c.name_en)) || '—';
+  };
   // Active specialties belonging to a council (drives the cascading dropdowns).
   const specialtiesFor = (cid?: string | null) => specialties.filter(s => s.council_id === cid);
 
@@ -265,10 +281,10 @@ export default function UsersPage() {
 
   async function createUser() {
     setErr('');
-    if (!form.council_id) { setErr('เลือกสภาวิชาชีพ / Select a council.'); return; }
+    if (!form.council_id) { setErr(t(sh.errSelectCouncil)); return; }
     // Specialty is required for council-scoped roles when the council has any (matches the backend).
     if (roleNeedsSpecialty(form.role) && specialtiesFor(form.council_id).length > 0 && !form.specialty_id) {
-      setErr('เลือกความเชี่ยวชาญ / Select a specialty.'); return;
+      setErr(t(sh.errSelectSpecialty)); return;
     }
     setCreating(true);
     try {
@@ -285,7 +301,7 @@ export default function UsersPage() {
         setForm({ email:'', password:'', role:'physician', council_id:'', full_name_th:'', full_name_en:'', specialty_id:'', position:'', license_number:'' });
         loadUsers(); loadSlots();
       }
-      else setErr(formatApiError(res?.error, 'Error'));
+      else setErr(formatApiError(res?.error, t(m.errCreate)));
     } finally { setCreating(false); }
   }
 
@@ -311,7 +327,7 @@ export default function UsersPage() {
       // undefined), so an unrelated edit never clears them; the backend clears them on a move to a global role.
       if (['admin', 'physician', 'auditor'].includes(editing.role)) {
         if (specialtiesFor(editing.council_id).length > 0 && !editing.specialty_id) {
-          setMsg('เลือกความเชี่ยวชาญ / Select a specialty.'); return;
+          setMsg(t(sh.errSelectSpecialty)); return;
         }
         body.specialty_id = editing.specialty_id || undefined;
         body.position = editing.position || undefined;
@@ -321,57 +337,57 @@ export default function UsersPage() {
     const trimmed = editLimit.trim();
     body.usage_limit_usd = trimmed === '' ? null : Number(trimmed);
     if (body.usage_limit_usd != null && (!Number.isFinite(body.usage_limit_usd) || body.usage_limit_usd < 0)) {
-      setMsg('ขีดจำกัดไม่ถูกต้อง / Invalid usage limit.'); return;
+      setMsg(t(m.errLimit)); return;
     }
     // Token ceiling override — same nullable shape: blank clears (null → org ceiling), 0 = no cap.
     const tok = parseTokenOverride(editTokens);
-    if (tok === false) { setMsg('เพดานโทเคนไม่ถูกต้อง (จำนวนเต็ม 0–50,000,000) / Invalid token limit (whole number 0–50,000,000).'); return; }
+    if (tok === false) { setMsg(t(m.errTokens)); return; }
     body.usage_limit_tokens = tok;
     // Auditor-pool override — only meaningful for auditors / dual-role "Special"; same number-or-clear rule.
     if (editing.role === 'auditor' || editing.can_audit === true) {
       const at = editAuditorLimit.trim();
       body.auditor_usage_limit_usd = at === '' ? null : Number(at);
       if (body.auditor_usage_limit_usd != null && (!Number.isFinite(body.auditor_usage_limit_usd) || body.auditor_usage_limit_usd < 0)) {
-        setMsg('ขีดจำกัดผู้ตรวจไม่ถูกต้อง / Invalid auditor usage limit.'); return;
+        setMsg(t(m.errAuditorLimit)); return;
       }
       const atok = parseTokenOverride(editAuditorTokens);
-      if (atok === false) { setMsg('เพดานโทเคนผู้ตรวจไม่ถูกต้อง (จำนวนเต็ม 0–50,000,000) / Invalid auditor token limit (whole number 0–50,000,000).'); return; }
+      if (atok === false) { setMsg(t(m.errAuditorTokens)); return; }
       body.auditor_usage_limit_tokens = atok;
     }
     setSaving(true);
     try {
       const res = await apiFetch<ApiResult<User>>(`/admin/users/${editing.id}`, { method:'PATCH', body: JSON.stringify(body) });
-      if (res?.id) { setEditing(null); setMsg('บันทึกแล้ว / Saved.'); loadUsers(); loadSlots(); }
+      if (res?.id) { setEditing(null); setMsg(t(sh.saved)); loadUsers(); loadSlots(); }
       // res.error can be a zod-flatten OBJECT — rendering an object in JSX throws, so stringify it.
-      else setMsg(formatApiError(res?.error, 'แก้ไขไม่สำเร็จ / Update failed.'));
+      else setMsg(formatApiError(res?.error, t(m.updateFailed)));
     } finally { setSaving(false); }
   }
 
   async function saveStdLimit() {
     setMsg('');
     const v = parseFloat(stdLimit);
-    if (!Number.isFinite(v) || v < 0) { setMsg('ขีดจำกัดมาตรฐานไม่ถูกต้อง / Invalid standard limit.'); return; }
+    if (!Number.isFinite(v) || v < 0) { setMsg(t(m.errStdLimit)); return; }
     const res = await apiFetch<ApiResult<{ standard_limit_usd: number }>>('/admin/usage-settings', { method:'PATCH', body: JSON.stringify({ standard_limit_usd: v }) });
-    if (res?.standard_limit_usd != null) { setMsg('บันทึกขีดจำกัดมาตรฐานแล้ว / Standard limit saved.'); loadUsageSettings(); loadUsers(); }
-    else setMsg(formatApiError(res?.error, 'บันทึกไม่สำเร็จ / Failed.'));
+    if (res?.standard_limit_usd != null) { setMsg(t(m.stdLimitSaved)); loadUsageSettings(); loadUsers(); }
+    else setMsg(formatApiError(res?.error, t(sh.saveFailed)));
   }
 
   async function saveAuditorStdLimit() {
     setMsg('');
     const v = parseFloat(auditorStdLimit);
-    if (!Number.isFinite(v) || v < 0) { setMsg('ขีดจำกัดผู้ตรวจมาตรฐานไม่ถูกต้อง / Invalid auditor standard limit.'); return; }
+    if (!Number.isFinite(v) || v < 0) { setMsg(t(m.errAuditorStd)); return; }
     const res = await apiFetch<ApiResult<{ auditor_standard_limit_usd: number }>>('/admin/usage-settings', { method:'PATCH', body: JSON.stringify({ auditor_standard_limit_usd: v }) });
-    if (res?.auditor_standard_limit_usd != null) { setMsg('บันทึกขีดจำกัดผู้ตรวจแล้ว / Auditor standard limit saved.'); loadUsageSettings(); loadUsers(); }
-    else setMsg(formatApiError(res?.error, 'บันทึกไม่สำเร็จ / Failed.'));
+    if (res?.auditor_standard_limit_usd != null) { setMsg(t(m.auditorStdSaved)); loadUsageSettings(); loadUsers(); }
+    else setMsg(formatApiError(res?.error, t(sh.saveFailed)));
   }
 
   async function savePool() {
     setMsg('');
     const v = parseFloat(poolLimit);
-    if (!Number.isFinite(v) || v < 0) { setMsg('งบประมาณรวมไม่ถูกต้อง / Invalid API budget pool.'); return; }
+    if (!Number.isFinite(v) || v < 0) { setMsg(t(m.errPool)); return; }
     const res = await apiFetch<ApiResult<{ api_budget_pool_usd: number }>>('/admin/usage-settings', { method:'PATCH', body: JSON.stringify({ api_budget_pool_usd: v }) });
-    if (res?.api_budget_pool_usd != null) { setMsg('บันทึกงบประมาณรวมแล้ว / API budget pool saved.'); loadUsageSettings(); }
-    else setMsg(formatApiError(res?.error, 'บันทึกไม่สำเร็จ / Failed.'));
+    if (res?.api_budget_pool_usd != null) { setMsg(t(m.poolSaved)); loadUsageSettings(); }
+    else setMsg(formatApiError(res?.error, t(sh.saveFailed)));
   }
 
   async function resetUsage(u: User) {
@@ -381,9 +397,9 @@ export default function UsersPage() {
     const resetPhysician = u.role === 'physician';                 // includes "Special" (role=physician)
     const resetAuditor = u.role === 'auditor' || u.can_audit === true;
     const ok = await confirmDialog({
-      title: 'รีเซ็ตการใช้งาน? / Reset usage?',
-      body: `รีเซ็ตการใช้งาน AI ของ ${u.full_name_en} เป็น $0? / Reset this member's AI usage to $0?`,
-      confirmLabel: 'รีเซ็ต / Reset',
+      title: t(m.resetTitle),
+      body: marked(t(m.resetBody), u.full_name_en),
+      confirmLabel: t(m.reset),
     });
     if (!ok) return;
     setMsg('');
@@ -392,25 +408,23 @@ export default function UsersPage() {
     if (resetAuditor) endpoints.push(`/admin/users/${u.id}/reset-auditor-usage`);
     const results = await Promise.all(endpoints.map(e => apiFetch<ApiResult<User>>(e, { method:'POST', body: JSON.stringify({}) })));
     loadUsers();                                                   // refresh from the server either way
-    if (results.length > 0 && results.every(r => r?.id)) setMsg('รีเซ็ตการใช้งานแล้ว / Usage reset.');
-    else setMsg(formatApiError(results.find(r => !r?.id)?.error, 'รีเซ็ตไม่สำเร็จ / Reset failed.'));
+    if (results.length > 0 && results.every(r => r?.id)) setMsg(t(m.resetDone));
+    else setMsg(formatApiError(results.find(r => !r?.id)?.error, t(m.resetFailed)));
   }
 
   async function toggleStatus(u: User) {
     const next = u.status === 'deactivated' ? 'active' : 'deactivated';
     const deact = next === 'deactivated';
     const ok = await confirmDialog({
-      title: deact ? 'ปิดใช้งานบัญชี? / Deactivate account?' : 'เปิดใช้งานอีกครั้ง? / Reactivate account?',
-      body: deact
-        ? 'ผู้ใช้จะเข้าสู่ระบบไม่ได้จนกว่าจะเปิดใช้งานใหม่ / The user won\'t be able to sign in until reactivated.'
-        : 'ผู้ใช้จะกลับมาเข้าสู่ระบบได้ / The user will be able to sign in again.',
-      danger: deact, confirmLabel: deact ? 'ปิดใช้งาน / Deactivate' : 'เปิดใช้งาน / Reactivate',
+      title: t(deact ? m.deactivateTitle : m.reactivateTitle),
+      body: t(deact ? m.deactivateBody : m.reactivateBody),
+      danger: deact, confirmLabel: t(deact ? m.deactivate : m.reactivate),
     });
     if (!ok) return;
     setMsg('');
     const res = await apiFetch<ApiResult<User>>(`/admin/users/${u.id}/status`, { method:'PATCH', body: JSON.stringify({ status: next }) });
-    if (res?.id) { setMsg('อัปเดตสถานะแล้ว / Status updated.'); loadUsers(); loadSlots(); }
-    else setMsg(formatApiError(res?.error, 'อัปเดตไม่สำเร็จ / Failed.'));
+    if (res?.id) { setMsg(t(m.statusUpdated)); loadUsers(); loadSlots(); }
+    else setMsg(formatApiError(res?.error, t(m.statusFailed)));
   }
 
   // PURGE — irreversibly delete a deactivated user and ALL their data (IRB right-to-erasure /
@@ -420,19 +434,16 @@ export default function UsersPage() {
   async function purgeUser(u: User) {
     // Native prompt is kept ONLY here: a typed-name match is a deliberate high-friction gate for an
     // irreversible IRB erasure (superadmin-only, rare). Routine confirms use the themed dialog.
-    const typed = window.prompt(
-      `ลบผู้ใช้และประวัติทั้งหมดอย่างถาวร (กู้คืนไม่ได้) — พิมพ์ชื่อให้ตรงเพื่อยืนยัน\n` +
-      `PERMANENTLY delete this user and ALL their sessions/scores (cannot be undone). Type the name to confirm:\n\n${u.full_name_en}`,
-    );
+    const typed = window.prompt(`${t(m.purgePrompt)}\n\n${u.full_name_en}`);
     if (typed == null) return; // cancelled
-    if (typed.trim() !== u.full_name_en) { setMsg('ชื่อยืนยันไม่ตรง — ยกเลิกการลบ / Name did not match — purge cancelled.'); return; }
+    if (typed.trim() !== u.full_name_en) { setMsg(t(m.purgeMismatch)); return; }
     setMsg('');
     const res = await apiFetch<ApiResult<{ purged: boolean; deleted_ples: number }>>(`/admin/users/${u.id}/purge`, { method: 'DELETE', body: JSON.stringify({ confirm_name: u.full_name_en }) });
     if (res?.purged) {
       setUsers(s => s.filter(x => x.id !== u.id));
-      setMsg(`ลบผู้ใช้ถาวรแล้ว (${res.deleted_ples} เซสชัน) / User purged — ${res.deleted_ples} session(s) removed.`);
+      setMsg(t(m.purged, { n: res.deleted_ples ?? 0 }));
       loadSlots();
-    } else setMsg(formatApiError(res?.error, 'ลบไม่สำเร็จ / Purge failed.'));
+    } else setMsg(formatApiError(res?.error, t(m.purgeFailed)));
   }
 
   // Approve/reject a pending auditor-role request, then refresh both the section and the
@@ -441,9 +452,9 @@ export default function UsersPage() {
     setMsg('');
     const res = await apiFetch<ApiResult<{ ok: boolean }>>(`/admin/auditor-requests/${r.id}/${action}`, { method: 'POST', body: JSON.stringify({}) });
     if (res?.ok) {
-      setMsg(action === 'approve' ? 'อนุมัติคำขอแล้ว / Request approved.' : 'ปฏิเสธคำขอแล้ว / Request rejected.');
+      setMsg(t(action === 'approve' ? m.requestApproved : m.requestRejected));
       loadRequests(); loadUsers();
-    } else setMsg(formatApiError(res?.error, 'ดำเนินการไม่สำเร็จ / Failed.'));
+    } else setMsg(formatApiError(res?.error, t(m.requestFailed)));
   }
 
   const loadCouncilSlots = (cid: string) => {
@@ -458,19 +469,19 @@ export default function UsersPage() {
   async function saveCouncilCap(role: string) {
     const capacity = parseInt(ccap[role] ?? '', 10);
     if (!slotCouncil) return;
-    if (!Number.isFinite(capacity) || capacity < 0) { setMsg('จำนวนช่องไม่ถูกต้อง / Invalid capacity.'); return; }
+    if (!Number.isFinite(capacity) || capacity < 0) { setMsg(t(m.errCapacity)); return; }
     const res = await apiFetch<ApiResult<Slot>>(`/admin/councils/${slotCouncil}/slots/${role}`, { method:'PATCH', body: JSON.stringify({ capacity }) });
-    if (res?.role) { setMsg('บันทึกจำนวนช่องของสภาแล้ว / Council capacity saved.'); loadCouncilSlots(slotCouncil); loadUsers(); }
-    else setMsg(formatApiError(res?.error, 'บันทึกไม่สำเร็จ / Failed.'));
+    if (res?.role) { setMsg(t(m.councilCapSaved)); loadCouncilSlots(slotCouncil); loadUsers(); }
+    else setMsg(formatApiError(res?.error, t(sh.saveFailed)));
   }
 
   async function saveCap(role: string) {
     setMsg('');
     const capacity = parseInt(cap[role] ?? '', 10);
-    if (!Number.isFinite(capacity) || capacity < 0) { setMsg('จำนวนช่องไม่ถูกต้อง / Invalid capacity.'); return; }
+    if (!Number.isFinite(capacity) || capacity < 0) { setMsg(t(m.errCapacity)); return; }
     const res = await apiFetch<ApiResult<Slot>>(`/admin/slots/${role}`, { method:'PATCH', body: JSON.stringify({ capacity }) });
-    if (res?.role) { setMsg('บันทึกจำนวนช่องแล้ว / Capacity saved.'); loadSlots(); }
-    else setMsg(formatApiError(res?.error, 'บันทึกไม่สำเร็จ / Failed.'));
+    if (res?.role) { setMsg(t(m.capSaved)); loadSlots(); }
+    else setMsg(formatApiError(res?.error, t(sh.saveFailed)));
   }
 
   const StatusBadge = ({ s }: { s?: string }) => (
@@ -481,9 +492,9 @@ export default function UsersPage() {
 
   // Dual-role marker: a physician who also holds auditor rights (professionals.can_audit).
   const SpecialChip = () => (
-    <span title="แพทย์ที่เป็นผู้ตรวจด้วย / Physician with auditor rights"
+    <span title={t(m.specialTitle)}
       className="text-xs px-1.5 py-0.5 rounded-full border border-primary/40 bg-primary/10 text-foreground whitespace-nowrap">
-      Special
+      {t(sh.special)}
     </span>
   );
 
@@ -499,18 +510,18 @@ export default function UsersPage() {
     return (
       <div className="min-w-[120px] space-y-1.5">
         {showPhysician && <>
-          <UsageMeter used={Number(u.usage_cost_usd ?? 0)} limit={effLimit(u)} hasOverride={u.usage_limit_usd != null} label={both ? 'ผู้ใช้/User' : undefined} showLimit={isSuper} />
-          <UsageMeter unit="tokens" used={tokensUsed(u)} limit={effTokens(u)} hasOverride={u.usage_limit_tokens != null} label="โทเคน/Tokens" showLimit={isSuper} />
+          <UsageMeter used={Number(u.usage_cost_usd ?? 0)} limit={effLimit(u)} hasOverride={u.usage_limit_usd != null} label={both ? t(m.meterUser) : undefined} showLimit={isSuper} />
+          <UsageMeter unit="tokens" used={tokensUsed(u)} limit={effTokens(u)} hasOverride={u.usage_limit_tokens != null} label={t(m.meterTokens)} showLimit={isSuper} />
         </>}
         {showAuditor && <>
-          <UsageMeter used={Number(u.auditor_usage_cost_usd ?? 0)} limit={effAuditorLimit(u)} hasOverride={u.auditor_usage_limit_usd != null} label={both ? 'ผู้ตรวจ/Auditor' : undefined} showLimit={isSuper} />
-          <UsageMeter unit="tokens" used={auditorTokensUsed(u)} limit={effAuditorTokens(u)} hasOverride={u.auditor_usage_limit_tokens != null} label="โทเคน/Tokens" showLimit={isSuper} />
+          <UsageMeter used={Number(u.auditor_usage_cost_usd ?? 0)} limit={effAuditorLimit(u)} hasOverride={u.auditor_usage_limit_usd != null} label={both ? t(m.meterAuditor) : undefined} showLimit={isSuper} />
+          <UsageMeter unit="tokens" used={auditorTokensUsed(u)} limit={effAuditorTokens(u)} hasOverride={u.auditor_usage_limit_tokens != null} label={t(m.meterTokens)} showLimit={isSuper} />
         </>}
       </div>
     );
   };
 
-  // Compact square icon button for dense table rows (tooltip carries the bilingual label).
+  // Compact square icon button for dense table rows (the tooltip carries the label).
   const IconBtn = ({ icon, title, onClick, disabled, href }: { icon: React.ReactNode; title: string; onClick?: () => void; disabled?: boolean; href?: string }) => {
     const cls = 'w-8 h-8 inline-flex items-center justify-center border border-border rounded-md leading-none hover:bg-secondary disabled:opacity-40 disabled:hover:bg-transparent [&_svg]:size-4';
     return href
@@ -521,21 +532,21 @@ export default function UsersPage() {
   // Inline row actions, shared by the desktop table and the mobile cards.
   const RowActions = ({ u }: { u: User }) => (
     <div className="inline-flex items-center gap-1.5">
-      {u.role === 'physician' && <IconBtn icon={<BarChart3 />} title="คะแนน / Scores" href={`/admin/lpdp/${u.id}`} />}
-      {isSuper && (u.role === 'physician' || u.role === 'auditor') && <IconBtn icon={<RotateCcw />} title="รีเซ็ตการใช้งาน / Reset usage" onClick={() => resetUsage(u)} />}
-      {isSuper && <IconBtn icon={<Pencil />} title="แก้ไข / Edit" onClick={() => openEdit(u)} />}
-      {isSuper && <IconBtn icon={<Power />} title={u.status === 'deactivated' ? 'เปิดใช้ / Activate' : 'ปิดใช้ / Deactivate'}
+      {u.role === 'physician' && <IconBtn icon={<BarChart3 />} title={t(m.actScores)} href={`/admin/lpdp/${u.id}`} />}
+      {isSuper && (u.role === 'physician' || u.role === 'auditor') && <IconBtn icon={<RotateCcw />} title={t(m.actReset)} onClick={() => resetUsage(u)} />}
+      {isSuper && <IconBtn icon={<Pencil />} title={t(m.edit)} onClick={() => openEdit(u)} />}
+      {isSuper && <IconBtn icon={<Power />} title={t(u.status === 'deactivated' ? m.actActivate : m.actDeactivate)}
         disabled={u.role === 'superadmin'} onClick={() => toggleStatus(u)} />}
       {/* Purge appears ONLY on already-deactivated, non-superadmin users — a deliberate second step. */}
       {isSuper && u.status === 'deactivated' && u.role !== 'superadmin' &&
-        <IconBtn icon={<Trash2 />} title="ลบถาวร / Purge (delete all data)" onClick={() => purgeUser(u)} />}
+        <IconBtn icon={<Trash2 />} title={t(m.actPurge)} onClick={() => purgeUser(u)} />}
     </div>
   );
 
   const FIELD_PLACEHOLDERS: Record<string, string> = {
-    full_name_th: 'ชื่อภาษาไทย / Thai Name', full_name_en: 'Full Name (English)',
-    email: 'Email', password: 'Password',
-    specialty: 'สาขาวิชา / Specialty', license_number: 'เลขใบอนุญาต / License No.',
+    full_name_th: t(m.nameTh), full_name_en: t(m.nameEn),
+    email: t(m.email), password: t(m.password),
+    license_number: t(m.licenseNo),
   };
 
   const poolPctNum = parseFloat(poolLimit);
@@ -546,10 +557,10 @@ export default function UsersPage() {
   return (
     <div className="p-6 md:p-10">
       <PageIntro
-        eyebrow="Admin · Users"
-        title="จัดการผู้ใช้งาน"
-        subtitle="User Management — สมาชิก, สถานะบัญชี และจำนวนช่องต่อบทบาท · Members, account status, and role slot pools."
-        action={isSuper ? <Button onClick={() => setShowForm(v => !v)}>+ เพิ่มผู้ใช้ / Add User</Button> : undefined}
+        eyebrow={t(m.eyebrow)}
+        title={t(m.title)}
+        subtitle={t(m.subtitle)}
+        action={isSuper ? <Button onClick={() => setShowForm(v => !v)}>{t(m.addUser)}</Button> : undefined}
       />
 
       {/* Role slot pools — superadmin-only (admins can't read /admin/slots). Columns track the CONTAINER
@@ -573,11 +584,11 @@ export default function UsersPage() {
               <p className={`text-2xl font-semibold tabular-nums mt-1 ${full ? 'text-destructive' : ''}`}>{s.used}<span className="text-muted-foreground text-base">/{s.capacity}</span></p>
               <p className="text-xs text-muted-foreground">
                 {perCouncil
-                  ? `เหลือ ${s.remaining} ช่อง · รวมทุกสภา / ${s.remaining} left · across all councils`
-                  : `เหลือ ${s.remaining} ช่อง / ${s.remaining} left`}
+                  ? t(m.slotsLeftAll, { n: s.remaining })
+                  : t(m.slotsLeft, { n: s.remaining })}
               </p>
               {perCouncil ? (
-                <p className="text-xs text-muted-foreground mt-2">ตั้งค่าต่อสภาด้านล่าง / set per-council below</p>
+                <p className="text-xs text-muted-foreground mt-2">{t(m.setPerCouncil)}</p>
               ) : (
                 // Every input + button row on this page shares one height (self-stretch, or an
                 // items-stretch pair where a label wraps): the text-sm field and the text-xs button
@@ -588,7 +599,7 @@ export default function UsersPage() {
                     className="flex-1 min-w-19 self-stretch border rounded-md px-2 py-1 text-sm bg-background disabled:opacity-50"
                     value={cap[s.role] ?? ''} onChange={e => setCap(c => ({ ...c, [s.role]: e.target.value }))} />
                   <Button variant="outline" className="text-xs px-2 py-1 h-auto shrink-0 self-stretch" disabled={locked} onClick={() => saveCap(s.role)}>
-                    {locked ? '🔒' : 'ตั้งค่า'}
+                    {locked ? '🔒' : t(m.set)}
                   </Button>
                 </div>
               )}
@@ -601,11 +612,11 @@ export default function UsersPage() {
           card above is display-only). Pick a council to edit its real capacity. */}
       <div className="rounded-xl border border-border p-4 mb-4">
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <p className="text-sm font-medium">ความจุต่อสภา (Admin/Auditor) / Per-council capacity</p>
+          <p className="text-sm font-medium">{t(m.perCouncilCap)}</p>
           <select className="border rounded-md px-2 py-1 text-sm bg-background"
             value={slotCouncil} onChange={e => { setSlotCouncil(e.target.value); loadCouncilSlots(e.target.value); }}>
-            <option value="">— เลือกสภา / Select a council —</option>
-            {councils.map(c => <option key={c.id} value={c.id}>{c.name_th} / {c.name_en}</option>)}
+            <option value="">{t(m.selectCouncilShort)}</option>
+            {councils.map(c => <option key={c.id} value={c.id} data-content>{pickStored(lang, c.name_th, c.name_en)}</option>)}
           </select>
         </div>
 
@@ -620,10 +631,10 @@ export default function UsersPage() {
               };
               return (
                 <div key={c.council_id} className="rounded-lg border border-border p-3 text-sm">
-                  <p><span className="font-medium">{c.code}</span> <span className="text-xs text-muted-foreground">{c.name_th}</span></p>
+                  <p data-content><span className="font-medium">{c.code}</span> <span className="text-xs text-muted-foreground">{pickStored(lang, c.name_th, c.name_en)}</span></p>
                   <div className="mt-1 flex gap-5 text-xs tabular-nums">
-                    <span className="text-muted-foreground">ผู้ดูแล / Admin: <span className="text-foreground">{cell('admin')}</span></span>
-                    <span className="text-muted-foreground">ผู้ตรวจ / Auditor: <span className="text-foreground">{cell('auditor')}</span></span>
+                    <span className="text-muted-foreground">{t(m.slotAdmin)}: <span className="text-foreground">{cell('admin')}</span></span>
+                    <span className="text-muted-foreground">{t(m.slotAuditor)}: <span className="text-foreground">{cell('auditor')}</span></span>
                   </div>
                 </div>
               );
@@ -635,9 +646,9 @@ export default function UsersPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-xs text-muted-foreground text-left">
-                  <th className="font-medium py-1 pr-3">สภา / Council</th>
-                  <th className="font-medium py-1 px-2 text-right">ผู้ดูแล / Admin</th>
-                  <th className="font-medium py-1 px-2 text-right">ผู้ตรวจ / Auditor</th>
+                  <th className="font-medium py-1 pr-3">{t(sh.colCouncil)}</th>
+                  <th className="font-medium py-1 px-2 text-right">{t(m.slotAdmin)}</th>
+                  <th className="font-medium py-1 px-2 text-right">{t(m.slotAuditor)}</th>
                 </tr>
               </thead>
               <tbody>
@@ -649,7 +660,7 @@ export default function UsersPage() {
                   };
                   return (
                     <tr key={c.council_id} className="border-t border-border">
-                      <td className="py-1.5 pr-3"><span className="font-medium">{c.code}</span> <span className="text-xs text-muted-foreground">{c.name_th}</span></td>
+                      <td className="py-1.5 pr-3" data-content><span className="font-medium">{c.code}</span> <span className="text-xs text-muted-foreground">{pickStored(lang, c.name_th, c.name_en)}</span></td>
                       <td className="py-1.5 px-2 text-right tabular-nums">{cell('admin')}</td>
                       <td className="py-1.5 px-2 text-right tabular-nums">{cell('auditor')}</td>
                     </tr>
@@ -667,12 +678,12 @@ export default function UsersPage() {
                 <div key={s.role} className="rounded-lg border border-border p-3">
                   <p className="text-sm font-medium">{ROLE_LABELS[s.role] ? t(ROLE_LABELS[s.role]) : s.role}</p>
                   <p className={`text-xl font-semibold tabular-nums mt-1 ${full ? 'text-danger' : ''}`}>{s.used}<span className="text-muted-foreground text-base">/{s.capacity}</span></p>
-                  <p className="text-xs text-muted-foreground">เหลือ {s.remaining} ช่อง / {s.remaining} left</p>
+                  <p className="text-xs text-muted-foreground">{t(m.slotsLeft, { n: s.remaining })}</p>
                   <div className="flex items-center gap-1.5 mt-2">
                     <input type="number" min={0}
                       className="flex-1 min-w-19 self-stretch border rounded-md px-2 py-1 text-sm bg-background"
                       value={ccap[s.role] ?? ''} onChange={e => setCcap(c => ({ ...c, [s.role]: e.target.value }))} />
-                    <Button variant="outline" className="text-xs px-2 py-1 h-auto shrink-0 self-stretch" onClick={() => saveCouncilCap(s.role)}>ตั้งค่า / Set</Button>
+                    <Button variant="outline" className="text-xs px-2 py-1 h-auto shrink-0 self-stretch" onClick={() => saveCouncilCap(s.role)}>{t(m.set)}</Button>
                   </div>
                 </div>
               );
@@ -684,14 +695,14 @@ export default function UsersPage() {
       {/* Total API budget pool — the org-wide Anthropic key allocation; tracks total spend vs pool. */}
       <div className="rounded-xl border border-border p-4 mb-4">
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <p className="text-sm font-medium">งบประมาณ API รวม / Total API budget pool</p>
+          <p className="text-sm font-medium">{t(m.poolTitle)}</p>
           <a href="https://console.anthropic.com/settings/billing" target="_blank" rel="noopener noreferrer"
             className="text-xs px-2 py-1 border rounded-lg inline-flex items-center hover:bg-secondary">
-            🔑 API key / Anthropic Console ↗
+            {t(m.consoleLink)}
           </a>
         </div>
         <p className="text-sm text-muted-foreground mt-0.5">
-          ยอดใช้รวมทุกสมาชิกเทียบกับงบของคีย์ API / Total spent across all members vs the API key&apos;s budget.
+          {t(m.poolDesc)}
         </p>
         {/* Say what it DOES. Until 2026-09-07 this field was stored, rendered here, and enforced
             nowhere — an operator who typed 12 believed spend stopped at $12 while the only real
@@ -699,13 +710,10 @@ export default function UsersPage() {
             largest single spend; per-turn chat keeps its own per-user ceilings. Saying so matters
             because pausing scoring is a consequence someone should choose deliberately. */}
         <p className="text-sm text-muted-foreground mt-1">
-          เมื่อใช้ครบ ระบบจะ<strong>หยุดคิวให้คะแนน PIS-7</strong>ชั่วคราวจนกว่าจะเพิ่มงบ งานในคิวไม่หาย
-          และ <span className="font-mono">/health/deep</span> จะรายงานว่า degraded • ตั้ง <span className="font-mono">0</span> = ไม่จำกัด •
-          When the pool is spent the PIS-7 scoring queue <strong>pauses</strong> until it is raised — queued work is
-          untouched and <span className="font-mono">/health/deep</span> reports degraded. <span className="font-mono">0</span> means no cap.
+          {t(m.poolPauseA)}<strong>{t(m.poolPauseB)}</strong>{t(m.poolPauseC)}<span className="font-mono">/health/deep</span>{t(m.poolPauseD)}<span className="font-mono">0</span>{t(m.poolPauseE)}
         </p>
         <div className="flex items-baseline justify-between gap-2 mt-2">
-          <span className="text-sm text-muted-foreground">ใช้ไปแล้ว / Used</span>
+          <span className="text-sm text-muted-foreground">{t(m.used)}</span>
           <span className={`text-lg font-semibold tabular-nums ${poolPct >= 90 ? 'text-danger' : ''}`}>
             ${totalUsed.toFixed(4)}{poolHasValue ? <span className="text-muted-foreground text-sm"> / ${poolPctNum.toFixed(2)} ({poolPct}%)</span> : null}
           </span>
@@ -714,47 +722,47 @@ export default function UsersPage() {
           <div className="h-2 mt-1.5 rounded-full bg-muted overflow-hidden"><div className="h-full" style={{ width: `${poolPct}%`, backgroundColor: poolToneColor }} /></div>
         )}
         <div className="flex items-center gap-2 mt-3">
-          <span className="text-sm text-muted-foreground">ตั้งงบรวม $ / Set pool $</span>
+          <span className="text-sm text-muted-foreground">{t(m.setPool)}</span>
           {/* Its own pair: this label wraps on a phone, and a row-level stretch would pull the
               field and button up to the label's three lines. */}
           <div className="flex items-stretch gap-2">
             <input type="number" min={0} step="1"
               className="w-28 border rounded-md px-2 py-1 text-sm bg-background"
-              placeholder="เช่น 50" value={poolLimit} onChange={e => setPoolLimit(e.target.value)} />
-            <Button variant="outline" className="text-xs px-3 py-1 h-auto" onClick={savePool}>บันทึก / Save</Button>
+              placeholder={t(m.poolPlaceholder)} value={poolLimit} onChange={e => setPoolLimit(e.target.value)} />
+            <Button variant="outline" className="text-xs px-3 py-1 h-auto" onClick={savePool}>{t(sh.save)}</Button>
           </div>
         </div>
         <p className="text-sm text-muted-foreground mt-1.5">
-          * ตัวเลขนี้คือยอดที่ระบบคำนวณ — ยอดคงเหลือจริงดูได้ที่ Anthropic Console / This is the amount metered by CLICS; the real remaining balance lives in the Anthropic Console (linked above).
+          {t(m.poolFootnote)}
         </p>
       </div>
 
       {/* Standard AI usage limit — default budget per physician (per-user overrides set in Edit). */}
       <div className="rounded-xl border border-border p-4 mb-4">
-        <p className="text-sm font-medium">ขีดจำกัดการใช้งาน AI มาตรฐาน / Standard AI usage limit</p>
-        <p className="text-sm text-muted-foreground mt-0.5">ใช้กับแพทย์ทุกคนที่ไม่ได้ตั้งค่าเฉพาะราย / Applies to every physician without a per-user override.</p>
+        <p className="text-sm font-medium">{t(m.stdTitle)}</p>
+        <p className="text-sm text-muted-foreground mt-0.5">{t(m.stdDesc)}</p>
         <div className="flex items-center gap-2 mt-2">
           <span className="text-sm text-muted-foreground">$</span>
           <input type="number" min={0} step="0.05"
             className="w-24 self-stretch border rounded-md px-2 py-1 text-sm bg-background"
             value={stdLimit} onChange={e => setStdLimit(e.target.value)} />
-          <Button variant="outline" className="text-xs px-3 py-1 h-auto self-stretch" onClick={saveStdLimit}>บันทึก / Save</Button>
+          <Button variant="outline" className="text-xs px-3 py-1 h-auto self-stretch" onClick={saveStdLimit}>{t(sh.save)}</Button>
         </div>
       </div>
 
       {/* Standard AUDITOR AI usage limit — the separate auditor pool's default (per-user overrides in Edit).
           Auditors get their own $0.50 credit for the AI discussion chat, independent of physician spend. */}
       <div className="rounded-xl border border-border p-4 mb-6">
-        <p className="text-sm font-medium">ขีดจำกัด AI ของผู้ตรวจ (มาตรฐาน) / Standard Auditor AI limit</p>
+        <p className="text-sm font-medium">{t(m.auditorStdTitle)}</p>
         <p className="text-sm text-muted-foreground mt-0.5">
-          พูลแยกสำหรับผู้ตรวจ — ใช้กับผู้ตรวจทุกคนที่ไม่ได้ตั้งค่าเฉพาะราย (ยอดรวมปัจจุบัน ${auditorTotalUsed.toFixed(4)}) / Separate auditor pool; applies to every auditor without an override (total spent so far ${auditorTotalUsed.toFixed(4)}).
+          {t(m.auditorStdDesc, { total: auditorTotalUsed.toFixed(4) })}
         </p>
         <div className="flex items-center gap-2 mt-2">
           <span className="text-sm text-muted-foreground">$</span>
           <input type="number" min={0} step="0.05"
             className="w-24 self-stretch border rounded-md px-2 py-1 text-sm bg-background"
             value={auditorStdLimit} onChange={e => setAuditorStdLimit(e.target.value)} />
-          <Button variant="outline" className="text-xs px-3 py-1 h-auto self-stretch" onClick={saveAuditorStdLimit}>บันทึก / Save</Button>
+          <Button variant="outline" className="text-xs px-3 py-1 h-auto self-stretch" onClick={saveAuditorStdLimit}>{t(sh.save)}</Button>
         </div>
       </div>
       </>)}
@@ -776,8 +784,8 @@ export default function UsersPage() {
               type={showPw ? 'text' : 'password'}
               onChange={e => setForm(s => ({ ...s, password: e.target.value }))} />
             <button type="button" onClick={() => setShowPw(v => !v)}
-              title={showPw ? 'ซ่อนรหัสผ่าน / Hide password' : 'แสดงรหัสผ่าน / Show password'}
-              aria-label={showPw ? 'Hide password' : 'Show password'}
+              title={t(showPw ? m.hidePassword : m.showPassword)}
+              aria-label={t(showPw ? m.hidePassword : m.showPassword)}
               className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground [&_svg]:size-4">
               {showPw ? <EyeOff /> : <Eye />}
             </button>
@@ -788,28 +796,28 @@ export default function UsersPage() {
           {/* Same options as the edit panel — 'special' (User+Auditor) maps to physician+can_audit via roleToWire. */}
           <select className="w-full border rounded-lg px-3 py-2 text-sm bg-background"
             value={form.role} onChange={e => setForm(s => ({ ...s, role: e.target.value }))}>
-            {EDIT_ROLE_OPTIONS.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
+            {EDIT_ROLE_OPTIONS.map(o => <option key={o.key} value={o.key}>{t(o.label)}</option>)}
           </select>
           {/* Council → specialty cascade: changing council clears the (now-foreign) specialty. */}
           <select className="w-full border rounded-lg px-3 py-2 text-sm bg-background"
             value={form.council_id} onChange={e => setForm(s => ({ ...s, council_id: e.target.value, specialty_id: '' }))}>
-            <option value="">— เลือกสภาวิชาชีพ / Select council —</option>
-            {councils.map(c => <option key={c.id} value={c.id}>{c.name_th} / {c.name_en}</option>)}
+            <option value="">{t(sh.selectCouncil)}</option>
+            {councils.map(c => <option key={c.id} value={c.id} data-content>{pickStored(lang, c.name_th, c.name_en)}</option>)}
           </select>
           <select className="w-full border rounded-lg px-3 py-2 text-sm bg-background disabled:opacity-50"
             value={form.specialty_id} disabled={!form.council_id || specialtiesFor(form.council_id).length === 0}
             onChange={e => setForm(s => ({ ...s, specialty_id: e.target.value }))}>
-            <option value="">— เลือกความเชี่ยวชาญ / Select specialty —</option>
-            {specialtiesFor(form.council_id).map(s => <option key={s.id} value={s.id}>{s.name_th} / {s.name_en}</option>)}
+            <option value="">{t(sh.selectSpecialty)}</option>
+            {specialtiesFor(form.council_id).map(s => <option key={s.id} value={s.id} data-content>{pickStored(lang, s.name_th, s.name_en)}</option>)}
           </select>
           <select className="w-full border rounded-lg px-3 py-2 text-sm bg-background"
             value={form.position} onChange={e => setForm(s => ({ ...s, position: e.target.value }))}>
-            <option value="">— ระดับการฝึกอบรม / Medical Training Level —</option>
+            <option value="">{t(sh.selectTrainingLevel)}</option>
             {POSITION_OPTIONS.map(p => <option key={p.key} value={p.key}>{t(p.label)}</option>)}
           </select>
           {err && <p className="text-danger text-sm">{err}</p>}
           <Button className="w-full" onClick={createUser} disabled={creating}>
-            {creating ? 'กำลังสร้าง… / Creating…' : 'สร้างผู้ใช้ (active ทันที)'}
+            {creating ? t(sh.creating) : t(m.createUser)}
           </Button>
         </div>
       )}
@@ -820,36 +828,35 @@ export default function UsersPage() {
       {editing && (
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4"
           onClick={() => setEditing(null)}>
-        <div role="dialog" aria-modal="true" aria-label={`แก้ไขผู้ใช้ / Edit user — ${editing.full_name_en}`}
+        <div role="dialog" aria-modal="true" aria-label={t(m.editAria, { name: editing.full_name_en })}
           className="w-full max-w-lg my-8 border rounded-xl bg-card p-5 space-y-3 shadow-xl animate-in fade-in zoom-in-95 duration-150"
           onClick={e => e.stopPropagation()}>
-          <p className="font-medium">แก้ไข / Edit — {editing.full_name_en}</p>
+          <p className="font-medium">{t(m.edit)} — <span data-content>{editing.full_name_en}</span></p>
           <input className="w-full border rounded-lg px-3 py-2 text-sm" value={editing.full_name_th}
-            placeholder="ชื่อภาษาไทย" onChange={e => setEditing(u => u && ({ ...u, full_name_th: e.target.value }))} />
+            placeholder={t(m.nameTh)} onChange={e => setEditing(u => u && ({ ...u, full_name_th: e.target.value }))} />
           <input className="w-full border rounded-lg px-3 py-2 text-sm" value={editing.full_name_en}
-            placeholder="Full Name (English)" onChange={e => setEditing(u => u && ({ ...u, full_name_en: e.target.value }))} />
+            placeholder={t(m.nameEn)} onChange={e => setEditing(u => u && ({ ...u, full_name_en: e.target.value }))} />
           <input className="w-full border rounded-lg px-3 py-2 text-sm" value={editing.license_number ?? ''}
-            placeholder="เลขใบอนุญาต / License No." onChange={e => setEditing(u => u && ({ ...u, license_number: e.target.value }))} />
+            placeholder={t(m.licenseNo)} onChange={e => setEditing(u => u && ({ ...u, license_number: e.target.value }))} />
           {/* Per-user ceilings, $ beside tokens. grid-cols-1 first: a bare `grid` overflows a phone. */}
           {editing.role === 'physician' && (
             <div className="grid grid-cols-1 gap-3 @min-[520px]:grid-cols-2">
               <div>
-                <label htmlFor="edit-limit-usd" className="block text-xs text-muted-foreground mb-1">ขีดจำกัด AI ($) / AI usage limit ($)</label>
+                <label htmlFor="edit-limit-usd" className="block text-xs text-muted-foreground mb-1">{t(m.limitLabel)}</label>
                 <input id="edit-limit-usd" className="w-full border rounded-lg px-3 py-2 text-sm" type="number" min={0} step="0.05"
                   value={editLimit}
-                  placeholder="ขีดจำกัดการใช้งาน AI ($) — เว้นว่าง = ใช้ค่ามาตรฐาน / AI usage limit ($) — blank = standard"
+                  placeholder={t(m.limitPlaceholder)}
                   onChange={e => setEditLimit(e.target.value)} />
-                <p className="text-xs text-muted-foreground mt-1">เว้นว่างเพื่อใช้ค่ามาตรฐาน (${parseFloat(stdLimit) || 0}) / Leave blank to use the standard limit.</p>
+                <p className="text-xs text-muted-foreground mt-1">{t(m.limitHint, { std: parseFloat(stdLimit) || 0 })}</p>
               </div>
               <div>
-                <label htmlFor="edit-limit-tokens" className="block text-xs text-muted-foreground mb-1">เพดานโทเคน / Token ceiling</label>
+                <label htmlFor="edit-limit-tokens" className="block text-xs text-muted-foreground mb-1">{t(m.tokenLabel)}</label>
                 <input id="edit-limit-tokens" className="w-full border rounded-lg px-3 py-2 text-sm tabular-nums" type="number" inputMode="numeric" min={0} max={MAX_TOKEN_OVERRIDE} step={1}
                   value={editTokens}
-                  placeholder="เช่น 300000 / e.g. 300000"
+                  placeholder={t(m.tokenPlaceholder)}
                   onChange={e => setEditTokens(e.target.value)} />
                 <p className="text-xs text-muted-foreground mt-1">
-                  0 = ไม่จำกัด · เว้นว่าง = ใช้เพดานองค์กร ({stdTokens > 0 ? fmtTokens(stdTokens) : 'ไม่จำกัด'}) /
-                  0 = no cap, blank = org ceiling ({stdTokens > 0 ? fmtTokens(stdTokens) : 'no cap'}).
+                  {t(m.tokenHint, { org: stdTokens > 0 ? fmtTokens(stdTokens) : t(shell.ui.noCap) })}
                 </p>
               </div>
             </div>
@@ -857,61 +864,60 @@ export default function UsersPage() {
           {(editing.role === 'auditor' || editing.can_audit === true) && (
             <div className="grid grid-cols-1 gap-3 @min-[520px]:grid-cols-2">
               <div>
-                <label htmlFor="edit-auditor-limit-usd" className="block text-xs text-muted-foreground mb-1">ขีดจำกัด AI ผู้ตรวจ ($) / Auditor AI limit ($)</label>
+                <label htmlFor="edit-auditor-limit-usd" className="block text-xs text-muted-foreground mb-1">{t(m.auditorLimitLabel)}</label>
                 <input id="edit-auditor-limit-usd" className="w-full border rounded-lg px-3 py-2 text-sm" type="number" min={0} step="0.05"
                   value={editAuditorLimit}
-                  placeholder="ขีดจำกัด AI ผู้ตรวจ ($) — เว้นว่าง = ใช้ค่ามาตรฐาน / Auditor AI limit ($) — blank = standard"
+                  placeholder={t(m.auditorLimitPlaceholder)}
                   onChange={e => setEditAuditorLimit(e.target.value)} />
-                <p className="text-xs text-muted-foreground mt-1">พูลผู้ตรวจแยกต่างหาก — เว้นว่างเพื่อใช้ค่ามาตรฐาน (${parseFloat(auditorStdLimit) || 0}) / Separate auditor pool; blank = standard.</p>
+                <p className="text-xs text-muted-foreground mt-1">{t(m.auditorLimitHint, { std: parseFloat(auditorStdLimit) || 0 })}</p>
               </div>
               <div>
-                <label htmlFor="edit-auditor-limit-tokens" className="block text-xs text-muted-foreground mb-1">เพดานโทเคนผู้ตรวจ / Auditor token ceiling</label>
+                <label htmlFor="edit-auditor-limit-tokens" className="block text-xs text-muted-foreground mb-1">{t(m.auditorTokenLabel)}</label>
                 <input id="edit-auditor-limit-tokens" className="w-full border rounded-lg px-3 py-2 text-sm tabular-nums" type="number" inputMode="numeric" min={0} max={MAX_TOKEN_OVERRIDE} step={1}
                   value={editAuditorTokens}
-                  placeholder="เช่น 300000 / e.g. 300000"
+                  placeholder={t(m.tokenPlaceholder)}
                   onChange={e => setEditAuditorTokens(e.target.value)} />
                 <p className="text-xs text-muted-foreground mt-1">
-                  0 = ไม่จำกัด · เว้นว่าง = ใช้เพดานองค์กร ({auditorStdTokens > 0 ? fmtTokens(auditorStdTokens) : 'ไม่จำกัด'}) /
-                  0 = no cap, blank = org ceiling ({auditorStdTokens > 0 ? fmtTokens(auditorStdTokens) : 'no cap'}).
+                  {t(m.tokenHint, { org: auditorStdTokens > 0 ? fmtTokens(auditorStdTokens) : t(shell.ui.noCap) })}
                 </p>
               </div>
             </div>
           )}
           {editing.role === 'superadmin' ? (
             <input className="w-full border rounded-lg px-3 py-2 text-sm bg-muted text-muted-foreground"
-              value="Superadmin (locked)" disabled readOnly />
+              value={t(m.superLocked)} disabled readOnly />
           ) : (
             <>
               {/* 'special' is UI-only — roleToUi/roleToWire (lib/labels) encode the physician+can_audit pair. */}
               <select className="w-full border rounded-lg px-3 py-2 text-sm bg-background"
                 value={roleToUi(editing.role, editing.can_audit)}
                 onChange={e => setEditing(u => u && ({ ...u, ...roleToWire(e.target.value) }))}>
-                {EDIT_ROLE_OPTIONS.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
+                {EDIT_ROLE_OPTIONS.map(o => <option key={o.key} value={o.key}>{t(o.label)}</option>)}
               </select>
               <select className="w-full border rounded-lg px-3 py-2 text-sm bg-background"
                 value={editing.council_id ?? ''} onChange={e => setEditing(u => u && ({ ...u, council_id: e.target.value, specialty_id: '' }))}>
-                <option value="">— เลือกสภาวิชาชีพ / Select council —</option>
-                {councils.map(c => <option key={c.id} value={c.id}>{c.name_th} / {c.name_en}</option>)}
+                <option value="">{t(sh.selectCouncil)}</option>
+                {councils.map(c => <option key={c.id} value={c.id} data-content>{pickStored(lang, c.name_th, c.name_en)}</option>)}
               </select>
               {/* Specialty + position apply only to council-scoped roles (not analyst/ethics). */}
               {['admin', 'physician', 'auditor'].includes(editing.role) && (<>
                 <select className="w-full border rounded-lg px-3 py-2 text-sm bg-background disabled:opacity-50"
                   value={editing.specialty_id ?? ''} disabled={!editing.council_id || specialtiesFor(editing.council_id).length === 0}
                   onChange={e => setEditing(u => u && ({ ...u, specialty_id: e.target.value }))}>
-                  <option value="">— เลือกความเชี่ยวชาญ / Select specialty —</option>
-                  {specialtiesFor(editing.council_id).map(s => <option key={s.id} value={s.id}>{s.name_th} / {s.name_en}</option>)}
+                  <option value="">{t(sh.selectSpecialty)}</option>
+                  {specialtiesFor(editing.council_id).map(s => <option key={s.id} value={s.id} data-content>{pickStored(lang, s.name_th, s.name_en)}</option>)}
                 </select>
                 <select className="w-full border rounded-lg px-3 py-2 text-sm bg-background"
                   value={editing.position ?? ''} onChange={e => setEditing(u => u && ({ ...u, position: e.target.value }))}>
-                  <option value="">— ระดับการฝึกอบรม / Medical Training Level —</option>
+                  <option value="">{t(sh.selectTrainingLevel)}</option>
                   {POSITION_OPTIONS.map(p => <option key={p.key} value={p.key}>{t(p.label)}</option>)}
                 </select>
               </>)}
             </>
           )}
           <div className="flex gap-2">
-            <Button onClick={saveEdit} disabled={saving}>{saving ? 'กำลังบันทึก… / Saving…' : 'บันทึก / Save'}</Button>
-            <Button variant="outline" onClick={() => setEditing(null)}>ยกเลิก</Button>
+            <Button onClick={saveEdit} disabled={saving}>{saving ? t(m.saving) : t(sh.save)}</Button>
+            <Button variant="outline" onClick={() => setEditing(null)}>{t(shell.overlay.cancel)}</Button>
           </div>
         </div>
         </div>
@@ -920,26 +926,26 @@ export default function UsersPage() {
       {/* Pending auditor-role requests — admin (council-scoped) + superadmin; renders nothing when empty. */}
       {requests.length > 0 && (
         <div className="border rounded-xl p-4 mb-6">
-          <p className="text-sm font-medium">คำขอเป็นผู้ตรวจ / Auditor-role requests <span className="text-muted-foreground font-normal">({requests.length})</span></p>
+          <p className="text-sm font-medium">{t(m.requestsTitle)} <span className="text-muted-foreground font-normal">({requests.length})</span></p>
           <div className="mt-2 space-y-2">
             {requests.map(r => (
               <div key={r.id} className="flex items-center justify-between gap-3 flex-wrap border-t border-border pt-2 first:border-t-0 first:pt-0">
                 <div className="min-w-0">
-                  <p className="text-sm">
+                  <p className="text-sm" data-content>
                     {r.full_name_th || r.full_name_en || '—'}
                     {r.full_name_th && r.full_name_en ? <span className="text-xs text-muted-foreground"> · {r.full_name_en}</span> : null}
                   </p>
-                  <p className="text-xs text-muted-foreground">{r.email ?? '—'} · {new Date(r.created_at).toLocaleDateString('th-TH')}</p>
+                  <p className="text-xs text-muted-foreground"><span data-content>{r.email ?? '—'}</span> · {new Date(r.created_at).toLocaleDateString(dateLocale)}</p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   {/* Admins see pending requests read-only; only superadmin can decide them. */}
                   {isSuper ? (
                     <>
-                      <Button size="sm" onClick={() => decideRequest(r, 'approve')}>อนุมัติ / Approve</Button>
-                      <Button size="sm" variant="outline" onClick={() => decideRequest(r, 'reject')}>ปฏิเสธ / Reject</Button>
+                      <Button size="sm" onClick={() => decideRequest(r, 'approve')}>{t(m.approve)}</Button>
+                      <Button size="sm" variant="outline" onClick={() => decideRequest(r, 'reject')}>{t(m.reject)}</Button>
                     </>
                   ) : (
-                    <span className="text-xs text-muted-foreground">รอ Superadmin อนุมัติ / Awaiting superadmin approval</span>
+                    <span className="text-xs text-muted-foreground">{t(m.awaitingSuper)}</span>
                   )}
                 </div>
               </div>
@@ -952,14 +958,14 @@ export default function UsersPage() {
           composes with the status chips below. */}
       <input
         className="w-full max-w-sm border rounded-lg px-3 py-2 text-sm mb-3 bg-background"
-        placeholder="ค้นหาชื่อ / Search name…"
+        placeholder={t(m.search)}
         value={q} onChange={e => setQ(e.target.value)} />
 
       {/* Account-status filter (server-side; default hides deactivated members). */}
       <div className="flex gap-2 mb-2 flex-wrap">
         {STATUS_FILTERS.map(f => (
           <Button key={f.key} variant={statusFilter === f.key ? 'default' : 'outline'} size="sm" onClick={() => setStatusFilter(f.key)}>
-            {f.label}
+            {t(f.label)}
           </Button>
         ))}
       </div>
@@ -969,10 +975,10 @@ export default function UsersPage() {
           chip is hidden for admins (a council-scoped query never returns the global superadmin). All
           filter rows compose server-side, so "Showing X of Y" stays correct. */}
       <div className="flex items-center gap-2 mb-2 flex-wrap">
-        <span className="mr-1 text-xs text-muted-foreground">Role</span>
+        <span className="mr-1 text-xs text-muted-foreground">{t(sh.colRole)}</span>
         {(isSuper ? ROLE_FILTERS : ROLE_FILTERS.filter(f => f.key !== 'superadmin')).map(f => (
           <Button key={f.key || 'all'} variant={roleFilter === f.key ? 'default' : 'outline'} size="sm" onClick={() => setRoleFilter(f.key)}>
-            {f.label}
+            {t(f.label)}
           </Button>
         ))}
       </div>
@@ -981,11 +987,11 @@ export default function UsersPage() {
           clears the specialty filter (its options are council-scoped). */}
       {isSuper && (
         <div className="flex items-center gap-2 mb-3 flex-wrap">
-          <span className="mr-1 text-xs text-muted-foreground">สภา / Council</span>
-          <Button variant={councilFilter === '' ? 'default' : 'outline'} size="sm" onClick={() => { setCouncilFilter(''); setSpecialtyFilter([]); }}>ทุกสภา / All</Button>
+          <span className="mr-1 text-xs text-muted-foreground">{t(sh.colCouncil)}</span>
+          <Button variant={councilFilter === '' ? 'default' : 'outline'} size="sm" onClick={() => { setCouncilFilter(''); setSpecialtyFilter([]); }}>{t(m.allCouncils)}</Button>
           {councils.map(c => (
             <Button key={c.id} variant={councilFilter === c.id ? 'default' : 'outline'} size="sm" onClick={() => { setCouncilFilter(c.id); setSpecialtyFilter([]); }}>
-              {c.name_th}
+              <span data-content>{pickStored(lang, c.name_th, c.name_en)}</span>
             </Button>
           ))}
         </div>
@@ -995,12 +1001,12 @@ export default function UsersPage() {
           specialties, or all when no council is chosen. */}
       {isSuper && (councilFilter ? specialtiesFor(councilFilter) : specialties).length > 0 && (
         <div className="flex items-center gap-2 mb-3 flex-wrap">
-          <span className="mr-1 text-xs text-muted-foreground">ความเชี่ยวชาญ / Specialty</span>
-          <Button variant={specialtyFilter.length === 0 ? 'default' : 'outline'} size="sm" onClick={() => setSpecialtyFilter([])}>ทั้งหมด / All</Button>
+          <span className="mr-1 text-xs text-muted-foreground">{t(m.filterSpecialty)}</span>
+          <Button variant={specialtyFilter.length === 0 ? 'default' : 'outline'} size="sm" onClick={() => setSpecialtyFilter([])}>{t(m.all)}</Button>
           {(councilFilter ? specialtiesFor(councilFilter) : specialties).map(s => (
             <Button key={s.id} variant={specialtyFilter.includes(s.id) ? 'default' : 'outline'} size="sm"
               onClick={() => setSpecialtyFilter(f => f.includes(s.id) ? f.filter(x => x !== s.id) : [...f, s.id])}>
-              {s.name_th}
+              <span data-content>{pickStored(lang, s.name_th, s.name_en)}</span>
             </Button>
           ))}
         </div>
@@ -1009,8 +1015,8 @@ export default function UsersPage() {
       {/* Medical Training Level filter — superadmin only. Includes gp (admin-set accounts can be GPs). */}
       {isSuper && (
         <div className="flex items-center gap-2 mb-3 flex-wrap">
-          <span className="mr-1 text-xs text-muted-foreground">ระดับการฝึกอบรม / Medical Training Level</span>
-          <Button variant={positionFilter.length === 0 ? 'default' : 'outline'} size="sm" onClick={() => setPositionFilter([])}>ทั้งหมด / All</Button>
+          <span className="mr-1 text-xs text-muted-foreground">{t(m.filterTrainingLevel)}</span>
+          <Button variant={positionFilter.length === 0 ? 'default' : 'outline'} size="sm" onClick={() => setPositionFilter([])}>{t(m.all)}</Button>
           {POSITION_OPTIONS.map(p => (
             <Button key={p.key} variant={positionFilter.includes(p.key) ? 'default' : 'outline'} size="sm"
               onClick={() => setPositionFilter(f => f.includes(p.key) ? f.filter(x => x !== p.key) : [...f, p.key])}>
@@ -1022,7 +1028,7 @@ export default function UsersPage() {
 
       {/* Loaded-vs-total count for the user list (respects the active status filter). */}
       <p className="mb-3 text-xs text-muted-foreground">
-        แสดง {users.length} จาก {total} / Showing {users.length} of {total}
+        {t(m.showing, { shown: users.length, total })}
       </p>
 
       {tableAsCards ? (
@@ -1030,15 +1036,15 @@ export default function UsersPage() {
           {users.map(u => (
             <div key={u.id} className="rounded-xl border border-border p-4 space-y-2">
               <div className="flex items-start justify-between gap-3">
-                <p className="font-medium">{u.full_name_th}{u.pseudonym ? ` · ${u.pseudonym}` : ''}</p>
+                <p className="font-medium" data-content>{u.full_name_th}{u.pseudonym ? ` · ${u.pseudonym}` : ''}</p>
                 <span className="inline-flex items-center gap-1.5 shrink-0">
                   <Badge variant="outline">{ROLE_LABELS[u.role] ? t(ROLE_LABELS[u.role]) : u.role}</Badge>
                   {u.can_audit && <SpecialChip />}
                 </span>
               </div>
-              <p className="text-sm text-muted-foreground">{u.full_name_en}</p>
-              {u.role !== 'superadmin' && <p className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Building2 className="size-3.5" /> {councilName(u.council_id)}</p>}
-              {u.specialties?.name_th && <p className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Stethoscope className="size-3.5" /> {u.specialties.name_th}{u.position ? ` · ${posText(u.position)}` : ''}</p>}
+              <p className="text-sm text-muted-foreground" data-content>{u.full_name_en}</p>
+              {u.role !== 'superadmin' && <p className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Building2 className="size-3.5" /> <span data-content>{councilName(u.council_id)}</span></p>}
+              {u.specialties?.name_th && <p className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Stethoscope className="size-3.5" /> <span data-content>{pickStored(lang, u.specialties.name_th, u.specialties.name_en)}</span>{u.position ? ` · ${posText(u.position)}` : ''}</p>}
               {(u.role === 'physician' || u.role === 'auditor' || u.can_audit) && <div className="pt-1"><UsageCell u={u} /></div>}
               <div className="flex items-center justify-between pt-1">
                 <StatusBadge s={u.status} />
@@ -1055,28 +1061,28 @@ export default function UsersPage() {
         <div className="border rounded-xl overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-secondary"><tr>
-              <th className="px-3 py-3 text-left whitespace-nowrap">ชื่อ (TH)</th>
-              <th className="px-3 py-3 text-left whitespace-nowrap">ชื่อ (EN)</th>
-              <th className="px-3 py-3 text-left whitespace-nowrap">Role</th>
-              <th className="px-3 py-3 text-left whitespace-nowrap">สภา / Council</th>
-              <th className="px-3 py-3 text-left whitespace-nowrap">ความเชี่ยวชาญ / Specialty</th>
-              <th className="px-3 py-3 text-left whitespace-nowrap">การใช้งาน AI / Usage</th>
-              <th className="px-3 py-3 text-left whitespace-nowrap">สถานะ / Status</th>
-              <th className="px-3 py-3 text-right whitespace-nowrap">การจัดการ / Actions</th>
+              <th className="px-3 py-3 text-left whitespace-nowrap">{t(m.colNameTh)}</th>
+              <th className="px-3 py-3 text-left whitespace-nowrap">{t(m.colNameEn)}</th>
+              <th className="px-3 py-3 text-left whitespace-nowrap">{t(sh.colRole)}</th>
+              <th className="px-3 py-3 text-left whitespace-nowrap">{t(sh.colCouncil)}</th>
+              <th className="px-3 py-3 text-left whitespace-nowrap">{t(m.filterSpecialty)}</th>
+              <th className="px-3 py-3 text-left whitespace-nowrap">{t(m.colUsage)}</th>
+              <th className="px-3 py-3 text-left whitespace-nowrap">{t(sh.colStatus)}</th>
+              <th className="px-3 py-3 text-right whitespace-nowrap">{t(sh.colActions)}</th>
             </tr></thead>
             <tbody>{users.map(u => (
               <tr key={u.id} className="border-t hover:bg-secondary/60">
-                <td className="px-3 py-3 whitespace-nowrap">{u.full_name_th}{u.pseudonym ? <span className="text-muted-foreground text-xs"> · {u.pseudonym}</span> : ''}</td>
-                <td className="px-3 py-3 text-muted-foreground whitespace-nowrap">{u.full_name_en}</td>
+                <td className="px-3 py-3 whitespace-nowrap" data-content>{u.full_name_th}{u.pseudonym ? <span className="text-muted-foreground text-xs"> · {u.pseudonym}</span> : ''}</td>
+                <td className="px-3 py-3 text-muted-foreground whitespace-nowrap" data-content>{u.full_name_en}</td>
                 <td className="px-3 py-3 whitespace-nowrap">
                   <span className="inline-flex items-center gap-1.5">
                     <Badge variant="outline">{ROLE_LABELS[u.role] ? t(ROLE_LABELS[u.role]) : u.role}</Badge>
                     {u.can_audit && <SpecialChip />}
                   </span>
                 </td>
-                <td className="px-3 py-3 text-muted-foreground whitespace-nowrap">{u.role === 'superadmin' ? '— ทุกสภา / All' : councilName(u.council_id)}</td>
+                <td className="px-3 py-3 text-muted-foreground whitespace-nowrap">{u.role === 'superadmin' ? t(m.allCouncilsCell) : <span data-content>{councilName(u.council_id)}</span>}</td>
                 <td className="px-3 py-3 text-muted-foreground whitespace-nowrap">
-                  {u.specialties?.name_th ?? '—'}{u.position ? <span className="text-xs"> · {posText(u.position)}</span> : ''}
+                  <span data-content>{pickStored(lang, u.specialties?.name_th, u.specialties?.name_en) || '—'}</span>{u.position ? <span className="text-xs"> · {posText(u.position)}</span> : ''}
                 </td>
                 <td className="px-3 py-3 whitespace-nowrap"><UsageCell u={u} /></td>
                 <td className="px-3 py-3 whitespace-nowrap"><StatusBadge s={u.status} /></td>
@@ -1090,7 +1096,7 @@ export default function UsersPage() {
       {users.length < total && (
         <div className="mt-5 flex justify-center">
           <Button variant="outline" onClick={loadMore} disabled={loadingMore}>
-            {loadingMore ? 'กำลังโหลด… / Loading…' : 'โหลดเพิ่ม / Load more'}
+            {loadingMore ? t(sh.loading) : t(m.loadMore)}
           </Button>
         </div>
       )}
