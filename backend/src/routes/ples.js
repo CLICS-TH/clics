@@ -9,11 +9,11 @@ const { finalizeScreening, toPassCols } = require('../services/ple-finalize');
 const { effectiveLimit, effectiveTokenLimit, budgetState, reserveUsage, accrueUsage, refundUsage, RESERVE_ESTIMATE_USD } = require('../lib/usage');
 const { settlementDelta, costUsd } = require('../lib/pricing');
 const { logEvent } = require('../lib/audit');
-const { pilotTestMode, clinicalArtifactsEnabled, holdResultUntilAudited, calibrationRevealLocked, t1RemediationEnabled, identityVerificationRequired, reflectionRequired } = require('../lib/settings');
+const { pilotTestMode, holdResultUntilAudited, calibrationRevealLocked, t1RemediationEnabled, identityVerificationRequired, reflectionRequired } = require('../lib/settings');
 const identity = require('../services/identity');
 const reflection = require('../services/reflection');
 const acceptability = require('../lib/acceptability');
-const { creditSettings, getSetting, transcriptCap, chatStreamingEnabled, chatEvidenceMarkerEnabled, chatRouterEnabled } = require('../lib/settings');
+const { creditSettings, getSetting, transcriptCap, chatTurnSettings } = require('../lib/settings');
 const { sseStream } = require('../lib/sse');
 const { recordSupersededDraft, knownReason } = require('../services/superseded-draft');
 const { sanitizeMiddlewareFlags, recordMiddlewareFlags, latchDeepMode } = require('../services/middleware-flags');
@@ -483,7 +483,7 @@ async function replayKeyedTurn(req, res, next) {
   try {
     const key = req.body?.client_turn_id;
     if (typeof key !== 'string' || !turnIdem.UUID_RE.test(key) || typeof req.body?.message !== 'string') return next();
-    const [{ data: ple }, stored, read] = await Promise.all([
+    const [{ data: ple }, stored, claimRead] = await Promise.all([
       fetchOwnedPle(req.params.id, req.user.id),
       turnIdem.findStoredTurn(req.params.id, key, req.body.message),
       turnIdem.readClaim(req.params.id, key),
@@ -499,9 +499,9 @@ async function replayKeyedTurn(req, res, next) {
       return next();
     }
     if (stored.state !== 'none') return respondStoredTurn(res, ple, key, stored);
-    if (read.error) return res.status(500).json({ error: 'Could not check this message. Please try again.', code: 'turn_lookup_failed' });
-    if (read.unavailable) { req.turnIdemUnavailable = true; return next(); }
-    if (read.claim && turnIdem.isFresh(read.claim)) return respondPending(res, key);
+    if (claimRead.error) return res.status(500).json({ error: 'Could not check this message. Please try again.', code: 'turn_lookup_failed' });
+    if (claimRead.unavailable) { req.turnIdemUnavailable = true; return next(); }
+    if (claimRead.claim && turnIdem.isFresh(claimRead.claim)) return respondPending(res, key);
     return next();
   } catch (e) {
     console.error('[turn-idem] replay check threw:', e.message);
@@ -532,16 +532,14 @@ router.post('/:id/message', replayKeyedTurn, requireConsent, requireBudget, asyn
   //     can be left out of what the AI is shown; rimpl still receives exactly { role, content }.
   //   pref: the physician's structured patient identifier — sent to RIMPL (on-prem) ONLY so it can scrub
   //     the name from the narrative before the cloud call (never forwarded to the cloud). Owner-scoped read.
-  const [{ data: ple }, { data: history }, { data: pref, error: prefErr }, cap, streamingOn, artifactsOn, evidenceMarkerOn, routerOn] = await Promise.all([
+  //   turn: the chat-turn settings (cap, streaming, artifacts, evidenceMarker, router).
+  const [{ data: ple }, { data: history }, { data: pref, error: prefErr }, turn] = await Promise.all([
     fetchOwnedPle(req.params.id, req.user.id),
     supabase.from('messages').select('id, role, content').eq('ple_id', req.params.id).order('created_at'),
     supabase.from('ple_patient_refs').select('patient_ref').eq('ple_id', req.params.id).eq('physician_id', req.user.id).maybeSingle(),
-    transcriptCap(),
-    chatStreamingEnabled(),
-    clinicalArtifactsEnabled(),   // superadmin toggle → allow side-panel artifacts
-    chatEvidenceMarkerEnabled(),  // setting chat_evidence_marker → GRADE evidence line (CCME R5)
-    chatRouterEnabled(),          // setting chat_router_enabled → rimpl picks fast | deep per turn
+    chatTurnSettings(),
   ]);
+  const { cap } = turn;
   if (!ple || ple.status !== 'active') return out().status(400).json({ error: 'PLE not active' });
   const turnKey = parsed.data.client_turn_id ?? null;
 
@@ -631,7 +629,7 @@ router.post('/:id/message', replayKeyedTurn, requireConsent, requireBudget, asyn
   // rather than when the model starts to write (or, with the router off, never): router on or off, tutor or
   // rescue. A rescue turn, which rimpl answers whole, then arrives as `done` with the whole reply.
   const shownPhases = new Set();
-  if (parsed.data.stream === true && streamingOn) {
+  if (parsed.data.stream === true && turn.streaming) {
     sse = sseStream(res);
     sse.send('status', { phase: 'thinking' });
     shownPhases.add('thinking');
@@ -645,9 +643,9 @@ router.post('/:id/message', replayKeyedTurn, requireConsent, requireBudget, asyn
       chief_complaint: ple.chief_complaint, // give the AI the case context
       patient_ref: pref?.patient_ref ?? null, // scrubbed on-prem; never reaches the cloud
       socratic: ple.socratic_active === true, // CLE2 / remediation → Socratic clinical-examiner mode
-      artifacts: artifactsOn,
-      evidence_marker: evidenceMarkerOn,
-      router_enabled: routerOn,
+      artifacts: turn.artifacts, // superadmin toggle → allow side-panel artifacts
+      evidence_marker: turn.evidenceMarker, // setting chat_evidence_marker → GRADE evidence line (CCME R5)
+      router_enabled: turn.router, // setting chat_router_enabled → rimpl picks fast | deep per turn
       // The deep-mode latch (services/middleware-flags.js): once a session has had a deep turn it stays
       // deep. Read from the `*` row fetchOwnedPle returns, so before db/migration-chat-turn-flags.sql the
       // column is simply absent (undefined → false) — no column list names it, so no select can fail on it.

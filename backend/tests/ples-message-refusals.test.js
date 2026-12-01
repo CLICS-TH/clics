@@ -18,6 +18,19 @@
 //   10  409     turn_id_reused           replayKeyedTurn, the key stored with other text
 //   11  409     turn_incomplete          replayKeyedTurn, a question stored without a reply
 //   12  500     turn_lookup_failed       replayKeyedTurn, the stored-turn read failed
+//
+// The answers that come AFTER acceptance are failures of the model call or of the save, not checks: the stream
+// is already open (the "thinking" status), so with streaming on each arrives as the stream's final `done` event
+// carrying the status and body master sent as plain HTTP (lib/sse.js; the Portal's readEventStream reads it).
+// Not asking to stream still gets the plain HTTP status. Counted from the handler after the reservation:
+//
+//   #   status  code                     cause
+//   13  403     transcript_limit_reached rimpl answered 413 (transcript too large)
+//   14  503     ai_unavailable           rimpl: the on-prem tutor is down
+//   15  503     ai_busy                  rimpl: the local model's lane is full (retry_after_s in the body)
+//   16  502     rimpl_unavailable        any other rimpl failure
+//   17  409     ple_not_active           store_chat_turn: the session ended while the AI was answering
+//   18  500     (save failed)            store_chat_turn errored on an unkeyed turn
 jest.mock('../src/lib/supabase', () => require('./helpers/supabase-mock').makeSupabaseMock());
 const mockRimplChat = jest.fn();
 jest.mock('../src/services/rimpl-client', () => ({ rimplChat: (...a) => mockRimplChat(...a) }));
@@ -108,4 +121,43 @@ test.each(REFUSALS)('%s: same HTTP status with stream:true and streaming on, pla
   if (typeof want === 'string') expect(r.body.code).toBe(want);
   else expect(r.body).toMatchObject(want);
   expect(mockRimplChat).not.toHaveBeenCalled();
+});
+
+const rimplErr = (status, code, extra = {}) => Object.assign(new Error(`RIMPL /chat error: ${status}`), { status, code, ...extra });
+const STORE_ERR = (error) => async (name) => (name === 'store_chat_turn' ? { data: null, error } : { data: true, error: null });
+const AFTER_ACCEPTANCE = [
+  ['403 transcript_limit_reached (rimpl 413)', 403, 'transcript_limit_reached', () => mockRimplChat.mockRejectedValue(rimplErr(413, 'transcript_too_large'))],
+  ['503 ai_unavailable', 503, 'ai_unavailable', () => mockRimplChat.mockRejectedValue(rimplErr(503, 'ai_unavailable'))],
+  ['503 ai_busy', 503, 'ai_busy', () => mockRimplChat.mockRejectedValue(rimplErr(503, 'queue_full', { retryAfterMs: 20000 }))],
+  ['502 rimpl_unavailable', 502, 'rimpl_unavailable', () => mockRimplChat.mockRejectedValue(rimplErr(500))],
+  ['409 ple_not_active (session ended mid-answer)', 409, 'ple_not_active', () => { sb.rpc = STORE_ERR({ code: 'CT409', message: 'ple_not_active' }); }],
+  ['500 save failed', 500, undefined, () => { sb.rpc = STORE_ERR({ code: 'XX000', message: 'boom' }); }],
+];
+const REPLY = { content: 'Amoxicillin 1 g tds (BTS, 2019).', refs: [], socratic_question: null, token_count: 20, input_tokens: 10, output_tokens: 10 };
+
+test('the table counts the six answers after acceptance', () => {
+  expect(AFTER_ACCEPTANCE).toHaveLength(6);
+});
+
+describe.each(AFTER_ACCEPTANCE)('%s', (_label, status, code, arrange) => {
+  const turn = (extra) => {
+    mockRimplChat.mockResolvedValue(REPLY);
+    arrange();
+    m.state.caller = caller;
+    return request(app).post('/ples/ple1/message').set('Authorization', 'Bearer t')
+      .send({ message: 'first line for CAP?', language: 'en', ...extra });
+  };
+  test('not streamed: the same HTTP status and code as on master', async () => {
+    const r = await turn({});
+    expect(r.status).toBe(status);
+    expect(r.body.code).toBe(code);
+  });
+  test('streamed: status thinking, then `done` carrying that status and code', async () => {
+    const r = await turn({ stream: true });
+    expect(r.headers['content-type']).toMatch(/text\/event-stream/);
+    const ev = r.text.split('\n\n').filter(Boolean).map((b) => ({ event: /^event: (.+)$/m.exec(b)?.[1], data: JSON.parse(/^data: (.+)$/m.exec(b)?.[1]) }));
+    expect(ev.map((e) => e.event)).toEqual(['status', 'done']);
+    expect(ev[1].data.status).toBe(status);
+    expect(ev[1].data.body.code).toBe(code);
+  });
 });

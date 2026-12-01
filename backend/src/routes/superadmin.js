@@ -500,7 +500,7 @@ router.patch('/usage-settings', async (req, res) => {
   }
   const { error } = await supabase.from('app_settings').upsert(upserts);
   if (sendDbError(res, error)) return;
-  clearSettingsCache(); // a chat turn caches clinical_artifacts and the transcript cap (lib/settings.js): take effect now
+  clearSettingsCache(); // a chat turn caches its settings for 10 s (lib/settings.js chatTurnSettings): what this writes takes effect now
   if (parsed.data.eval_drain_exclude_councils != null) {
     invalidateScope(); // the drain and the reconcile sweep re-read the partition on their next tick
     logEvent({ actorId: req.user.id, actorRole: 'superadmin', action: 'eval_drain_exclude_councils',

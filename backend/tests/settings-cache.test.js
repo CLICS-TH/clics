@@ -89,13 +89,21 @@ describe('settings cache (SETTINGS_CACHE_TTL_MS)', () => {
     expect(m.all('app_settings').length).toBe(n);   // the second round asked the database nothing
   });
 
-  test('a read that failed is not cached: the default applies and the next read asks again', async () => {
+  test('a failed streaming read answers off (the kill switch never fails open) and is not cached', async () => {
     failKeys.add('chat_streaming');
-    expect(await settings.chatStreamingEnabled()).toBe(true);   // getSetting's default, as before
-    failKeys.clear();
-    store.chat_streaming = 0;
     expect(await settings.chatStreamingEnabled()).toBe(false);
+    failKeys.clear();
+    expect(await settings.chatStreamingEnabled()).toBe(true);    // no stored value: the default, on
     expect(settingReads('chat_streaming')).toBe(2);
+  });
+
+  test('a failed read of another flag is not cached: its default applies and the next read asks again', async () => {
+    failKeys.add('chat_router_enabled');
+    expect(await settings.chatRouterEnabled()).toBe(false);
+    failKeys.clear();
+    store.chat_router_enabled = 1;
+    expect(await settings.chatRouterEnabled()).toBe(true);
+    expect(settingReads('chat_router_enabled')).toBe(2);
   });
 
   test('a failed transcriptCap read is not cached either', async () => {

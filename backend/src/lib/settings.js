@@ -78,9 +78,22 @@ async function clinicalArtifactsEnabled() {
 
 // Chat streaming (app setting `chat_streaming`, default ON where no value is stored): a physician-ui turn
 // that asks for it gets the reply word by word (server-sent events) instead of all at once. A stored 0
-// turns it off for everyone, with no deploy: the setting is the kill switch.
+// turns it off for everyone, with no deploy: the setting is the kill switch. A failed read answers off for
+// that turn (and is not cached), so the kill switch cannot fail open on a database error.
 async function chatStreamingEnabled() {
-  return cachedFlag('chat_streaming', 1);
+  const v = await cached('chat_streaming', async () => {
+    const r = await readNumber('chat_streaming', 1);
+    return r.error ? { value: 0, error: r.error } : r;
+  });
+  return v === 1;
+}
+
+// Every setting a chat turn reads before the model call, together (each cached, see above).
+async function chatTurnSettings() {
+  const [cap, streaming, artifacts, evidenceMarker, router] = await Promise.all([
+    transcriptCap(), chatStreamingEnabled(), clinicalArtifactsEnabled(), chatEvidenceMarkerEnabled(), chatRouterEnabled(),
+  ]);
+  return { cap, streaming, artifacts, evidenceMarker, router };
 }
 
 // Evidence-level marker (app setting `chat_evidence_marker`, default OFF; CCME requirement R5): when ON,
@@ -247,5 +260,5 @@ async function creditSettings() {
 }
 
 module.exports = {
-  chatStreamingEnabled, chatEvidenceMarkerEnabled, chatRouterEnabled, clearSettingsCache, SETTINGS_CACHE_TTL_MS,
+  chatStreamingEnabled, chatEvidenceMarkerEnabled, chatRouterEnabled, chatTurnSettings, clearSettingsCache, SETTINGS_CACHE_TTL_MS,
   calibrationRevealLocked, getSetting, getTextSetting, getTextSettingStrict, iccGates, transcriptCap, minAuditorsPerPle, t1RemediationEnabled, privacyReviewRequired, identityVerificationRequired, reflectionRequired, creditSettings, pilotTestMode, clinicalArtifactsEnabled, peerCalibrationEnabled, holdResultUntilAudited };

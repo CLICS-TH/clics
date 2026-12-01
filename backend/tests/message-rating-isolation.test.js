@@ -6,7 +6,8 @@
 //     query touched message_ratings;
 //   - the transcript /end hands to screening is byte-identical too;
 //   - the auditor's transcript (GET /auditor/ples/:id) carries no rating and reads no rating;
-//   - under backend/src, only routes/ples.js names the table (so no export, admin or auditor code can read it).
+//   - in backend, rimpl, audit-dashboard and scripts/, only backend routes/ples.js names the table (and its DB test),
+//     so no evaluator, export, admin or auditor code can read it.
 jest.mock('../src/lib/supabase', () => require('./helpers/supabase-mock').makeSupabaseMock());
 const mockFinalize = jest.fn();
 jest.mock('../src/services/ple-finalize', () => ({
@@ -115,16 +116,21 @@ test('the auditor\'s transcript carries no rating and reads none', async () => {
   expect(r.ratingQueries).toBe(0);
 });
 
-test('under backend/src, only routes/ples.js names message_ratings', () => {
-  const src = path.join(__dirname, '..', 'src');
+test('in the code of every layer and in scripts/, only backend routes/ples.js names message_ratings', () => {
+  const root = path.join(__dirname, '..', '..');
   const hits = [];
   const walk = (dir) => {
+    if (!fs.existsSync(dir)) return;
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (e.name === 'node_modules' || e.name === '.next') continue;
       const p = path.join(dir, e.name);
       if (e.isDirectory()) walk(p);
-      else if (/\.(js|mjs|cjs|json|sql)$/.test(e.name) && fs.readFileSync(p, 'utf8').includes('message_ratings')) hits.push(path.relative(src, p));
+      else if (/\.(js|mjs|cjs|ts|tsx|json|py|sh)$/.test(e.name) && fs.readFileSync(p, 'utf8').includes('message_ratings')) hits.push(path.relative(root, p));
     }
   };
-  walk(src);
-  expect(hits).toEqual(['routes/ples.js']);
+  // The evaluator (rimpl), the auditor and admin screens (audit-dashboard), the exports and every script.
+  for (const d of ['backend/src', 'rimpl/src', 'audit-dashboard/app', 'audit-dashboard/components', 'audit-dashboard/lib', 'scripts']) {
+    walk(path.join(root, d));
+  }
+  expect(hits.sort()).toEqual(['backend/src/routes/ples.js', 'scripts/db/message-ratings-test.sh']);
 });
