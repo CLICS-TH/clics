@@ -34,14 +34,15 @@ export function getUser(): ClicsUser | null {
 
 // The single "may this user audit?" predicate — an auditor, or a physician with can_audit
 // (the "Special" dual role). Mirrors the backend requireRole('auditor') admittance. Use this
-// instead of re-spelling the boolean in each client gate (queue page, NavBar, …).
+// instead of re-spelling the boolean in each client gate (queue page, lib/nav.ts, …).
 export function canAudit(u?: Pick<ClicsUser, 'role' | 'can_audit'> | null): boolean {
   return !!u && (u.role === 'auditor' || (u.role === 'physician' && !!u.can_audit));
 }
 
 // The Portal and the dashboard share one origin, so this is the Portal's session too. Display prefs survive,
 // as in the Portal's clearPortalSession (physician-ui/public/js/api.js), so signing out keeps dark mode.
-const KEPT_PREFS = ['clics_theme', 'clics_view', 'clics_manual_lang'];
+// clics_dash_sidebar (the collapsed sidebar, lib/client-store.ts) is the dashboard's own.
+const KEPT_PREFS = ['clics_theme', 'clics_view', 'clics_manual_lang', 'clics_dash_sidebar'];
 
 export function clearSession(): void {
   const kept = KEPT_PREFS.map(k => [k, localStorage.getItem(k)] as const).filter(([, v]) => v);

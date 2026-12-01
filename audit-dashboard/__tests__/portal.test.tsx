@@ -10,13 +10,13 @@ jest.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 jest.mock('@/components/ViewportProvider', () => ({
-  useIsNavCompact: () => false,
-  useViewport: () => ({ view: 'auto', setView: () => {} }),
+  useIsMobile: () => false,
+  useViewport: () => ({ view: 'auto', setView: () => {}, forcedMobile: false, forcedDesktop: false }),
 }));
 jest.mock('@/lib/api', () => ({ apiFetch: jest.fn(), getToken: () => 'tok', revokeSession: jest.fn() }));
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-const { NavBar } = require('@/components/NavBar');
+const { AppShell } = require('@/components/AppShell');
 const LoginPage = require('@/app/login/page').default;
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -35,6 +35,8 @@ afterEach(() => {
   Object.defineProperty(window, 'location', { configurable: true, value: realLocation });
 });
 
+const profile = () => fireEvent.click(screen.getByRole('button', { name: /บัญชี/ }));
+
 it('the bounce from a dashboard visit without a session', () => {
   localStorage.removeItem('clics_token');
   render(<LoginPage />);
@@ -42,13 +44,15 @@ it('the bounce from a dashboard visit without a session', () => {
 });
 
 it('Sign out', () => {
-  render(<NavBar />);
-  fireEvent.click(screen.getByRole('button', { name: /Logout/ }));
+  render(<AppShell><p /></AppShell>);
+  profile();
+  fireEvent.click(screen.getByRole('button', { name: /Sign out/ }));
   expect(window.location.href).toBe('https://portal.example.test/login?logout=1');
 });
 
 it('Return to Physician', () => {
-  render(<NavBar />);
+  render(<AppShell><p /></AppShell>);
+  profile();
   fireEvent.click(screen.getByRole('button', { name: /Return to Physician/ }));
   expect(replace).toHaveBeenCalledWith('https://portal.example.test/dashboard');
 });

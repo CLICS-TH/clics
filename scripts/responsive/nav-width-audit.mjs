@@ -1,35 +1,25 @@
 #!/usr/bin/env node
 /*
- * The WIDE-width nav audit — the measurement behind NAV_CHROME_PX / NAV_PER_LINK_PX.
+ * The dashboard navigation audit: the sidebar shell (audit-dashboard/components/AppShell.tsx + Sidebar.tsx) at
+ * every width, for every persona.
  *
- * WHY IT IS SEPARATE FROM responsive-smoke.mjs. That gate stops at 1280px, because it guards the
- * touch-first portal where every regression it was built for lives below that. The dashboard's
- * NavBar fails in the opposite direction: it collapses to a hamburger BELOW a threshold and renders
- * the full bilingual row above it, so its failure mode is only visible on a WIDE viewport. The row
- * outgrew a hardcoded 1535px threshold — 9 links for admin, 14 for superadmin, against a comment
- * still reading "8 bilingual links … needs ~1536px" — and pushed the identity cluster off-screen on
- * every monitor between 1536px and ~2976px. Nothing saw it: tsc, lint and jest cannot measure a
- * layout, and the one gate that can never looked above 1280px.
+ * WHY IT IS SEPARATE FROM responsive-smoke.mjs. That gate stops at 1280px. The dashboard's navigation used to be a
+ * top row that collapsed to a hamburger below a threshold derived from its link count, and its failures (a row
+ * wider than the viewport, a wrapped Thai label) showed only on WIDE viewports, so this audit samples up to
+ * 3400px. The row is gone (#549): the links live in a left sidebar, a drawer at phone width. The failure classes
+ * it guards are the same, and none is loosened:
  *
- * WHAT IT MEASURES, and the distinction that matters:
- *   PAGE overflow  documentElement.scrollWidth > clientWidth — the page scrolls sideways. A real
- *                  reflow failure (WCAG 1.4.10). FAILS the run.
- *   WRAP           a control in the row (link, toggle, Return, Logout) laid out on more than one
- *                  line — "ออกจาก/ระบบ Logout". FAILS the run. A squeezed row used to WRAP its
- *                  buttons instead of overflowing, so neither check above or below could see it and
- *                  a threshold calibrated on overflow alone came out too eager. The row's controls
- *                  are whitespace-nowrap now, so a squeeze becomes overflow; this check stays as the
- *                  backstop for the next control added without it.
- *   PAD encroach   nav > div scrollWidth > clientWidth — a child eating into the nav's own px-6
- *                  padding without passing the viewport edge. Tightness, not a scroll; reported in
- *                  yellow so it is visible without being conflated with the failures above. The two
- *                  were conflated in the first version of this script and it cost an hour chasing
- *                  five "overflows" that were nothing of the kind.
+ *   PAGE overflow  documentElement.scrollWidth > clientWidth: the page scrolls sideways (WCAG 1.4.10). FAILS.
+ *   WRAP           a link or button in the sidebar laid out on more than one line ("ออกจาก/ระบบ"). FAILS. Its
+ *                  controls are whitespace-nowrap, so a squeeze shows as overflow; this is the backstop for the
+ *                  next control added without it. The profile button stacks name, specialty and role chip on
+ *                  purpose, so each of its text lines is checked on its own instead.
+ *   CUT            the sidebar's own content wider than the sidebar (a label cut off at its edge). FAILS.
+ *   UNREACHABLE    a link of the persona's roster missing, or not visible and clickable once scrolled to. FAILS.
  *
- * WHERE IT LOOKS. A fixed list of widths, plus BOTH SIDES OF EVERY THRESHOLD THE MODEL PRODUCES
- * (the last hamburger width and the first inline width), computed from the constants in
- * audit-dashboard/lib/client-store.ts, so the samples move when the constants do. A mis-calibration
- * is invisible anywhere except the band between "the model says inline" and "the row actually fits".
+ * WHERE IT LOOKS. Every persona at a fixed list of widths, 320 to 3400px. Below 768px (and in forced-mobile) the
+ * sidebar is a drawer, which the audit opens; at every width it also opens the profile menu, so its rows
+ * (theme, view, Return to Physician, Sign out) are measured too. Text is measured after the webfonts load.
  *
  * Needs a BUILT dashboard on DASH_URL (default http://127.0.0.1:3002/audit, the base path included), built the
  * default way: NEXT_PUBLIC_API_URL unset, so its API is the relative /api on its own origin, basePath /audit:
@@ -37,102 +27,65 @@
  *     node scripts/responsive/nav-width-audit.mjs
  * Calls to DASH_URL's origin /api and to http://localhost:3001 are both answered from fixtures
  * (scripts/lib/gate-api.mjs). A build made with NEXT_PUBLIC_API_URL set needs that same value exported here.
- *
  * Every backend call is fulfilled from a fixture, so this needs no credentials and no live data.
- *
- * TO RE-DERIVE THE CONSTANTS, run with --calibrate. For each persona it forces the row INLINE (the
- * nav's own media query answers "not narrow"; the Viewport toggle keeps its real "Auto" label) and
- * finds the narrowest width from which the row fits — no wrap, no padding or page overflow — at
- * EVERY wider width. That is searched per breakpoint band, because "fits" is not monotonic across
- * the 640 / 768 breakpoints (labels and padding change) or the 1280 / 1600 / 1920 root-font steps
- * (every rem grows), and a single binary search across them answers the wrong question. It prints
- * (effective link count → px) pairs for NEEDED in audit-dashboard/__tests__/nav-width.test.ts.
- * Effective count = ROSTER length, plus one for the dual-role Return to Physician control; never
- * `nav a[href^="/"]`, which includes the CLICS wordmark and put the first fit ~100px under.
  */
-import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { gateApiBases, isGateApiCall } from '../lib/gate-api.mjs';
 
 const DASH = process.env.DASH_URL || 'http://127.0.0.1:3002/audit';
-const PATH = process.env.NAV_AUDIT_PATH || '/admin/integrity';
-const CALIBRATE = process.argv.includes('--calibrate');
-// The dashboard's own-origin /api (the default build) and :3001: scripts/lib/gate-api.mjs.
+const PATH = process.env.NAV_AUDIT_PATH || '/home';
 const API = gateApiBases({ dashUrl: DASH, apiUrl: process.env.NEXT_PUBLIC_API_URL });
 const C = { r: '\x1b[31m', g: '\x1b[32m', y: '\x1b[33m', d: '\x1b[2m', x: '\x1b[0m' };
 
-// Every persona that renders a nav row. `n` is the count the model sizes the row by: roster length,
-// plus one for the dual-role physician's Return to Physician control (NavBar.tsx). It is asserted
-// against the rendered row during calibration, so a roster change cannot drift past this table.
-// analyst/ethics are one link each and prove the threshold never hamburgers a row that plainly fits.
+// Every persona the sidebar draws for, with the links it must reach: master's NavBar.tsx sets (lib/nav.ts groups
+// them; audit-dashboard/__tests__/Sidebar.test.tsx pins the same sets).
+const AUDITOR = ['/auditor/queue', '/manual'];
 const PERSONAS = [
-  { key: 'auditor', user: { role: 'auditor' }, n: 2 },
-  { key: 'dual-role', user: { role: 'physician', can_audit: true }, n: 3 },
-  { key: 'analyst', user: { role: 'analyst' }, n: 1 },
-  { key: 'ethics', user: { role: 'ethics' }, n: 1 },
-  { key: 'admin', user: { role: 'admin' }, n: 9 },
-  // 16 since Settings and Booth Mode joined the roster (2026-11-24); the menu groups them under headings.
-  { key: 'superadmin', user: { role: 'superadmin' }, n: 16 },
+  { key: 'auditor', user: { role: 'auditor' }, links: AUDITOR },
+  { key: 'dual-role', user: { role: 'physician', can_audit: true }, links: AUDITOR },
+  { key: 'analyst', user: { role: 'analyst' }, links: ['/analyst'] },
+  { key: 'ethics', user: { role: 'ethics' }, links: ['/ethics'] },
+  { key: 'admin', user: { role: 'admin' }, links: ['/admin/ples', '/admin/invites', '/admin/users', '/admin/flagged', '/admin/privacy', '/admin/integrity', '/admin/identity', '/admin/compensation', '/admin/stats'] },
+  { key: 'superadmin', user: { role: 'superadmin' }, links: ['/admin/overview', '/admin/stats', '/admin/icc', '/admin/ples', '/admin/flagged', '/admin/users', '/admin/invites', '/admin/compensation', '/admin/privacy', '/admin/integrity', '/admin/identity', '/admin/governance', '/admin/ai-readiness', '/admin/evaluator-lock', '/admin/settings', '/admin/booth'] },
 ];
 
-// The model, read from the source it lives in rather than copied here, so the threshold samples
-// below can never be stale.
-const src = readFileSync(new URL('../../audit-dashboard/lib/client-store.ts', import.meta.url), 'utf8');
-const CHROME = Number(/export const NAV_CHROME_PX = (\d+);/.exec(src)?.[1]);
-const PER_LINK = Number(/export const NAV_PER_LINK_PX = (\d+);/.exec(src)?.[1]);
-if (!CHROME || !PER_LINK) throw new Error('could not read NAV_CHROME_PX / NAV_PER_LINK_PX from lib/client-store.ts');
-const threshold = (n) => CHROME + n * PER_LINK;   // inline at width >= this (navMq: max-width T-1)
+const WIDTHS = [320, 390, 767, 768, 1024, 1279, 1280, 1536, 1600, 1920, 2240, 2560, 3100, 3400];
 
-const BASE_WIDTHS = [320, 390, 768, 1279, 1280, 1536, 1920, 2240, 2560, 3100, 3400];
-
-// Breakpoint bands inside which "fits" is monotonic (see the header). The top band runs to 4400px (it was 3600):
-// the 16-link superadmin row fits only from 3620px (measured 2026-11-24), which the old ceiling reported as "never".
-const BANDS = [[600, 639], [640, 767], [768, 1279], [1280, 1599], [1600, 1919], [1920, 4400]];
-
-async function measure(browser, persona, width, { forceInline = false } = {}) {
+async function measure(browser, persona, width) {
   const ctx = await browser.newContext({ viewport: { width, height: 900 } });
-  const u = { ...persona.user, name: 'A-1', council_id: 'c1',
-    full_name_th: 'ผู้ดูแลระบบทดสอบ', specialty: 'อายุรศาสตร์', position: 'gp' };
+  // The widest identity the shell shows: a long Thai name, a specialty and a position.
+  const u = { id: 'a1', email: 'a@b.c', ...persona.user, council_id: 'c1',
+    full_name_th: 'ผู้ดูแลระบบทดสอบ', full_name_en: 'Test Admin', specialty_name_th: 'อายุรศาสตร์', position: 'fellowship' };
   await ctx.route('**/*', (r) => {
     const url = r.request().url();
     if (isGateApiCall(url, API)) {
-      const body = /integrity-queue/.test(url) ? { ples: [] }
-        : { id: 'a1', ...persona.user, council_id: 'c1', full_name_th: 'ผู้ดูแลระบบทดสอบ', full_name_en: 'Test Admin' };
       return r.fulfill({ status: 200, contentType: 'application/json',
-        headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
+        headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ user: u }) });
     }
     return r.continue();
   });
-  await ctx.addInitScript(([user, force]) => {
+  await ctx.addInitScript((user) => {
     try {
       localStorage.setItem('clics_token', 'nav-audit');
-      localStorage.setItem('user', JSON.stringify(user));
       localStorage.setItem('clics_user', JSON.stringify(user));
     } catch { /* storage unavailable */ }
-    if (!force) return;
-    // Calibration only: answer the NAV's own max-width query "no", so the row renders inline at a
-    // width the shipped threshold would hamburger. The app's two other max-width queries (767 phone,
-    // 1024 table) are left alone. Not clics_view=desktop: that relabels the Viewport toggle "Desktop",
-    // which is wider than the "Auto" a real user sees and would skew every measurement.
-    const real = window.matchMedia.bind(window);
-    const keep = new Set(['(max-width: 767px)', '(max-width: 1024px)']);
-    window.matchMedia = (q) => (/^\(max-width: \d+px\)$/.test(q) && !keep.has(q))
-      ? { matches: false, media: q, onchange: null, addEventListener() {}, removeEventListener() {},
-          addListener() {}, removeListener() {}, dispatchEvent() { return false; } }
-      : real(q);
-  }, [u, forceInline]);
+  }, u);
   const page = await ctx.newPage();
   try {
     await page.goto(DASH + PATH, { waitUntil: 'networkidle', timeout: 45000 });
-    await page.waitForSelector('nav', { timeout: 15000 });
-    // Thai renders at a different width once the webfont lands; measuring before it does is measuring
-    // the fallback face.
+    // Thai renders at a different width once the webfont lands; measuring before it does measures the fallback.
     await page.evaluate(() => document.fonts.ready);
-    return await page.evaluate(() => {
-      const row = document.querySelector('nav > div');
-      const burger = !!document.querySelector('nav button[aria-label="เมนู / Menu"]');
-      // Line boxes of an element's text: rects that overlap vertically are one line, so a Thai label
-      // beside its smaller English gloss is not miscounted as a wrap.
+    const drawer = width < 768;
+    if (drawer) await page.locator('button[aria-label*="Open menu"]').click({ timeout: 15000 });
+    const root = drawer ? '[role=dialog] [data-sidebar]' : '[data-sidebar]';
+    await page.locator(root).waitFor({ timeout: 15000 });
+    await page.locator(`${root} [data-profile-menu] button[aria-expanded]`).click();
+    await page.locator(`${root} [data-profile-menu] [id]`).waitFor();
+
+    const m = await page.evaluate((root) => {
+      const nav = document.querySelector(root);
+      // Line boxes of an element's text: rects that overlap vertically are one line, so a Thai label beside its
+      // smaller English gloss is not miscounted as a wrap.
       const lines = (el) => {
         const rects = [];
         const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -147,92 +100,76 @@ async function measure(browser, persona, width, { forceInline = false } = {}) {
         return n;
       };
       const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
-      const controls = row ? [...row.querySelectorAll('a, button')].filter(shown) : [];
+      const label = (el) => el.textContent.trim().replace(/\s+/g, ' ').slice(0, 28);
+      const wrapped = [];
+      for (const el of [...nav.querySelectorAll('a, button')].filter(shown)) {
+        if (el.matches('[data-profile-menu] > button[aria-expanded]')) {
+          for (const line of el.querySelectorAll('span.block, span.inline-block')) if (lines(line) > 1) wrapped.push(label(line));
+        } else if (lines(el) > 1) wrapped.push(label(el));
+      }
+      const cut = [nav, ...nav.querySelectorAll('div')].filter((el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible')
+        .map((el) => `${el.className.split(' ')[0] || el.tagName}+${el.scrollWidth - el.clientWidth}`);
+      // A nowrap control squeezed past its box or past the sidebar's edge (the profile menu floats, so its rows
+      // are not caught by a scroll container above).
+      const edge = nav.getBoundingClientRect().right;
+      for (const el of [...nav.querySelectorAll('a, button')].filter(shown)) {
+        const over = Math.max(el.scrollWidth - el.clientWidth, el.getBoundingClientRect().right - edge);
+        if (over > 1) cut.push(`${label(el)}+${Math.round(over)}`);
+      }
       return {
-        burger,
-        // Links in the desktop row, plus the Return to Physician control: the model's `n`.
-        n: row ? row.querySelectorAll('div.flex-1 > a').length
-          + [...row.querySelectorAll('button')].filter((b) => /Return to Physician/.test(b.textContent)).length : 0,
-        pad: row ? row.scrollWidth - row.clientWidth : 0,
         page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-        wrapped: controls.filter((el) => lines(el) > 1).map((el) => el.textContent.trim().slice(0, 28)),
+        wrapped,
+        cut,
+        hrefs: [...nav.querySelectorAll('a[href]')].map((a) => new URL(a.href).pathname.replace(/^\/audit/, '')),
       };
-    });
+    }, root);
+
+    // The open profile menu sits over the lowest links by design; close it (Escape) before testing reach.
+    await page.keyboard.press('Escape');
+    await page.locator(`${root} [data-profile-menu] [id]`).waitFor({ state: 'detached' });
+    // Every link of the roster: present, and once scrolled into view, visible and the element a click lands on.
+    const unreachable = [];
+    for (const href of persona.links) {
+      const a = page.locator(`${root} a[href$="${href}"]`).first();
+      if (!(await a.count())) { unreachable.push(href); continue; }
+      await a.scrollIntoViewIfNeeded();
+      const ok = await a.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.width < 1 || r.height < 1 || r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth) return false;
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return !!hit && el.contains(hit);
+      });
+      if (!ok) unreachable.push(href);
+    }
+    const extra = m.hrefs.filter((h) => h !== '/home' && !persona.links.includes(h));
+    return { ...m, unreachable: [...unreachable, ...extra.map((h) => `extra ${h}`)], drawer };
   } finally {
     await ctx.close();
   }
 }
 
-const fits = (m) => m.pad <= 0 && m.page <= 0 && m.wrapped.length === 0;
-
 const browser = await chromium.launch();
 let failures = 0;
-
-if (CALIBRATE) {
-  console.log(`\ncalibrating against ${DASH}${PATH} — row forced inline; fits = no wrap, no padding or page overflow\n`);
-  const pairs = [];
-  for (const p of PERSONAS) {
-    // The narrowest width in each band from which the row fits, or Infinity when it never does.
-    const fitFrom = async ([lo, hi]) => {
-      const top = await measure(browser, p, hi, { forceInline: true });
-      if (top.burger) throw new Error(`${p.key}: row did not render inline at ${hi}px — the forcing broke`);
-      if (top.n !== p.n) throw new Error(`${p.key}: rendered ${top.n} sized controls, the table says ${p.n}`);
-      if (!fits(top)) return Infinity;
-      if (fits(await measure(browser, p, lo, { forceInline: true }))) return lo;
-      let a = lo + 1, b = hi, need = hi;
-      while (a <= b) {
-        const mid = Math.floor((a + b) / 2);
-        if (fits(await measure(browser, p, mid, { forceInline: true }))) { need = mid; b = mid - 1; } else a = mid + 1;
-      }
-      return need;
-    };
-    // Walk down from the widest band: the threshold is the narrowest width from which EVERY wider
-    // width fits, so the first band that does not fit all the way down to its floor decides it.
-    let T = Infinity;
-    const notes = [];
-    for (const band of [...BANDS].reverse()) {
-      const f = await fitFrom(band);
-      notes.push(`${band[0]}–${band[1]}: ${f === Infinity ? 'never' : f === band[0] ? 'all' : 'from ' + f}`);
-      if (f === Infinity) break;
-      T = f;
-      if (f > band[0]) break;
-    }
-    pairs.push([p.n, T, p.key]);
-    console.log(`${p.key.padEnd(11)} n=${String(p.n).padEnd(3)} fits from ${T}px   ${C.d}${notes.join(' · ')}${C.x}`);
+let renders = 0;
+for (const p of PERSONAS) {
+  const cells = [];
+  for (const w of WIDTHS) {
+    const m = await measure(browser, p, w);
+    renders++;
+    const bad = m.page > 0 || m.wrapped.length || m.cut.length || m.unreachable.length;
+    if (bad) failures++;
+    cells.push(m.page > 0 ? `${C.r}${w}:PAGE+${m.page}${C.x}`
+      : m.wrapped.length ? `${C.r}${w}:WRAP(${m.wrapped.join(' | ')})${C.x}`
+      : m.cut.length ? `${C.r}${w}:CUT(${m.cut.join(' ')})${C.x}`
+      : m.unreachable.length ? `${C.r}${w}:UNREACHABLE(${m.unreachable.join(' ')})${C.x}`
+      : `${w}:${m.drawer ? '≡' : '▌'}`);
   }
-  console.log(`\n${C.d}NEEDED pairs (n → px), for audit-dashboard/__tests__/nav-width.test.ts:${C.x}`);
-  for (const [n, T, k] of pairs) console.log(`  [${n}, ${T}],   // ${k}`);
-  const minChrome = Math.max(...pairs.map(([n, T]) => T - n * PER_LINK));
-  console.log(`\n${C.d}At NAV_PER_LINK_PX ${PER_LINK}, the smallest NAV_CHROME_PX that is conservative for every row: ${minChrome}${C.x}\n`);
-} else {
-  const cols = [];
-  for (const p of PERSONAS) {
-    const T = threshold(p.n);
-    const widths = [...new Set([...BASE_WIDTHS, T - 1, T])].sort((a, b) => a - b);
-    const cells = [];
-    for (const w of widths) {
-      const m = await measure(browser, p, w);
-      const bad = m.page > 0 || m.wrapped.length > 0;
-      // The model's own edge: at T-1 the row must be the hamburger, at T it must be inline.
-      const edge = (w === T - 1 && !m.burger) || (w === T && m.burger);
-      if (bad || edge) failures++;
-      const tag = w === T ? '▸' : '';
-      cells.push(m.page > 0 ? `${C.r}${tag}${w}:PAGE+${m.page}${C.x}`
-        : m.wrapped.length ? `${C.r}${tag}${w}:WRAP(${m.wrapped.join(' | ')})${C.x}`
-        : edge ? `${C.r}${tag}${w}:${m.burger ? 'menu' : 'inline'}≠model${C.x}`
-        : m.pad > 0 ? `${C.y}${tag}${w}:pad${m.pad}${C.x}`
-        : `${tag}${w}:${m.burger ? '≡' : '·'}`);
-    }
-    cols.push(widths.length);
-    console.log(`${p.key.padEnd(11)}T=${String(T).padEnd(5)} ` + cells.join(' '));
-  }
-  console.log(failures
-    ? `\n${C.r}✗ ${failures} failure(s) — a page overflow, a wrapped nav control, or a row on the wrong side of the`
-      + ` model's threshold.${C.x}\n  Re-derive the constants: node scripts/responsive/nav-width-audit.mjs --calibrate\n`
-    : `\n${C.g}✓${C.x} no page overflow, no wrapped nav control, model edges correct — ${PERSONAS.length} personas,`
-      + ` ${cols.reduce((a, b) => a + b, 0)} renders (${BASE_WIDTHS[0]}–${BASE_WIDTHS[BASE_WIDTHS.length - 1]}px plus every threshold)`
-      + `\n  ≡ hamburger · inline  ▸ first inline width (model)  ${C.y}padN${C.x} = the row uses N px of the nav's own`
-      + ` padding. Tightness, not a scroll.\n`);
+  console.log(`${p.key.padEnd(11)}${String(p.links.length).padStart(2)} links  ` + cells.join(' '));
 }
+console.log(failures
+  ? `\n${C.r}✗ ${failures} failure(s): a page overflow, a wrapped sidebar control, a label cut at the sidebar's edge, or a link not reachable.${C.x}\n`
+  : `\n${C.g}✓${C.x} no page overflow, no wrapped or cut sidebar control, every link reachable: ${PERSONAS.length} personas,`
+    + ` ${renders} renders (${WIDTHS[0]}–${WIDTHS[WIDTHS.length - 1]}px), profile menu open in each`
+    + `\n  ${C.d}≡ drawer (phone width)  ▌ sidebar beside the page${C.x}\n`);
 await browser.close();
 process.exit(failures ? 1 : 0);

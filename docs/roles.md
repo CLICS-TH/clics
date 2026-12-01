@@ -23,7 +23,7 @@ A council has **specialties** (`specialties` table, `council_id` FK; the 15 Roya
 
 - **The admin/auditor pipeline is scoped by council × specialty.** `scopeBySpecialty` (`admin.js`) adds `.eq('specialty_id', …)` for an admin (skipped when the admin has none), so an admin sees only their own specialty's PLEs/members/auditors; **auditor assignment requires the same council AND the same specialty** (409 otherwise). Superadmin (no specialty) still spans all.
 - **Required where it applies:** API-enforced (`checkSpecialty` in `lib/specialties.js`) for council-scoped roles **when the council has specialties** — non-medical test councils (PHARM/DENT/ENG) have none, so their users stay valid without one. A chosen specialty must belong to the chosen council.
-- **Picked at onboarding/provisioning:** Google self-signup cascades council → specialty (public `GET /auth/specialties`); invites + superadmin create/edit carry `specialty_id` + `position`; the invitee inherits them on accept. Shown under the name in both nav bars.
+- **Picked at onboarding/provisioning:** Google self-signup cascades council → specialty (public `GET /auth/specialties`); invites + superadmin create/edit carry `specialty_id` + `position`; the invitee inherits them on accept. Shown under the name in the Portal's nav bar and in the dashboard sidebar's profile-menu button.
 
 ## Account lifecycle, requests & slot pools
 
@@ -45,6 +45,6 @@ Everyone signs in at the physician portal's `/login` (Google or email+password).
 | C Physician | physician-ui `/login` | physician-ui `/dashboard` |
 | D Auditor | physician-ui `/login` → dashboard hand-off | dashboard `/home` → scoring Queue |
 
-**Nav is role-keyed** (`audit-dashboard/components/NavBar.tsx`): Admin sees PLEs / QA Queue / Stats only; Superadmin additionally sees Users + ICC; Auditor sees Queue only. Admin's auditor-assignment uses the admin-accessible `GET /admin/auditors`.
+**Nav is role-keyed** (`audit-dashboard/lib/nav.ts`, drawn by the sidebar shell in `components/AppShell.tsx` + `Sidebar.tsx`, a drawer at phone width): Admin sees 9 links under four headings (Overview, Review, People, Governance); Superadmin 16 under six (adds Overview, ICC, Governance, AI readiness, Model Lock, Settings, Booth Mode); Auditor and dual-role physicians see Queue + Manual; Analyst sees Analytics; Ethics sees the audit log. Every role gets the profile menu (theme, view, sign out). The sidebar only decides which links are drawn; every page and API guard stands on its own. Admin's auditor-assignment uses the admin-accessible `GET /admin/auditors`.
 
 All four roles have working seeded accounts — see credentials in [deployment.md](deployment.md).

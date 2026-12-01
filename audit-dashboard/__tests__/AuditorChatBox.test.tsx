@@ -1,6 +1,6 @@
 // AuditorChatBox: IME-safe Enter, scroll that respects reduced motion and a reader who scrolled up,
 // and a discuss call that has a generous timeout and never re-sends on its own.
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 const mockApi = jest.fn();
 jest.mock('@/lib/api', () => ({ apiFetch: (...a: unknown[]) => mockApi(...a), REQUEST_TIMEOUT_CODE: 'timeout' }));
@@ -56,6 +56,188 @@ describe('Enter and IME composition', () => {
     await act(async () => { fireEvent.keyDown(box(), { key: 'Enter', shiftKey: true }); });
     expect(discussCalls()).toHaveLength(0);
   });
+});
+
+// The Portal's Enter rule (physician-ui/public/js/ui.js enterSends), decided by the pointer per keypress.
+describe('Enter rule: desktop vs coarse pointer', () => {
+  const pointer = (coarse: boolean) => Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true,
+    value: (q: string) => ({ matches: coarse && q === '(pointer: coarse)', media: q }) });
+  afterEach(() => { Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: undefined }); });
+
+  it('fine pointer: Enter sends once, Shift+Enter does not', async () => {
+    pointer(false);
+    await renderBox();
+    type('ทำไม');
+    await act(async () => { fireEvent.keyDown(box(), { key: 'Enter', shiftKey: true }); });
+    expect(discussCalls()).toHaveLength(0);
+    await act(async () => { fireEvent.keyDown(box(), { key: 'Enter' }); });
+    expect(discussCalls()).toHaveLength(1);
+  });
+
+  it('coarse pointer (phone): Enter never sends; only the Send button does', async () => {
+    pointer(true);
+    await renderBox();
+    type('ทำไม');
+    await act(async () => { fireEvent.keyDown(box(), { key: 'Enter' }); });
+    expect(discussCalls()).toHaveLength(0);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Send/ })); });
+    expect(discussCalls()).toHaveLength(1);
+  });
+});
+
+describe('the request is unchanged', () => {
+  it('POSTs exactly {message} to /discuss, whatever the surface', async () => {
+    await renderBox();
+    type('  ทำไม AI ให้คะแนนสูง  ');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ส่ง / Send' })); });
+    const [path, opts] = discussCalls()[0];
+    expect(path).toBe('/auditor/ples/p1/discuss');
+    expect(opts.method).toBe('POST');
+    expect(JSON.parse(opts.body)).toEqual({ message: 'ทำไม AI ให้คะแนนสูง' });
+    expect(mockApi.mock.calls.filter(([p]) => /\/discussion$/.test(p))).toEqual([['/auditor/ples/p1/discussion']]);
+  });
+
+  it('Send is visible with an accessible name, and disabled while the box is empty', async () => {
+    await renderBox();
+    const send = screen.getByRole('button', { name: 'ส่ง / Send' });
+    expect(send).toBeDisabled();
+    type('q');
+    expect(send).toBeEnabled();
+  });
+});
+
+describe('thinking indicator', () => {
+  it('shows from send until the reply arrives, announced by one polite live region', async () => {
+    let release!: (v: unknown) => void;
+    mockApi.mockImplementation((path: string) =>
+      /\/discussion$/.test(path) ? Promise.resolve([]) : new Promise((r) => { release = r; }));
+    await renderBox();
+    const live = () => document.querySelectorAll('[aria-live="polite"]');
+    expect(live()).toHaveLength(1);
+    const region = live()[0];
+    expect(region).toHaveTextContent('');
+    type('q');
+    await act(async () => { fireEvent.keyDown(box(), { key: 'Enter' }); });
+    expect(document.querySelector('[data-thinking]')).not.toBeNull();
+    expect(live()).toHaveLength(1);
+    expect(live()[0]).toBe(region);                       // the same node, not a fresh region per render
+    expect(region).toHaveTextContent('กำลังคิด… / Thinking…');
+    await act(async () => { release({ content: 'คำตอบ' }); });
+    expect(document.querySelector('[data-thinking]')).toBeNull();
+    expect(region).toHaveTextContent('');
+  });
+});
+
+describe('Copy under each AI reply', () => {
+  const writeText = jest.fn();
+  beforeEach(() => {
+    writeText.mockReset().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  });
+
+  it('one Copy per AI reply, none on the auditor\'s own messages; it copies that reply\'s text and says so', async () => {
+    mockApi.mockImplementation((path: string) => Promise.resolve(/\/discussion$/.test(path)
+      ? [{ role: 'auditor', content: 'คำถาม' }, { role: 'assistant', content: 'คำตอบแรก' }, { role: 'assistant', content: 'คำตอบสอง' }]
+      : { content: 'x' }));
+    await renderBox();
+    const copies = screen.getAllByRole('button', { name: /คัดลอก/ });
+    expect(copies).toHaveLength(2);
+    await act(async () => { fireEvent.click(copies[1]); });
+    expect(writeText).toHaveBeenCalledWith('คำตอบสอง');
+    expect(copies[1]).toHaveTextContent('คัดลอกแล้ว');
+  });
+
+  it('a refused clipboard says the copy failed', async () => {
+    writeText.mockRejectedValue(new Error('denied'));
+    mockApi.mockImplementation((path: string) => Promise.resolve(/\/discussion$/.test(path) ? [{ role: 'assistant', content: 'a' }] : {}));
+    await renderBox();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /คัดลอก/ })); });
+    expect(screen.getByRole('button', { name: /คัดลอก/ })).toHaveTextContent('Copy failed');
+  });
+
+  describe('the notice lasts two seconds and is announced', () => {
+    const oneReply = () => mockApi.mockImplementation((path: string) =>
+      Promise.resolve(/\/discussion$/.test(path) ? [{ role: 'assistant', content: 'a' }] : {}));
+    const copyBtn = () => document.querySelector('[data-reply-copy]') as HTMLElement;
+    const click = () => act(async () => { fireEvent.click(copyBtn()); });
+    const advance = (ms: number) => act(() => { jest.advanceTimersByTime(ms); });
+    beforeEach(() => { jest.useFakeTimers(); oneReply(); });
+    afterEach(() => { jest.useRealTimers(); });
+
+    it('Copied returns to Copy after 2s', async () => {
+      await renderBox();
+      await click();
+      expect(copyBtn()).toHaveTextContent('Copied');
+      advance(2000);
+      expect(copyBtn()).toHaveTextContent(/^คัดลอกCopy$/);
+    });
+
+    it('Copy failed returns to Copy after 2s too', async () => {
+      writeText.mockRejectedValue(new Error('denied'));
+      await renderBox();
+      await click();
+      expect(copyBtn()).toHaveTextContent('Copy failed');
+      advance(2000);
+      expect(copyBtn()).toHaveTextContent(/^คัดลอกCopy$/);
+    });
+
+    it('a second click restarts the 2s, so the first click\'s timer cannot cut it short', async () => {
+      await renderBox();
+      await click();
+      advance(1500);
+      await click();
+      advance(1000);
+      expect(copyBtn()).toHaveTextContent('Copied');
+      advance(1000);
+      expect(copyBtn()).toHaveTextContent(/^คัดลอกCopy$/);
+    });
+
+    // React keeps timers of its own, so the count is not the signal: the reset timer itself must be cleared.
+    it('unmounting clears the pending reset timer', async () => {
+      const set = jest.spyOn(global, 'setTimeout');
+      const clear = jest.spyOn(global, 'clearTimeout');
+      render(<AuditorChatBox pleId="p1" />);
+      await act(async () => {});
+      await click();
+      const i = set.mock.calls.findIndex(([, ms]) => ms === 2000);
+      expect(i).toBeGreaterThanOrEqual(0);
+      const id = set.mock.results[i].value;
+      clear.mockClear();
+      cleanup();
+      expect(clear).toHaveBeenCalledWith(id);
+      set.mockRestore(); clear.mockRestore();
+    });
+
+    it('a polite status beside the button announces Copied and Copy failed; the button keeps its name', async () => {
+      await renderBox();
+      const status = within(copyBtn().parentElement!).getByRole('status');
+      expect(status).toHaveTextContent('');
+      expect(copyBtn().contains(status)).toBe(false);
+      await click();
+      expect(status).toHaveTextContent('Copied');
+      expect(screen.getByRole('button', { name: /คัดลอกแล้ว/ })).not.toHaveAccessibleName(/คัดลอกแล้ว \/ Copied/);
+      advance(2000);
+      expect(status).toHaveTextContent('');
+      writeText.mockRejectedValue(new Error('denied'));
+      await click();
+      expect(status).toHaveTextContent('Copy failed');
+    });
+  });
+});
+
+// Motion under prefers-reduced-motion: jsdom applies no CSS, so the class is the observable contract here.
+it('the thinking dots pulse only when motion is allowed', async () => {
+  mockApi.mockImplementation((path: string) =>
+    /\/discussion$/.test(path) ? Promise.resolve([]) : new Promise(() => {}));
+  await renderBox();
+  type('q');
+  await act(async () => { fireEvent.keyDown(box(), { key: 'Enter' }); });
+  const dots = Array.from(document.querySelectorAll('[data-thinking] span span'));
+  expect(dots).toHaveLength(3);
+  for (const d of dots) {
+    expect(d).toHaveClass('motion-safe:animate-pulse');
+    expect(d).not.toHaveClass('animate-pulse');
+  }
 });
 
 describe('scrolling', () => {

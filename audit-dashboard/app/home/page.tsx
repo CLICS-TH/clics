@@ -1,7 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { NavBar } from '@/components/NavBar';
 import { PageIntro } from '@/components/PageIntro';
 import { RoleBadge } from '@/components/RoleBadge';
 import { RoleHero, type HeroAction } from '@/components/RoleHero';
@@ -169,10 +168,5 @@ export default function HomePage() {
     );
   }
 
-  return (
-    <>
-      <NavBar />
-      <div className="mx-auto w-full max-w-5xl p-8 md:p-12">{body()}</div>
-    </>
-  );
+  return <div className="mx-auto w-full max-w-5xl p-8 md:p-12">{body()}</div>;
 }

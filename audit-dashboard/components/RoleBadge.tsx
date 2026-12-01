@@ -3,9 +3,8 @@ import { getUser } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 
 // Tinted-background + foreground-text so it stays legible in both themes. The Thai subtitle is dropped
-// on phones (< 640px) wherever the chip shares a row (a PageIntro title, the nav bar) so the row fits
-// without horizontal overflow. `fullLabel` keeps it where there is room: the NavBar menu, which
-// carries the chip on phones (see NavBar.tsx).
+// on phones (< 640px) wherever the chip shares a row (a PageIntro title) so the row fits without horizontal
+// overflow. `fullLabel` keeps it where there is room: the sidebar's profile menu (components/Sidebar.tsx).
 const ROLE: Record<string, { label: string; sub: string; cls: string }> = {
     // bg-coral-active: white on bright --primary measures 3.28:1 at this 13px/500. See badge.tsx.
   superadmin: { label: 'Superadmin', sub: 'ดูแลระบบ', cls: 'bg-coral-active text-primary-foreground' },

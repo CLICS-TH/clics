@@ -1,6 +1,6 @@
 import { TableSkeleton } from '@/components/Skeleton';
 
-// Renders inside AuditorLayout (which provides the NavBar).
+// Renders inside AppShell, which provides the sidebar.
 export default function Loading() {
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6 p-8">

@@ -7,7 +7,7 @@
 //   - the language choice comes from the DOM attribute (the house useSyncExternalStore pattern),
 //     survives a reload, and updates `lang` so a screen reader changes voice;
 //   - the toggle only appears once an English translation actually exists;
-//   - there is always a way back, because NavBar renders nothing until auth resolves.
+//   - there is always a way back, because the sidebar is not drawn until auth resolves.
 import { render, screen, within, fireEvent, waitFor } from '@testing-library/react';
 import ManualPage from '@/app/manual/page';
 import { langSnapshot, serverLangSnapshot, setLang, subscribeLang } from '@/lib/manual-lang';
@@ -165,7 +165,7 @@ describe('language toggle, once a translation exists', () => {
 
 describe('getting out', () => {
   it('offers a way back that does not depend on the nav', () => {
-    // NavBar returns null until auth resolves, and stays null when signed out — so the page's own
+    // The sidebar is not drawn until auth resolves, nor for a signed-out reader — so the page's own
     // link is the only guaranteed exit.
     render(<ManualPage />);
     expect(screen.getByRole('link', { name: /กลับไปที่คิว/ })).toHaveAttribute('href', '/auditor/queue');
