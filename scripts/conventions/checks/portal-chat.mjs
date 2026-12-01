@@ -36,16 +36,26 @@ async function openChat(portal, opts) {
   return page;
 }
 
+// The box and Send, the two composer controls the checks name, at phone width against both floors.
+async function composerFloors(portal) {
+  const page = await openChat(portal, { phone: true });
+  await assertControlFloors(page.locator('#input'));
+  await assertControlFloors(page.locator('#sendBtn'));
+}
+
 const settle = (ms = 400) => new Promise((r) => setTimeout(r, ms));
 
-// Interactive elements inside `root` that are not links inside a message's own text.
+// Controls inside `root`: buttons and fields, and links other than those in a reply's own text and references
+// (a reply may cite a source). A focusable scroller around a wide code block or table is not a control.
 async function controlsIn(page, root) {
-  return page.locator(root).evaluateAll((roots) => roots.flatMap((r) => [...r.querySelectorAll('button, [role=button], a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])')])
-    .filter((el) => !(el.tagName === 'A' && el.closest('.msg-body, .md, .msg-stream-body')))
-    .map((el) => ({ tag: el.tagName, cls: el.className, name: (el.getAttribute('aria-label') || el.textContent || '').trim().replace(/\s+/g, ' '), inPhysician: !!el.closest('.msg-physician, .msg-user') })));
+  return page.locator(root).evaluateAll((roots) => roots.flatMap((r) => [...r.querySelectorAll('button, [role=button], a[href], input, select, textarea')])
+    .filter((el) => !(el.tagName === 'A' && el.closest('.msg-assistant') && !el.closest('.msg-actions')))
+    .map((el) => ({ tag: el.tagName, name: (el.getAttribute('aria-label') || el.textContent || '').trim().replace(/\s+/g, ' '), inPhysician: !!el.closest('.msg-physician, .msg-user') })));
 }
 
 const ALLOWED_REPLY_ACTIONS = [/คัดลอก|copy/i, /รายงาน|report/i];
+// The composer holds the box and Send; anything else in it is reported.
+const beyondBoxAndSend = (controls) => controls.filter((c) => c.tag !== 'TEXTAREA' && !/send|ส่ง/i.test(c.name));
 
 export default {
   // Replies arrive as they are written.
@@ -58,6 +68,7 @@ export default {
     const early = await page.locator('#messages').innerText();
     if (early.includes('Second piece')) throw new Error('the whole reply was shown at once; expected the first piece before the second arrived');
     await page.locator('#messages').getByText('Second piece').first().waitFor({ timeout: 5000 });
+    await composerFloors(portal);
   },
 
   // Desktop: Enter sends, Shift+Enter adds a line.
@@ -75,14 +86,14 @@ export default {
     await page.keyboard.press('Enter');
     await settle();
     if (posted.length !== 1) throw new Error(`Enter sent ${posted.length} turns, expected 1`);
+    await composerFloors(portal);
   },
 
   // Deliberate deviation: on a phone Enter adds a line; only the Send button sends.
   'portal-chat/phone-enter-newline': async ({ portal }) => {
     const posted = chatApi(portal);
+    await composerFloors(portal);
     const page = await openChat(portal, { phone: true });
-    await assertControlFloors(page.locator('#sendBtn'));
-    await assertControlFloors(page.locator('#input'));
     await page.tap('#input');
     await page.keyboard.type('line one');
     await page.keyboard.press('Enter');
@@ -103,6 +114,7 @@ export default {
     for (let i = 0; i < 4; i++) { await page.keyboard.type('line ' + i); await page.keyboard.press('Shift+Enter'); }
     const after = (await page.locator('#input').boundingBox()).height;
     if (!(after > before + 20)) throw new Error(`the box did not grow: ${before}px -> ${after}px over 5 lines`);
+    await composerFloors(portal);
   },
 
   // Deliberate deviation: no Edit and no Regenerate. Fail-closed: a reply offers only the allowed actions, a
@@ -124,13 +136,12 @@ export default {
     await page.fill('#input', 'And then?');
     await page.click('#sendBtn');
     await page.locator('#messages').getByText('Working through it.').waitFor({ timeout: 1200 });
-    const controls = await controlsIn(page, '.composer-wrap');
-    const names = controls.map((c) => c.name);
-    const others = controls.filter((c) => c.tag !== 'TEXTAREA' && !/send|ส่ง/i.test(c.name));
-    if (others.length) throw new Error(`while a reply streams the composer offers: ${names.join(', ')}`);
+    const others = beyondBoxAndSend(await controlsIn(page, '.composer-wrap'));
+    if (others.length) throw new Error(`while a reply streams the composer offers: ${others.map((c) => c.name || c.tag).join(', ')}`);
     if (await page.locator('#sendBtn').isEnabled()) throw new Error('Send is enabled while a reply streams');
     const stop = await page.getByRole('button', { name: /stop|หยุด/i }).count();
     if (stop) throw new Error('a Stop control is on the page while a reply streams');
+    await composerFloors(portal);
   },
 
   // Deliberate deviation: no attachments and no voice input. The composer is the box and Send, nothing else.
@@ -138,9 +149,9 @@ export default {
     chatApi(portal);
     const page = await openChat(portal);
     if (await page.locator('input[type=file]').count()) throw new Error('the page has a file input');
-    const controls = await controlsIn(page, '.composer-wrap');
-    const others = controls.filter((c) => c.tag !== 'TEXTAREA' && !/send|ส่ง/i.test(c.name));
+    const others = beyondBoxAndSend(await controlsIn(page, '.composer-wrap'));
     if (others.length) throw new Error(`the composer offers more than the box and Send: ${others.map((c) => c.name || c.tag).join(', ')}`);
+    await composerFloors(portal);
   },
 
   // Deliberate deviation: no suggestion chips inside the chat. After a reply lands, the conversation holds no

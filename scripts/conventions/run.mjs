@@ -10,8 +10,9 @@
  *                                                    the step-keeping rules alone, on any copy of the checklist
  *   node scripts/conventions/run.mjs --only <id>     one row's check
  *
- * Dashboard rows get ctx.dashboardUrl from CONVENTIONS_DASH_URL; an active dashboard check with no dashboard to
- * reach fails, never skips.
+ * From the repo root; ~15 s. A check is `async ({ portal }) => {}` and throws to fail. No check reaches the
+ * audit-dashboard yet: every dashboard row is pending, and the ticket that activates the first one (#549) adds
+ * the dashboard to the context.
  */
 import { parseArgs } from 'node:util';
 import { readChecklist, loadRegistry, validate, parseState, CHECKLIST, PENDING } from './lib/checklist.mjs';
@@ -40,7 +41,7 @@ try {
   for (const r of active) {
     const t0 = Date.now();
     try {
-      await registry[r.check]({ portal, dashboardUrl: process.env.CONVENTIONS_DASH_URL || null });
+      await registry[r.check]({ portal });
       console.log(`PASS ${r.check} (${Date.now() - t0} ms)`);
     } catch (e) {
       failed.push(r.check);

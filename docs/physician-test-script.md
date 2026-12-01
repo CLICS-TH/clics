@@ -10,8 +10,8 @@ least one ended PLE and AI budget left, so that no task stops on a refusal. Use 
 participant's. The answers hold no patient data: if a participant types a real patient's details, delete the
 PLE.
 
-Timing: about one minute a task, five minutes in all. If a task takes more than two minutes, the participant
-skips it and says so in the answer; a skipped task is a finding, not a failure of the participant.
+Timing: about two minutes for task 1, which waits for one AI reply, and about 45 seconds for each of the
+others: five minutes in all. If a task takes more than two minutes, the participant skips it and says so in the answer; a skipped task is a finding, not a failure of the participant.
 
 ---
 

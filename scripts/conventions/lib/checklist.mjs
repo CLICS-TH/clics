@@ -26,6 +26,7 @@ export function parseChecklist(markdown) {
   const rows = [];
   for (let i = head + 2; i < lines.length && lines[i].startsWith('|'); i++) {
     const c = cells(lines[i]);
+    if (c.length !== COLUMNS.length) throw new Error(`checklist line ${i + 1}: ${c.length} cells, expected ${COLUMNS.length} (a "|" inside a cell splits it)`);
     const row = Object.fromEntries(COLUMNS.map((k, j) => [k.toLowerCase(), (c[j] ?? '').replace(/^—$/, '')]));
     row.check = row.check.replace(/`/g, '');
     row.line = i + 1;

@@ -63,6 +63,16 @@ test('a row whose state disagrees with its check fails the run', () => {
   assert.match(validate(rows, registry).join('\n'), /no-stop\): row is pending but its check is implemented/);
 });
 
+test('an active row whose check is still PENDING fails the run', () => {
+  const rows = parseChecklist(original).map((r) => (r.check === 'portal-chat/reply-rating' ? { ...r, state: 'active' } : r));
+  assert.match(validate(rows, registry).join('\n'), /reply-rating\): row is active but its check is PENDING/);
+});
+
+test('a row with a stray "|" in a cell fails to parse', () => {
+  const line = original.split('\n').find((l) => l.includes('`portal-chat/no-stop`'));
+  assert.throws(() => parseChecklist(original.replace(line, line.replace('in full', 'in | full'))), /8 cells, expected 7/);
+});
+
 // ---- floors: each assertion fails on an undersized control and passes on one that meets the floor ----
 const browser = await chromium.launch({ headless: true });
 test.after(() => browser.close());

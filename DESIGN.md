@@ -91,8 +91,9 @@ check enforces it. `DESIGN-claude.md` is an older style analysis kept for refere
 ## Floors
 
 Every control and every line of text on either app meets these. They are measured, not eyeballed: the
-checklist runner (`scripts/conventions/lib/floors.mjs`) asserts them on every control a check names, with no
-exemption for plain links or checkboxes.
+checklist runner (`scripts/conventions/lib/floors.mjs`) asserts the text and touch floors on every control a
+check names, with no exemption for plain links or checkboxes; contrast is pinned by the contrast tests
+(`audit-dashboard` jest, `npm run test:readability`).
 
 | Floor | Value | Measured as |
 |---|---|---|

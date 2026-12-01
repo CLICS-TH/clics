@@ -7,11 +7,18 @@
 // *.localhost to the loopback address and treats it as a secure context, so the clipboard works as on https.
 import { createServer } from 'node:http';
 import { readFile, readdir, stat } from 'node:fs/promises';
-import { join, extname, normalize } from 'node:path';
+import { join, extname, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 export const PUBLIC = fileURLToPath(new URL('../../../physician-ui/public', import.meta.url));
+const NODE_MODULES = fileURLToPath(new URL('../../../node_modules/', import.meta.url));
+// The chat page loads its markdown libraries from a CDN. The same files, pinned in the root package.json to the
+// versions the CDN serves, are answered locally, so a reply renders as markdown exactly as in production.
+const CDN = [
+  [/^https:\/\/cdn\.jsdelivr\.net\/npm\/marked\/marked\.min\.js$/, 'marked/marked.min.js'],
+  [/^https:\/\/cdn\.jsdelivr\.net\/npm\/dompurify@3\.1\.6\/dist\/purify\.min\.js$/, 'dompurify/dist/purify.min.js'],
+];
 const HOST = 'clics.localhost';
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webp': 'image/webp', '.png': 'image/png' };
 
@@ -35,8 +42,6 @@ export async function pageListErrors() {
   ];
 }
 
-export const portalPages = (kind) => Object.keys(PORTAL_PAGES).filter((f) => PORTAL_PAGES[f] === kind).map((f) => '/' + f.replace(/\.html$/, ''));
-
 // `api(req, res, path)` answers every /api request; the default answers {} so a page renders with no data.
 export async function startPortal() {
   let api = defaultApi;
@@ -52,7 +57,7 @@ export async function startPortal() {
       let p = decodeURIComponent(url.pathname);
       if (p === '/') p = '/index.html';
       let file = normalize(join(PUBLIC, p));
-      if (!file.startsWith(PUBLIC)) return res.writeHead(403).end();
+      if (!file.startsWith(PUBLIC + sep)) return res.writeHead(403).end();
       let s = await stat(file).catch(() => null);
       if (!s && !extname(file)) { file += '.html'; s = await stat(file).catch(() => null); }
       if (!s) return res.writeHead(404).end('not found');
@@ -75,8 +80,13 @@ export async function startPortal() {
         ...(phone ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}),
       });
       await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
-      // Nothing leaves the test host: fonts are self-hosted, a CDN script simply does not load.
-      await ctx.route((u) => !u.href.startsWith(origin), (r) => r.abort());
+      // Nothing leaves the test host: fonts are self-hosted, the markdown libraries come from node_modules, and any
+      // other outside request is refused.
+      await ctx.route((u) => !u.href.startsWith(origin), async (r) => {
+        const hit = CDN.find(([re]) => re.test(r.request().url()));
+        if (!hit) return r.abort();
+        return r.fulfill({ contentType: 'text/javascript', body: await readFile(NODE_MODULES + hit[1]) });
+      });
       if (signedIn) await ctx.addInitScript(() => { try { localStorage.setItem('clics_token', 'conventions'); } catch {} });
       const page = await ctx.newPage();
       await page.goto(origin + path, { waitUntil: 'load' });
