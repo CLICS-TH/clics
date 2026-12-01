@@ -6,6 +6,7 @@ import { readFile, writeFile, mkdtemp, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
+import { createServer } from 'node:http';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -170,7 +171,14 @@ const dashSkip = !dashServed && !process.env.CI && `nothing serves ${DASH}`;
 
 // A copy of the check files in which `dashboard-shell/sidebar` is active and waits for CONV_SELECTOR on the
 // signed-in auditor's /home, and a copy of the checklist with that row set to active.
-async function dashboardCheckCopy() {
+const SELECTOR_PROBE = `async ({ dashboard }) => {
+    dashboard.setApi((req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(req.url.endsWith('/auditor/queue') ? '[]' : '{}'); });
+    const page = await dashboard.open('/home');
+    const sel = process.env.CONV_SELECTOR;
+    await page.locator(sel).first().waitFor({ timeout: 8000 }).catch(() => { throw new Error(sel + ' is not on the signed-in /home'); });
+  }`;
+
+async function dashboardCheckCopy(probe = SELECTOR_PROBE) {
   const dir = await mkdtemp(join(tmpdir(), 'conventions-checks-'));
   const lib = new URL('./lib/', import.meta.url).href;
   for (const f of (await readdir(CHECKS_DIR)).filter((n) => n.endsWith('.mjs'))) {
@@ -180,12 +188,7 @@ async function dashboardCheckCopy() {
   // The probe replaces whatever the file holds for that key (PENDING or the real check, since #549): the file's
   // checks are kept under another name and re-exported with the probe last, which wins.
   const active = shell.replace('export default {', 'const fileChecks = {') + `
-export default { ...fileChecks, 'dashboard-shell/sidebar': async ({ dashboard }) => {
-    dashboard.setApi((req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(req.url.endsWith('/auditor/queue') ? '[]' : '{}'); });
-    const page = await dashboard.open('/home');
-    const sel = process.env.CONV_SELECTOR;
-    await page.locator(sel).first().waitFor({ timeout: 8000 }).catch(() => { throw new Error(sel + ' is not on the signed-in /home'); });
-  } };
+export default { ...fileChecks, 'dashboard-shell/sidebar': ${probe} };
 `;
   assert.notEqual(active, shell);
   await writeFile(join(dir, 'dashboard-shell.mjs'), active);
@@ -195,15 +198,48 @@ export default { ...fileChecks, 'dashboard-shell/sidebar': async ({ dashboard })
   return { dir, checklist };
 }
 
-async function runDashboardCheck(selector) {
-  const { dir, checklist } = await dashboardCheckCopy();
+async function runDashboardCheck(selector, { probe, env = {} } = {}) {
+  const { dir, checklist } = await dashboardCheckCopy(probe);
   try {
-    const { stdout } = await promisify(execFile)(process.execPath, [RUN, '--checklist', checklist, '--checks', dir, '--only', 'dashboard-shell/sidebar'], { env: { ...process.env, CONV_SELECTOR: selector }, timeout: 90000 });
+    const { stdout } = await promisify(execFile)(process.execPath, [RUN, '--checklist', checklist, '--checks', dir, '--only', 'dashboard-shell/sidebar'], { env: { ...process.env, CONV_SELECTOR: selector, ...env }, timeout: 90000 });
     return { code: 0, stdout };
   } catch (e) {
     return { code: e.code, stdout: `${e.stdout}${e.stderr}` };
   }
 }
+
+// ---- a request still in flight when its context closes does not end the run ----
+// The dashboard checks close a context mid-check (`page.context().close()`), and the runner closes every context
+// after a check. The real runner and lib/dashboard.mjs run here against a stand-in page, so this needs no built
+// dashboard: the stub API holds one request, the check closes the context, and the stub then answers into it.
+test('a check that closes its context with a stubbed request still in flight passes, and the run goes on', async () => {
+  const standIn = createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<!doctype html><title>stand-in</title><p>stand-in</p>'); });
+  await new Promise((r) => standIn.listen(0, '127.0.0.1', r));
+  const probe = `async ({ dashboard }) => {
+    let held;
+    const asked = new Promise((r) => { held = r; });
+    dashboard.setApi(async (req, res) => {
+      held();
+      await new Promise((r) => setTimeout(r, 600));
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end('{}');
+    });
+    const page = await dashboard.open('/home');
+    await page.evaluate(() => { fetch('/api/held').catch(() => {}); });
+    await asked;
+    await page.context().close();
+    await new Promise((r) => setTimeout(r, 1500));
+  }`;
+  try {
+    const r = await runDashboardCheck('', { probe, env: { DASH_URL: `http://127.0.0.1:${standIn.address().port}/audit` } });
+    assert.doesNotMatch(r.stdout, /route\.(fetch|fulfill|abort|continue)|has been (disposed|closed)/, r.stdout);
+    assert.equal(r.code, 0, r.stdout);
+    assert.match(r.stdout, /PASS dashboard-shell\/sidebar/);
+    assert.match(r.stdout, /1\/1 active checks passed/);
+  } finally {
+    standIn.close();
+  }
+});
 
 test('a dashboard check passes on a selector the signed-in page has', { skip: dashSkip }, async () => {
   assert.ok(dashServed, `nothing serves ${DASH}/login`);

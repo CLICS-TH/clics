@@ -18,12 +18,13 @@ function clearChatTurnState() {
 }
 window.clearChatTurnState = clearChatTurnState;
 
-// Display prefs (theme, view, manual language, sidebar collapsed) survive the wipe, mirroring the portal's ?logout=1
-// handler: ending a session shouldn't reset a dark-mode user to light.
+// Display prefs (theme, view, manual language, and the collapsed sidebar of the Portal and of the dashboard, which
+// shares this origin's storage) survive the wipe: ending a session shouldn't reset a dark-mode user to light.
+// clics_dash_sidebar is the dashboard's key; its own sign-out keeps it too (audit-dashboard/lib/auth.ts KEPT_PREFS).
 function clearPortalSession() {
   clearChatTurnState();
   try {
-    const keep = ['clics_theme', 'clics_view', 'clics_manual_lang', 'clics_sidebar_collapsed']
+    const keep = ['clics_theme', 'clics_view', 'clics_manual_lang', 'clics_sidebar_collapsed', 'clics_dash_sidebar']
       .map(k => [k, localStorage.getItem(k)]).filter(([, v]) => v);
     localStorage.clear();
     keep.forEach(([k, v]) => localStorage.setItem(k, v));

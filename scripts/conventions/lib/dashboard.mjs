@@ -11,6 +11,7 @@
 // http://localhost:3001) point elsewhere. The dashboard is reached only when a check opens a page, so while
 // every dashboard row is pending the runner needs no dashboard served.
 import { createServer } from 'node:http';
+import { whileOpen } from './route.mjs';
 
 export const DASH_URL = (process.env.DASH_URL || 'http://127.0.0.1:3002/audit').replace(/\/$/, '');
 const DASH_ORIGIN = new URL(DASH_URL).origin;
@@ -60,7 +61,7 @@ export async function startDashboard(browser) {
         viewport: phone ? { width: 375, height: 667 } : { width: 1280, height: 900 },
         ...(phone ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}),
       });
-      await ctx.route(() => true, async (r) => {
+      await ctx.route(() => true, whileOpen(ctx, async (r) => {
         const u = new URL(r.request().url());
         const toApi = u.origin === API_ORIGIN || (u.origin === DASH_ORIGIN && u.pathname.startsWith('/api/'));
         if (toApi) {
@@ -69,7 +70,7 @@ export async function startDashboard(browser) {
         }
         if (u.origin === DASH_ORIGIN) return r.continue();
         return r.abort();
-      });
+      }));
       if (signedIn) {
         await ctx.addInitScript((user) => {
           try { localStorage.setItem('clics_token', 'conventions'); localStorage.setItem('clics_user', JSON.stringify(user)); } catch {}

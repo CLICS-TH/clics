@@ -50,7 +50,17 @@ const USERS = {
   auditor: { id: 'u-auditor', email: 'auditor@ci.test', role: 'auditor', consented_at: '2026-01-01T00:00:00Z', full_name_th: 'ผู้ตรวจ ทดสอบ', full_name_en: 'CI Auditor', council_id: 'c1' },
   superadmin: { id: 'u-super', email: 'super@ci.test', role: 'superadmin', consented_at: '2026-01-01T00:00:00Z', full_name_th: 'ซูเปอร์ ทดสอบ', full_name_en: 'CI Superadmin' },
   dualRole: { id: 'u-dual', email: 'dual@ci.test', role: 'physician', can_audit: true, consented_at: '2026-01-01T00:00:00Z', full_name_th: 'แพทย์ ผู้ตรวจ', full_name_en: 'CI Dual Role' },
+  history: { id: 'u-hist', email: 'history@ci.test', role: 'physician', consented_at: '2026-01-01T00:00:00Z', full_name_th: 'HISTORY-NAME', full_name_en: 'HISTORY-NAME' },
 };
+// A PLE history only its owner may see: the sidebar shell draws the title, the folder and the physician's name
+// on every signed-in page, the manual included. The Back walk after Sign out looks for these markers on screen.
+const PLE_HISTORY = {
+  'u-hist': {
+    ples: [{ id: 'p-hist', title: 'HISTORY-PLE-TITLE', chief_complaint: 'HISTORY-COMPLAINT', status: 'active', started_at: '2026-01-02T00:00:00Z', folder_id: 'f-hist' }],
+    folders: [{ id: 'f-hist', name: 'HISTORY-FOLDER' }],
+  },
+};
+const HISTORY_MARKERS = ['HISTORY-PLE-TITLE', 'HISTORY-FOLDER', 'HISTORY-COMPLAINT', 'HISTORY-NAME'];
 // Bank details only their owner may see; the cross-user scenario looks for the marker on screen.
 const PAYMENT_INFO = {
   'u-alpha': { account_name: 'ALPHA', bank: 'ALPHA-BANK', account_no: '1111111111', promptpay: '' },
@@ -173,6 +183,8 @@ function apiServer() {
     }
     if (path === '/auth/payment-info') return json(200, { payment_info: PAYMENT_INFO[u.id] || null });
     if (path === '/auth/request-auditor') return json(200, { can_audit: !!u.can_audit });
+    if (req.method === 'GET' && path === '/ples' && PLE_HISTORY[u.id]) return json(200, PLE_HISTORY[u.id].ples);
+    if (req.method === 'GET' && path === '/ples/folders' && PLE_HISTORY[u.id]) return json(200, PLE_HISTORY[u.id].folders);
     if (req.method === 'GET' && /^\/(ples|ples\/folders|auditor\/queue)$/.test(path)) return json(200, []);
     return json(200, {});
   });
@@ -637,6 +649,58 @@ const SCENARIOS = [
       await settle(page);
       await assertSignedOut(t, page, ctx, 'after Sign out');
       await walkBack(t, page, ctx, 'deep');
+    },
+  },
+  {
+    // #548: the manual is a public page (no sign-in guard) that draws the sidebar shell when signed in, so
+    // PORTAL_PUBLIC keeps it out of assertSignedOut. What it may show after Sign out is checked here: the
+    // page itself, not its address.
+    name: 'signed-in manual, another page, Sign out: Back, Forward and a reload show no PLE history or name',
+    async run(t, page, ctx) {
+      const manualRestores = [];
+      page.on('console', (m) => { if (m.text() === `pw:bfcache-restore ${PORTAL}/manual`) manualRestores.push(m.text()); });
+      const seen = async () => { const hits = []; for (const m of HISTORY_MARKERS) if (await shows(page, m)) hits.push(m); return hits; };
+      const shellDrawn = ['HISTORY-PLE-TITLE', 'HISTORY-FOLDER', 'HISTORY-NAME'];
+      await page.goto(`${PORTAL}/forgot`);
+      await emailSignIn(page, USERS.history);
+      await page.waitForURL(`${PORTAL}/dashboard`);
+      await settle(page);
+      await page.goto(`${PORTAL}/manual`);
+      await settle(page);
+      await until(async () => { const hits = await seen(); return shellDrawn.every((m) => hits.includes(m)); },
+        'setup: the signed-in manual to draw the PLE title, its folder and the physician\'s name');
+      // A real link to another page, so the manual stays in the back/forward cache with the shell drawn.
+      await page.click('#shellSidebar a.shell-logo');
+      await page.waitForURL(`${PORTAL}/dashboard`);
+      await settle(page);
+      await signOut(page);
+      await page.waitForURL(`${PORTAL}/login`);
+      await settle(page);
+      await assertSignedOut(t, page, ctx, 'after Sign out');
+      let manualSteps = 0;
+      const clean = async (step) => {
+        await sleep(500);
+        const where = `${step} at ${page.url()}`;
+        const hits = await seen();
+        t.check(hits.length === 0, `${where}: the page shows ${hits.join(', ')} after Sign out`);
+        const leaks = await storedTokens(ctx);
+        t.check(leaks.length === 0, `${where}: storage holds ${leaks.join(', ')}`);
+        if (new URL(page.url()).pathname !== '/manual') return;
+        manualSteps++;
+        // The signed-out manual is the public page: its own bar and its content, no sidebar shell.
+        t.check((await page.locator('#shellSidebar').count()) === 0, `${where}: the signed-out manual still has the sidebar shell`);
+        t.check(await page.locator('body > nav').isVisible().catch(() => false), `${where}: the signed-out manual lost its public bar`);
+        t.check(await page.locator('#main .guide-toc').first().isVisible().catch(() => false), `${where}: the signed-out manual shows no contents list`);
+      };
+      await walk(page, 'Back', clean);
+      await walk(page, 'Forward', clean);
+      t.check(manualRestores.length > 0, 'the manual was never restored from the back/forward cache, so its guard went untested');
+      t.check(manualSteps > 0, 'no Back or Forward step landed on the manual');
+      await page.goto(`${PORTAL}/manual`);
+      await settle(page);
+      await page.reload();
+      await settle(page);
+      await clean('reload');
     },
   },
   {

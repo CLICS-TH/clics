@@ -10,6 +10,7 @@ import { readFile, readdir, stat } from 'node:fs/promises';
 import { join, extname, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { whileOpen } from './route.mjs';
 
 export const PUBLIC = fileURLToPath(new URL('../../../physician-ui/public', import.meta.url));
 const NODE_MODULES = fileURLToPath(new URL('../../../node_modules/', import.meta.url));
@@ -82,11 +83,11 @@ export async function startPortal() {
       await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
       // Nothing leaves the test host: fonts are self-hosted, the markdown libraries come from node_modules, and any
       // other outside request is refused.
-      await ctx.route((u) => !u.href.startsWith(origin), async (r) => {
+      await ctx.route((u) => !u.href.startsWith(origin), whileOpen(ctx, async (r) => {
         const hit = CDN.find(([re]) => re.test(r.request().url()));
         if (!hit) return r.abort();
         return r.fulfill({ contentType: 'text/javascript', body: await readFile(NODE_MODULES + hit[1]) });
-      });
+      }));
       if (signedIn) await ctx.addInitScript(() => { try { localStorage.setItem('clics_token', 'conventions'); } catch {} });
       const page = await ctx.newPage();
       await page.goto(origin + path, { waitUntil: 'load' });
