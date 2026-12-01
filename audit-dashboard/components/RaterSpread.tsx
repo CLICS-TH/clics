@@ -10,6 +10,7 @@ import type { RaterSpread } from '@/lib/types';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useT } from '@/lib/i18n/use-t';
 import { oversight } from '@/lib/i18n/messages/oversight';
+import { contentProps } from '@/lib/i18n/content';
 
 const m = oversight.spread;
 
@@ -56,7 +57,7 @@ function Figure({ label, value, unit, tone }: { label: string; value: number | n
 }
 
 export function RaterSpreadPanel({ data }: { data: RaterSpread | null }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   if (!data) return null;
   if (data.empty) {
     return (
@@ -158,7 +159,7 @@ export function RaterSpreadPanel({ data }: { data: RaterSpread | null }) {
             {data.per_auditor.map((a) => (
               <TableRow key={a.auditor_id} className="border-border/50">
                 {/* The rater's code is stored content. */}
-                <TableHead scope="row" data-content className="h-auto py-2 pr-4 pl-0 font-mono text-xs">{a.auditor_id.slice(0, 8)}</TableHead>
+                <TableHead scope="row" className="h-auto py-2 pr-4 pl-0 font-mono text-xs" {...contentProps(a.auditor_id.slice(0, 8), lang)}>{a.auditor_id.slice(0, 8)}</TableHead>
                 <TableCell className="py-2 pr-4 pl-0 tabular-nums">{a.n}</TableCell>
                 <TableCell className="py-2 pr-4 pl-0 tabular-nums">{a.mean ?? '—'}</TableCell>
                 {/* SD 0 across more than one episode is one rater giving everything the same score. */}

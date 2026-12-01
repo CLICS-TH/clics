@@ -13,6 +13,7 @@ import { booth as m } from '@/lib/i18n/messages/booth';
 import { useT } from '@/lib/i18n/use-t';
 import type { BoothQueueItem } from '@/lib/types';
 import { common } from '@/lib/i18n/messages/common';
+import { contentProps } from '@/lib/i18n/content';
 
 // The backend serves the queue 50 plays a page.
 const PER_PAGE = 50;
@@ -73,7 +74,7 @@ export default function BoothQueuePage() {
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0 flex-[1_1_14rem] space-y-1">
                         {/* The teaser is the case file's own text: stored content, in the reader's language. */}
-                        <p data-content className="font-medium text-foreground [overflow-wrap:anywhere]">{pickStored(lang, p.case.teaser.th, p.case.teaser.en)}</p>
+                        <p className="font-medium text-foreground [overflow-wrap:anywhere]" {...contentProps(pickStored(lang, p.case.teaser.th, p.case.teaser.en), lang)}>{pickStored(lang, p.case.teaser.th, p.case.teaser.en)}</p>
                         <p className="text-sm text-muted-foreground tabular-nums">{t(m.queue.playedOn, { date: bangkokDate(p.played_on, lang) })}</p>
                       </div>
                       {p.audited

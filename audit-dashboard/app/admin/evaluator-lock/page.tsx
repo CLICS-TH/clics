@@ -37,6 +37,7 @@ import {
   type DecodingKey, type DriftView, type LockForm, type TextKey,
 } from '@/lib/evaluator-lock';
 import { common } from '@/lib/i18n/messages/common';
+import { contentProps } from '@/lib/i18n/content';
 
 type LoadBody = EvaluatorLockState & { error?: ApiError; code?: string; httpStatus?: number; detail?: string };
 type Load =
@@ -474,7 +475,7 @@ function LockBanner({ state }: { state: EvaluatorLockState }) {
         ? <ul key="env" className="space-y-0.5 font-mono text-xs break-all">{env.map(([k, v]) => <li key={k}>{k} = {v}</li>)}</ul>
         : t(m.notDeclared)],
       // The operator's own note: stored content, shown as written.
-      ...(current.note ? [[t(m.note), <span key="n" data-content className="block whitespace-pre-wrap break-words">{current.note}</span>] as Row] : []),
+      ...(current.note ? [[t(m.note), <span key="n" className="block whitespace-pre-wrap break-words" {...contentProps(current.note, lang)}>{current.note}</span>] as Row] : []),
     ];
     return (
       <section aria-labelledby="lock-banner-h" className="rounded-lg border border-ok/40 p-4">

@@ -1,6 +1,5 @@
 'use client';
 import { useT } from '@/lib/i18n/use-t';
-import type { Lang } from '@/lib/i18n/types';
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api';
 import { getUser } from '@/lib/auth';
@@ -16,14 +15,16 @@ import { Check, Copy, Mail, Building2 } from 'lucide-react';
 import { dateLocale, pickStored } from '@/lib/i18n/format';
 import { people } from '@/lib/i18n/messages/people';
 import { common } from '@/lib/i18n/messages/common';
+import { contentProps } from '@/lib/i18n/content';
+import type { Lang } from '@/lib/i18n/types';
 
 const m = people.invites;
 const sh = people.shared;
 
 // A one-placeholder message with its stored value (an email, a council name) marked as content.
-const marked = (text: string, value: string) => {
+const marked = (text: string, value: string, lang: Lang) => {
   const [before, after = ''] = text.split(/\{\w+\}/);
-  return <>{before}<span data-content>{value}</span>{after}</>;
+  return <>{before}<span {...contentProps(value, lang)}>{value}</span>{after}</>;
 };
 
 type Council = { id: string; code: string; name_th: string; name_en: string; active?: boolean };
@@ -127,7 +128,7 @@ export default function InvitesPage() {
   async function revoke(inv: Invite) {
     const ok = await confirmDialog({
       title: t(m.revokeTitle),
-      body: marked(t(m.revokeBody), inv.email),
+      body: marked(t(m.revokeBody), inv.email, lang),
       danger: true, confirmLabel: t(m.revoke),
     });
     if (!ok) return;
@@ -151,7 +152,7 @@ export default function InvitesPage() {
   async function removeInvite(inv: Invite) {
     const ok = await confirmDialog({
       title: t(m.deleteTitle),
-      body: marked(t(m.deleteBody), inv.email),
+      body: marked(t(m.deleteBody), inv.email, lang),
       danger: true, confirmLabel: t(m.delete),
     });
     if (!ok) return;
@@ -183,7 +184,7 @@ export default function InvitesPage() {
       disabled={!isSuper}
       value={form.council_id} onChange={e => setForm(s => ({ ...s, council_id: e.target.value, specialty_id: '' }))}>
       <option value="">{t(sh.selectCouncil)}</option>
-      {councils.map(c => <option key={c.id} value={c.id} data-content>{pickStored(lang, c.name_th, c.name_en)}</option>)}
+      {councils.map(c => <option key={c.id} value={c.id} {...contentProps(pickStored(lang, c.name_th, c.name_en), lang)}>{pickStored(lang, c.name_th, c.name_en)}</option>)}
     </select>
   );
   // Specialty (under council) + position — the invitee inherits these on accept.
@@ -192,7 +193,7 @@ export default function InvitesPage() {
       value={form.specialty_id} disabled={!form.council_id || specialtiesFor(form.council_id).length === 0}
       onChange={e => setForm(s => ({ ...s, specialty_id: e.target.value }))}>
       <option value="">{t(sh.selectSpecialty)}</option>
-      {specialtiesFor(form.council_id).map(s => <option key={s.id} value={s.id} data-content>{pickStored(lang, s.name_th, s.name_en)}</option>)}
+      {specialtiesFor(form.council_id).map(s => <option key={s.id} value={s.id} {...contentProps(pickStored(lang, s.name_th, s.name_en), lang)}>{pickStored(lang, s.name_th, s.name_en)}</option>)}
     </select>
   );
   const PositionSelect = (
@@ -227,7 +228,7 @@ export default function InvitesPage() {
         {CouncilSelect}
         {!isSuper && (
           <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Building2 className="size-3.5" /> {marked(t(m.lockedCouncil), councilName(form.council_id))}
+            <Building2 className="size-3.5" /> {marked(t(m.lockedCouncil), councilName(form.council_id), lang)}
           </p>
         )}
         {SpecialtySelect}
@@ -242,7 +243,7 @@ export default function InvitesPage() {
       {created?.accept_url && (
         <div className="border border-primary/40 bg-primary/5 rounded-xl p-5 mb-6 space-y-2">
           <p className="text-sm font-medium">
-            {marked(t(m.linkFor), created.email)}
+            {marked(t(m.linkFor), created.email, lang)}
             {created.can_audit && ` — ${t(sh.roleSpecial)}`}
             {created.role === 'admin' && ` — ${t(ROLE_LABELS.admin)}`}
           </p>
@@ -286,13 +287,13 @@ export default function InvitesPage() {
           {invites.map(inv => (
             <div key={inv.id} className="rounded-xl border border-border p-4 space-y-2">
               <div className="flex items-start justify-between gap-3">
-                <p className="font-medium break-all" data-content>{inv.email}</p>
+                <p className="font-medium break-all" {...contentProps(inv.email, lang)}>{inv.email}</p>
                 <StatusBadge s={inv.status} />
               </div>
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <Badge variant="outline">{ROLE_LABELS[inv.role] ? t(ROLE_LABELS[inv.role]) : inv.role}</Badge>
                 {inv.can_audit && <SpecialChip />}
-                <span className="inline-flex items-center gap-1"><Building2 className="size-3.5" /> <span data-content>{councilName(inv.council_id)}</span></span>
+                <span className="inline-flex items-center gap-1"><Building2 className="size-3.5" /> <span {...contentProps(councilName(inv.council_id), lang)}>{councilName(inv.council_id)}</span></span>
                 {inv.email_sent_at && <span className="inline-flex items-center gap-1" title={fmt(inv.email_sent_at)}><Mail className="size-3.5" /> {t(m.sent)}</span>}
               </div>
               <p className="text-xs text-muted-foreground">
@@ -322,7 +323,7 @@ export default function InvitesPage() {
             <tbody>{invites.map(inv => (
               <tr key={inv.id} className="border-t align-middle hover:bg-secondary/60">
                 <td className="px-4 py-3">
-                  <span data-content>{inv.email}</span>
+                  <span {...contentProps(inv.email, lang)}>{inv.email}</span>
                   {inv.email_sent_at && (
                     <span className="ml-2 inline-flex items-center gap-1 text-xs text-muted-foreground" title={fmt(inv.email_sent_at)}><Mail className="size-3.5" /> {t(m.sent)}</span>
                   )}
@@ -333,7 +334,7 @@ export default function InvitesPage() {
                     {inv.can_audit && <SpecialChip />}
                   </span>
                 </td>
-                <td className="px-4 py-3 text-muted-foreground whitespace-nowrap" data-content>{councilName(inv.council_id)}</td>
+                <td className="px-4 py-3 text-muted-foreground whitespace-nowrap" {...contentProps(councilName(inv.council_id), lang)}>{councilName(inv.council_id)}</td>
                 <td className="px-4 py-3"><StatusBadge s={inv.status} /></td>
                 <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">{fmt(inv.expires_at)}</td>
                 <td className="px-4 py-3 text-right">

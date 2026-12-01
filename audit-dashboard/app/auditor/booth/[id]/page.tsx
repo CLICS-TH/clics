@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { Check } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { DomainScorer } from '@/components/DomainScorer';
+import { contentProps } from '@/lib/i18n/content';
 import { TranscriptView } from '@/components/TranscriptView';
 import { PageIntro } from '@/components/PageIntro';
 import { Pis7Radar } from '@/components/Pis7Radar';
@@ -126,7 +127,7 @@ export default function BoothStudyPage() {
       <div className="grid grid-cols-1 gap-6 @min-[1024px]:grid-cols-2 lg:items-start">
         <div className="space-y-3 lg:sticky lg:top-6">
           {/* The teaser is the case file's own text: stored content, in the reader's language. */}
-          <p data-content className="font-medium text-foreground [overflow-wrap:anywhere]">
+          <p {...contentProps(pickStored(lang, study.play.case.teaser.th, study.play.case.teaser.en), lang)} className="font-medium text-foreground [overflow-wrap:anywhere]">
             {pickStored(lang, study.play.case.teaser.th, study.play.case.teaser.en)}
           </p>
           <TranscriptView messages={study.messages} />

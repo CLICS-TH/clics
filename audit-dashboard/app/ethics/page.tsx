@@ -9,6 +9,7 @@ import { useIsMobile } from '@/components/ViewportProvider';
 import { oversight } from '@/lib/i18n/messages/oversight';
 import { useT } from '@/lib/i18n/use-t';
 import { dateLocale } from '@/lib/i18n/format';
+import { contentProps } from '@/lib/i18n/content';
 import { ROLE_LABELS } from '@/lib/labels';
 
 const m = oversight.ethics;
@@ -25,9 +26,9 @@ export default function EthicsPage() {
   const mobile = useIsMobile();
   const { t, lang } = useT();
   // A known role reads as its label. A value the dashboard has no label for is shown as recorded and marked.
-  const roleOf = (r?: string | null) => (!r ? '—' : ROLE_LABELS[r] ? t(ROLE_LABELS[r]) : <span data-content>{r}</span>);
+  const roleOf = (r?: string | null) => (!r ? '—' : ROLE_LABELS[r] ? t(ROLE_LABELS[r]) : <span {...contentProps(r, lang)}>{r}</span>);
   // The action and the target's type are the log's own codes, the same in either language; the id is stored.
-  const targetOf = (e: Ev) => (e.target_type ? <>{e.target_type}:<span data-content>{e.target_id ?? ''}</span></> : null);
+  const targetOf = (e: Ev) => (e.target_type ? <>{e.target_type}:<span {...contentProps(e.target_id ?? '', lang)}>{e.target_id ?? ''}</span></> : null);
   const [log, setLog] = useState<LogResp | null>(null);
   useEffect(() => {
     const role = getUser()?.role;

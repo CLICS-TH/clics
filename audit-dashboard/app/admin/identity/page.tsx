@@ -22,6 +22,7 @@ import { shell } from '@/lib/i18n/messages/shell';
 import { useT } from '@/lib/i18n/use-t';
 import type { Msg } from '@/lib/i18n/types';
 import { common } from '@/lib/i18n/messages/common';
+import { contentProps } from '@/lib/i18n/content';
 
 const m = people.identity;
 
@@ -125,14 +126,14 @@ export default function IdentityQueuePage() {
         const check = CHECK_VIEW[v.license_check_status ?? ''] ?? CHECK_VIEW.unavailable;
         return (
           <div key={v.id} className="border rounded-xl p-5 mb-3">
-            <p className="font-semibold break-words" data-content>
+            <p className="font-semibold break-words" {...contentProps(pickStored(lang, v.professionals?.full_name_th, v.professionals?.full_name_en), lang)}>
               {pickStored(lang, v.professionals?.full_name_th, v.professionals?.full_name_en) || v.professionals?.pseudonym || v.professional_id.slice(0, 8)}
             </p>
             <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
               <dt className="text-muted-foreground">{t(m.nationalId)}</dt>
               <dd className="tabular-nums">•••• •••• • {v.national_id_last4 ?? '—'}</dd>
               <dt className="text-muted-foreground">{t(m.licence)}</dt>
-              <dd className="break-words" data-content>{v.license_number ?? '—'}</dd>
+              <dd className="break-words" {...contentProps(v.license_number ?? '—', lang)}>{v.license_number ?? '—'}</dd>
               <dt className="text-muted-foreground">{t(m.submitted)}</dt>
               <dd>{new Date(v.submitted_at).toLocaleString(dateLocale(lang))}</dd>
             </dl>
@@ -184,7 +185,7 @@ export default function IdentityQueuePage() {
               <p className="mt-3 text-sm text-muted-foreground">
                 {t(v.status === 'verified' ? m.filterVerified : m.filterRejected)}
                 {v.decided_at ? ` · ${new Date(v.decided_at).toLocaleString(dateLocale(lang))}` : ''}
-                {v.reject_reason ? <> · <span data-content>{v.reject_reason}</span></> : ''}
+                {v.reject_reason ? <> · <span {...contentProps(v.reject_reason, lang)}>{v.reject_reason}</span></> : ''}
               </p>
             )}
           </div>

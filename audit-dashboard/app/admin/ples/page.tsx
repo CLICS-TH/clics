@@ -19,6 +19,7 @@ import { toast } from '@/components/Overlays';
 import type { CleRow, Auditor, Council, ApiResult } from '@/lib/types';
 import { Check } from 'lucide-react';
 import { common } from '@/lib/i18n/messages/common';
+import { contentProps } from '@/lib/i18n/content';
 
 const m = oversight.ples;
 const PAGE_SIZE = 50;
@@ -90,12 +91,12 @@ function AdminClesContent() {
   // Stored content: the council's name in the reader's language, and dates in that language's format.
   const councilName = (p: CleRow) => {
     const c = p.council_id ? councils[p.council_id] : null;
-    return c ? <span data-content>{pickStored(lang, c.name_th, c.name_en)}</span> : '—';
+    return c ? <span {...contentProps(pickStored(lang, c.name_th, c.name_en), lang)}>{pickStored(lang, c.name_th, c.name_en)}</span> : '—';
   };
   const dateOf = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(lang));
   // The id lets the row's assign control point at the name (aria-describedby) and keep its own label interface-only.
   const whoId = (p: CleRow) => `ple-who-${p.id}`;
-  const physicianName = (p: CleRow) => (p.professionals?.full_name_th ? <span data-content id={whoId(p)}>{p.professionals.full_name_th}</span> : '—');
+  const physicianName = (p: CleRow) => (p.professionals?.full_name_th ? <span id={whoId(p)} {...contentProps(p.professionals.full_name_th, lang)}>{p.professionals.full_name_th}</span> : '—');
   const testMark = <span className="ml-2 text-xs uppercase tracking-wide text-muted-foreground border border-border rounded px-1">{t(m.testMark)}</span>;
 
   // Filter chips mirror the Stats page categories so the drill-down highlights the right one.
@@ -127,7 +128,7 @@ function AdminClesContent() {
             value=""
             onChange={e => e.target.value && assign(p.id, e.target.value)}>
             <option value="">{assigned > 0 ? t(m.addAuditor) : t(m.pickAuditor)}</option>
-            {auditors.map((a: Auditor) => <option key={a.id} value={a.id} data-content>{a.full_name_th}</option>)}
+            {auditors.map((a: Auditor) => <option key={a.id} value={a.id} {...contentProps(a.full_name_th, lang)}>{a.full_name_th}</option>)}
           </Select>
         )}
       </div>

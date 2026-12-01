@@ -17,16 +17,17 @@ import { BarChart3, RotateCcw, Pencil, Power, Trash2, Building2, Eye, EyeOff, St
 import { dateLocale, pickStored } from '@/lib/i18n/format';
 import { people } from '@/lib/i18n/messages/people';
 import { shell } from '@/lib/i18n/messages/shell';
-import type { Msg } from '@/lib/i18n/types';
+import type { Lang, Msg } from '@/lib/i18n/types';
 import { common } from '@/lib/i18n/messages/common';
+import { contentProps } from '@/lib/i18n/content';
 
 const m = people.users;
 const sh = people.shared;
 
 // A one-placeholder message with its stored value (a name) marked as content.
-const marked = (text: string, value: string) => {
+const marked = (text: string, value: string, lang: Lang) => {
   const [before, after = ''] = text.split(/\{\w+\}/);
-  return <>{before}<span data-content>{value}</span>{after}</>;
+  return <>{before}<span {...contentProps(value, lang)}>{value}</span>{after}</>;
 };
 
 const PAGE_SIZE = 50;
@@ -398,7 +399,7 @@ export default function UsersPage() {
     const resetAuditor = u.role === 'auditor' || u.can_audit === true;
     const ok = await confirmDialog({
       title: t(m.resetTitle),
-      body: marked(t(m.resetBody), u.full_name_en),
+      body: marked(t(m.resetBody), u.full_name_en, lang),
       confirmLabel: t(m.reset),
     });
     if (!ok) return;
@@ -616,7 +617,7 @@ export default function UsersPage() {
           <select className="border rounded-md px-2 py-1 text-sm bg-background"
             value={slotCouncil} onChange={e => { setSlotCouncil(e.target.value); loadCouncilSlots(e.target.value); }}>
             <option value="">{t(m.selectCouncilShort)}</option>
-            {councils.map(c => <option key={c.id} value={c.id} data-content>{pickStored(lang, c.name_th, c.name_en)}</option>)}
+            {councils.map(c => <option key={c.id} value={c.id} {...contentProps(pickStored(lang, c.name_th, c.name_en), lang)}>{pickStored(lang, c.name_th, c.name_en)}</option>)}
           </select>
         </div>
 
@@ -631,7 +632,7 @@ export default function UsersPage() {
               };
               return (
                 <div key={c.council_id} className="rounded-lg border border-border p-3 text-sm">
-                  <p data-content><span className="font-medium">{c.code}</span> <span className="text-xs text-muted-foreground">{pickStored(lang, c.name_th, c.name_en)}</span></p>
+                  <p {...contentProps(pickStored(lang, c.name_th, c.name_en), lang)}><span className="font-medium">{c.code}</span> <span className="text-xs text-muted-foreground">{pickStored(lang, c.name_th, c.name_en)}</span></p>
                   <div className="mt-1 flex gap-5 text-xs tabular-nums">
                     <span className="text-muted-foreground">{t(m.slotAdmin)}: <span className="text-foreground">{cell('admin')}</span></span>
                     <span className="text-muted-foreground">{t(m.slotAuditor)}: <span className="text-foreground">{cell('auditor')}</span></span>
@@ -660,7 +661,7 @@ export default function UsersPage() {
                   };
                   return (
                     <tr key={c.council_id} className="border-t border-border">
-                      <td className="py-1.5 pr-3" data-content><span className="font-medium">{c.code}</span> <span className="text-xs text-muted-foreground">{pickStored(lang, c.name_th, c.name_en)}</span></td>
+                      <td className="py-1.5 pr-3" {...contentProps(pickStored(lang, c.name_th, c.name_en), lang)}><span className="font-medium">{c.code}</span> <span className="text-xs text-muted-foreground">{pickStored(lang, c.name_th, c.name_en)}</span></td>
                       <td className="py-1.5 px-2 text-right tabular-nums">{cell('admin')}</td>
                       <td className="py-1.5 px-2 text-right tabular-nums">{cell('auditor')}</td>
                     </tr>
@@ -802,13 +803,13 @@ export default function UsersPage() {
           <select className="w-full border rounded-lg px-3 py-2 text-sm bg-background"
             value={form.council_id} onChange={e => setForm(s => ({ ...s, council_id: e.target.value, specialty_id: '' }))}>
             <option value="">{t(sh.selectCouncil)}</option>
-            {councils.map(c => <option key={c.id} value={c.id} data-content>{pickStored(lang, c.name_th, c.name_en)}</option>)}
+            {councils.map(c => <option key={c.id} value={c.id} {...contentProps(pickStored(lang, c.name_th, c.name_en), lang)}>{pickStored(lang, c.name_th, c.name_en)}</option>)}
           </select>
           <select className="w-full border rounded-lg px-3 py-2 text-sm bg-background disabled:opacity-50"
             value={form.specialty_id} disabled={!form.council_id || specialtiesFor(form.council_id).length === 0}
             onChange={e => setForm(s => ({ ...s, specialty_id: e.target.value }))}>
             <option value="">{t(sh.selectSpecialty)}</option>
-            {specialtiesFor(form.council_id).map(s => <option key={s.id} value={s.id} data-content>{pickStored(lang, s.name_th, s.name_en)}</option>)}
+            {specialtiesFor(form.council_id).map(s => <option key={s.id} value={s.id} {...contentProps(pickStored(lang, s.name_th, s.name_en), lang)}>{pickStored(lang, s.name_th, s.name_en)}</option>)}
           </select>
           <select className="w-full border rounded-lg px-3 py-2 text-sm bg-background"
             value={form.position} onChange={e => setForm(s => ({ ...s, position: e.target.value }))}>
@@ -831,7 +832,7 @@ export default function UsersPage() {
         <div role="dialog" aria-modal="true" aria-labelledby="edit-user-title"
           className="w-full max-w-lg my-8 border rounded-xl bg-card p-5 space-y-3 shadow-xl animate-in fade-in zoom-in-95 duration-150"
           onClick={e => e.stopPropagation()}>
-          <p id="edit-user-title" className="font-medium">{t(m.edit)} — <span data-content>{editing.full_name_en}</span></p>
+          <p id="edit-user-title" className="font-medium">{t(m.edit)} — <span {...contentProps(editing.full_name_en, lang)}>{editing.full_name_en}</span></p>
           <input data-content className="w-full border rounded-lg px-3 py-2 text-sm" value={editing.full_name_th}
             placeholder={t(m.nameTh)} onChange={e => setEditing(u => u && ({ ...u, full_name_th: e.target.value }))} />
           <input data-content className="w-full border rounded-lg px-3 py-2 text-sm" value={editing.full_name_en}
@@ -897,7 +898,7 @@ export default function UsersPage() {
               <select className="w-full border rounded-lg px-3 py-2 text-sm bg-background"
                 value={editing.council_id ?? ''} onChange={e => setEditing(u => u && ({ ...u, council_id: e.target.value, specialty_id: '' }))}>
                 <option value="">{t(sh.selectCouncil)}</option>
-                {councils.map(c => <option key={c.id} value={c.id} data-content>{pickStored(lang, c.name_th, c.name_en)}</option>)}
+                {councils.map(c => <option key={c.id} value={c.id} {...contentProps(pickStored(lang, c.name_th, c.name_en), lang)}>{pickStored(lang, c.name_th, c.name_en)}</option>)}
               </select>
               {/* Specialty + position apply only to council-scoped roles (not analyst/ethics). */}
               {['admin', 'physician', 'auditor'].includes(editing.role) && (<>
@@ -905,7 +906,7 @@ export default function UsersPage() {
                   value={editing.specialty_id ?? ''} disabled={!editing.council_id || specialtiesFor(editing.council_id).length === 0}
                   onChange={e => setEditing(u => u && ({ ...u, specialty_id: e.target.value }))}>
                   <option value="">{t(sh.selectSpecialty)}</option>
-                  {specialtiesFor(editing.council_id).map(s => <option key={s.id} value={s.id} data-content>{pickStored(lang, s.name_th, s.name_en)}</option>)}
+                  {specialtiesFor(editing.council_id).map(s => <option key={s.id} value={s.id} {...contentProps(pickStored(lang, s.name_th, s.name_en), lang)}>{pickStored(lang, s.name_th, s.name_en)}</option>)}
                 </select>
                 <select className="w-full border rounded-lg px-3 py-2 text-sm bg-background"
                   value={editing.position ?? ''} onChange={e => setEditing(u => u && ({ ...u, position: e.target.value }))}>
@@ -931,11 +932,11 @@ export default function UsersPage() {
             {requests.map(r => (
               <div key={r.id} className="flex items-center justify-between gap-3 flex-wrap border-t border-border pt-2 first:border-t-0 first:pt-0">
                 <div className="min-w-0">
-                  <p className="text-sm" data-content>
+                  <p className="text-sm" {...contentProps(r.full_name_th || r.full_name_en, lang)}>
                     {r.full_name_th || r.full_name_en || '—'}
                     {r.full_name_th && r.full_name_en ? <span className="text-xs text-muted-foreground"> · {r.full_name_en}</span> : null}
                   </p>
-                  <p className="text-xs text-muted-foreground"><span data-content>{r.email ?? '—'}</span> · {new Date(r.created_at).toLocaleDateString(dateLocale(lang))}</p>
+                  <p className="text-xs text-muted-foreground"><span {...contentProps(r.email ?? '—', lang)}>{r.email ?? '—'}</span> · {new Date(r.created_at).toLocaleDateString(dateLocale(lang))}</p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   {/* Admins see pending requests read-only; only superadmin can decide them. */}
@@ -991,7 +992,7 @@ export default function UsersPage() {
           <Button variant={councilFilter === '' ? 'default' : 'outline'} size="sm" onClick={() => { setCouncilFilter(''); setSpecialtyFilter([]); }}>{t(m.allCouncils)}</Button>
           {councils.map(c => (
             <Button key={c.id} variant={councilFilter === c.id ? 'default' : 'outline'} size="sm" onClick={() => { setCouncilFilter(c.id); setSpecialtyFilter([]); }}>
-              <span data-content>{pickStored(lang, c.name_th, c.name_en)}</span>
+              <span {...contentProps(pickStored(lang, c.name_th, c.name_en), lang)}>{pickStored(lang, c.name_th, c.name_en)}</span>
             </Button>
           ))}
         </div>
@@ -1006,7 +1007,7 @@ export default function UsersPage() {
           {(councilFilter ? specialtiesFor(councilFilter) : specialties).map(s => (
             <Button key={s.id} variant={specialtyFilter.includes(s.id) ? 'default' : 'outline'} size="sm"
               onClick={() => setSpecialtyFilter(f => f.includes(s.id) ? f.filter(x => x !== s.id) : [...f, s.id])}>
-              <span data-content>{pickStored(lang, s.name_th, s.name_en)}</span>
+              <span {...contentProps(pickStored(lang, s.name_th, s.name_en), lang)}>{pickStored(lang, s.name_th, s.name_en)}</span>
             </Button>
           ))}
         </div>
@@ -1036,15 +1037,15 @@ export default function UsersPage() {
           {users.map(u => (
             <div key={u.id} className="rounded-xl border border-border p-4 space-y-2">
               <div className="flex items-start justify-between gap-3">
-                <p className="font-medium" data-content>{u.full_name_th}{u.pseudonym ? ` · ${u.pseudonym}` : ''}</p>
+                <p className="font-medium" {...contentProps(u.full_name_th, lang)}>{u.full_name_th}{u.pseudonym ? ` · ${u.pseudonym}` : ''}</p>
                 <span className="inline-flex items-center gap-1.5 shrink-0">
                   <Badge variant="outline">{ROLE_LABELS[u.role] ? t(ROLE_LABELS[u.role]) : u.role}</Badge>
                   {u.can_audit && <SpecialChip />}
                 </span>
               </div>
-              <p className="text-sm text-muted-foreground" data-content>{u.full_name_en}</p>
-              {u.role !== 'superadmin' && <p className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Building2 className="size-3.5" /> <span data-content>{councilName(u.council_id)}</span></p>}
-              {u.specialties?.name_th && <p className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Stethoscope className="size-3.5" /> <span data-content>{pickStored(lang, u.specialties.name_th, u.specialties.name_en)}</span>{u.position ? ` · ${posText(u.position)}` : ''}</p>}
+              <p className="text-sm text-muted-foreground" {...contentProps(u.full_name_en, lang)}>{u.full_name_en}</p>
+              {u.role !== 'superadmin' && <p className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Building2 className="size-3.5" /> <span {...contentProps(councilName(u.council_id), lang)}>{councilName(u.council_id)}</span></p>}
+              {u.specialties?.name_th && <p className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Stethoscope className="size-3.5" /> <span {...contentProps(pickStored(lang, u.specialties.name_th, u.specialties.name_en), lang)}>{pickStored(lang, u.specialties.name_th, u.specialties.name_en)}</span>{u.position ? ` · ${posText(u.position)}` : ''}</p>}
               {(u.role === 'physician' || u.role === 'auditor' || u.can_audit) && <div className="pt-1"><UsageCell u={u} /></div>}
               <div className="flex items-center justify-between pt-1">
                 <StatusBadge s={u.status} />
@@ -1072,17 +1073,17 @@ export default function UsersPage() {
             </tr></thead>
             <tbody>{users.map(u => (
               <tr key={u.id} className="border-t hover:bg-secondary/60">
-                <td className="px-3 py-3 whitespace-nowrap" data-content>{u.full_name_th}{u.pseudonym ? <span className="text-muted-foreground text-xs"> · {u.pseudonym}</span> : ''}</td>
-                <td className="px-3 py-3 text-muted-foreground whitespace-nowrap" data-content>{u.full_name_en}</td>
+                <td className="px-3 py-3 whitespace-nowrap" {...contentProps(u.full_name_th, lang)}>{u.full_name_th}{u.pseudonym ? <span className="text-muted-foreground text-xs"> · {u.pseudonym}</span> : ''}</td>
+                <td className="px-3 py-3 text-muted-foreground whitespace-nowrap" {...contentProps(u.full_name_en, lang)}>{u.full_name_en}</td>
                 <td className="px-3 py-3 whitespace-nowrap">
                   <span className="inline-flex items-center gap-1.5">
                     <Badge variant="outline">{ROLE_LABELS[u.role] ? t(ROLE_LABELS[u.role]) : u.role}</Badge>
                     {u.can_audit && <SpecialChip />}
                   </span>
                 </td>
-                <td className="px-3 py-3 text-muted-foreground whitespace-nowrap">{u.role === 'superadmin' ? t(m.allCouncilsCell) : <span data-content>{councilName(u.council_id)}</span>}</td>
+                <td className="px-3 py-3 text-muted-foreground whitespace-nowrap">{u.role === 'superadmin' ? t(m.allCouncilsCell) : <span {...contentProps(councilName(u.council_id), lang)}>{councilName(u.council_id)}</span>}</td>
                 <td className="px-3 py-3 text-muted-foreground whitespace-nowrap">
-                  <span data-content>{pickStored(lang, u.specialties?.name_th, u.specialties?.name_en) || '—'}</span>{u.position ? <span className="text-xs"> · {posText(u.position)}</span> : ''}
+                  <span {...contentProps(pickStored(lang, u.specialties?.name_th, u.specialties?.name_en) || '—', lang)}>{pickStored(lang, u.specialties?.name_th, u.specialties?.name_en) || '—'}</span>{u.position ? <span className="text-xs"> · {posText(u.position)}</span> : ''}
                 </td>
                 <td className="px-3 py-3 whitespace-nowrap"><UsageCell u={u} /></td>
                 <td className="px-3 py-3 whitespace-nowrap"><StatusBadge s={u.status} /></td>

@@ -16,6 +16,7 @@ import { useT } from '@/lib/i18n/use-t';
 import { oversight } from '@/lib/i18n/messages/oversight';
 import { ShieldAlert, CalendarClock, Lock } from 'lucide-react';
 import { common } from '@/lib/i18n/messages/common';
+import { contentProps } from '@/lib/i18n/content';
 
 interface Target { table: string; action: 'delete' | 'nullify'; columns?: string[]; why: string; rows: number | null }
 interface Excluded { table: string; why: string }
@@ -41,7 +42,7 @@ const REVIEW_PARTS = [
 const thisMonth = () => new Date().toISOString().slice(0, 7);
 
 export default function GovernancePage() {
-  const { t } = useT();
+  const { t, lang } = useT();
   const [plan, setPlan] = useState<Plan | null>(null);
   const [reviews, setReviews] = useState<Review[] | null>(null);
   const [endDate, setEndDate] = useState('');
@@ -206,9 +207,9 @@ export default function GovernancePage() {
                   {r.incidents_found
                     ? <span className="ml-2 rounded-full bg-destructive/10 px-2 py-0.5 text-danger">{t(m.incidentsBadge)}</span>
                     : <span className="ml-2 text-muted-foreground">{t(m.noneFound)}</span>}
-                  {r.access_review && <p className="mt-1 text-muted-foreground">{t(m.histAccess)} <span data-content>{r.access_review}</span></p>}
-                  {r.audit_review && <p className="text-muted-foreground">{t(m.histAudit)} <span data-content>{r.audit_review}</span></p>}
-                  {r.incident_review && <p className="text-muted-foreground">{t(m.histIncidents)} <span data-content>{r.incident_review}</span></p>}
+                  {r.access_review && <p className="mt-1 text-muted-foreground">{t(m.histAccess)} <span {...contentProps(r.access_review, lang)}>{r.access_review}</span></p>}
+                  {r.audit_review && <p className="text-muted-foreground">{t(m.histAudit)} <span {...contentProps(r.audit_review, lang)}>{r.audit_review}</span></p>}
+                  {r.incident_review && <p className="text-muted-foreground">{t(m.histIncidents)} <span {...contentProps(r.incident_review, lang)}>{r.incident_review}</span></p>}
                 </li>
               ))}
             </ul>

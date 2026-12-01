@@ -5,6 +5,7 @@ import { Markdown } from "@/components/Markdown";
 import { AiOutput } from "@/components/ui/ai-output";
 import { auditor as m } from "@/lib/i18n/messages/auditor";
 import { useT } from "@/lib/i18n/use-t";
+import { contentProps } from "@/lib/i18n/content";
 
 interface Message {
   role: string;
@@ -27,7 +28,7 @@ const stripArtifactFences = (s: string) =>
 // Every turn, reference and question is stored content: each sits in an element carrying data-content. The
 // reflection label and the AI label are interface text and stay outside it.
 export const TranscriptView = memo(function TranscriptView({ messages }: { messages: Message[] }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   return (
     // CONFIDENTIALITY GUARD. Both the approved assessment form and the calibration plan state that
     // raters may not screenshot, download, copy or forward transcript content, and every rater
@@ -54,20 +55,21 @@ export const TranscriptView = memo(function TranscriptView({ messages }: { messa
         const body = isPhysician
           ? stripArtifactFences(msg.content)
           : stripArtifactFences(msg.content).replace(/\n❓[^\n]*$/, "").trim();
+        const refs = msg.refs?.length ? msg.refs.map((r) => r.source ?? r.title).join(" · ") : "";
         const extras = (
           <>
-            {msg.refs?.length ? (
+            {refs ? (
               // On the physician's solid-coral bubble muted-foreground is 1.08:1; plain white is 5.06:1.
               <p className={`mt-2 flex items-center gap-1.5 text-xs ${isPhysician ? "text-white" : "text-muted-foreground"}`}>
                 <Paperclip className="size-3.5 shrink-0" />
-                <span data-content>{msg.refs.map((r) => r.source ?? r.title).join(" · ")}</span>
+                <span {...contentProps(refs, lang)}>{refs}</span>
               </p>
             ) : null}
             {msg.socratic_question && (
               // text-coral-on-tint, not text-link: link is 4.24:1 on the AI surface, this is 6.08:1.
               <p className={`mt-2 flex items-start gap-1.5 text-sm italic ${isPhysician ? "text-white" : "text-coral-on-tint"}`}>
                 <HelpCircle className="mt-1 size-4 shrink-0" />
-                <span data-content>{msg.socratic_question}</span>
+                <span {...contentProps(msg.socratic_question, lang)}>{msg.socratic_question}</span>
               </p>
             )}
           </>
@@ -82,7 +84,7 @@ export const TranscriptView = memo(function TranscriptView({ messages }: { messa
                 {t(m.transcript.reflection)}
               </p>
             ) : null}
-            <p data-content className="whitespace-pre-wrap text-sm">{body}</p>
+            <p className="whitespace-pre-wrap text-sm" {...contentProps(body, lang)}>{body}</p>
             {extras}
           </div>
         ) : (

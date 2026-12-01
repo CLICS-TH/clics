@@ -18,6 +18,7 @@ import { BiLabel } from './BiLabel';
 import { ClicsLogo } from './ClicsLogo';
 import { RoleBadge } from './RoleBadge';
 import { LanguageToggle, ThemeToggle, ViewportToggle, MENU_ROW } from './Toggles';
+import { contentProps } from '@/lib/i18n/content';
 
 // Square icon controls: 44px at every width, so the touch floor holds wherever the sidebar is shown.
 const ICON_BTN = 'inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground';
@@ -155,10 +156,10 @@ function ProfileMenu({ user }: { user: ClicsUser }) {
         className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-2 text-left transition-colors hover:bg-secondary">
         <span className="min-w-0 flex-1">
           <span id={`${menuId}-a`} className="sr-only">{t(shell.account)}</span>
-          <span id={`${menuId}-n`} data-content className="block truncate text-base font-medium text-foreground" title={name}>{name}</span>
+          <span id={`${menuId}-n`} className="block truncate text-base font-medium text-foreground" title={name} {...contentProps(name, lang)}>{name}</span>
           {(specialty || position) && (
             <span className="block truncate text-base text-muted-foreground">
-              {specialty && <span data-content title={specialty}>{specialty}</span>}
+              {specialty && <span title={specialty} {...contentProps(specialty, lang)}>{specialty}</span>}
               {specialty && position ? ' · ' : ''}{position}
             </span>
           )}

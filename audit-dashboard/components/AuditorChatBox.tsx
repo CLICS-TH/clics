@@ -13,6 +13,7 @@ import type { ApiResult } from '@/lib/types';
 import { auditor } from '@/lib/i18n/messages/auditor';
 import type { Msg } from '@/lib/i18n/types';
 import { useT } from '@/lib/i18n/use-t';
+import { contentProps } from '@/lib/i18n/content';
 
 const m = auditor.chat;
 type ChatMsg = { role: string; content: string };
@@ -85,7 +86,7 @@ function CopyReply({ text }: { text: string }) {
 }
 
 export function AuditorChatBox({ pleId }: { pleId: string }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const [msgs, setMsgs] = useState<ChatMsg[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -179,7 +180,7 @@ export function AuditorChatBox({ pleId }: { pleId: string }) {
           // content, so it carries data-content; the AI reply's Markdown root carries its own.
           ? <div key={i} data-msg="auditor"
               className="max-w-[85%] self-end rounded-[18px_18px_5px_18px] bg-coral-active px-4 py-3 text-primary-foreground">
-              <p data-content className="text-base whitespace-pre-wrap [overflow-wrap:anywhere]">{msg.content}</p>
+              <p className="text-base whitespace-pre-wrap [overflow-wrap:anywhere]" {...contentProps(msg.content, lang)}>{msg.content}</p>
             </div>
           : <div key={i} data-msg="ai" className="max-w-[90%] self-start">
               <AiOutput variant="bubble" className="rounded-[18px_18px_18px_5px] px-4 py-3"><Markdown>{msg.content}</Markdown></AiOutput>

@@ -13,6 +13,7 @@ import type { PhysicianProfile, ProfileSession } from '@/lib/types';
 import { dateLocale, pickStored } from '@/lib/i18n/format';
 import { oversight } from '@/lib/i18n/messages/oversight';
 import { common } from '@/lib/i18n/messages/common';
+import { contentProps } from '@/lib/i18n/content';
 
 const m = oversight.lpdp;
 
@@ -64,8 +65,8 @@ export default function PhysicianProfilePage() {
     <div className="max-w-3xl mx-auto p-6 md:p-10">
       <PageIntro
         eyebrow={t(getUser()?.role === 'superadmin' ? m.eyebrowSuperadmin : m.eyebrowAdmin)}
-        title={<span data-content>{pickStored(lang, physician.full_name_th, physician.full_name_en)}{physician.pseudonym ? ` · ${physician.pseudonym}` : ''}</span>}
-        subtitle={<>{physician.specialty ? <><span data-content>{physician.specialty}</span> — </> : null}{t(m.subtitle)}</>}
+        title={<span {...contentProps(pickStored(lang, physician.full_name_th, physician.full_name_en), lang)}>{pickStored(lang, physician.full_name_th, physician.full_name_en)}{physician.pseudonym ? ` · ${physician.pseudonym}` : ''}</span>}
+        subtitle={<>{physician.specialty ? <><span {...contentProps(physician.specialty, lang)}>{physician.specialty}</span> — </> : null}{t(m.subtitle)}</>}
       />
 
       {chartData.length > 0 && <div className="mb-6"><LpdpChart data={chartData} /></div>}
@@ -80,7 +81,7 @@ export default function PhysicianProfilePage() {
         <p className="text-muted-foreground text-sm py-8 text-center">{t(m.noSessions)}</p>
       ) : Object.entries(groups).map(([label, items]) => (
         <div key={label} className="mb-5">
-          <h3 className="text-base font-semibold text-link mb-2">{folderNames.has(label) ? <span data-content>{label}</span> : label} <span className="text-muted-foreground font-normal">({items.length})</span></h3>
+          <h3 className="text-base font-semibold text-link mb-2">{folderNames.has(label) ? <span {...contentProps(label, lang)}>{label}</span> : label} <span className="text-muted-foreground font-normal">({items.length})</span></h3>
           <div className="space-y-2">
             {items.map((s) => {
               const humanAvg = s.audits?.length
@@ -92,7 +93,7 @@ export default function PhysicianProfilePage() {
                   className="block border rounded-xl p-4 transition-colors hover:border-primary hover:shadow-sm">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-sm font-medium truncate" data-content>{s.chief_complaint || '—'}</p>
+                      <p className="text-sm font-medium truncate" {...contentProps(s.chief_complaint || '—', lang)}>{s.chief_complaint || '—'}</p>
                       <p className="text-xs text-muted-foreground">
                         {new Date(s.started_at).toLocaleDateString(dateLocale(lang))} · {t(m.turns, { n: s.turn_count ?? 0 })} · {STATUS_MAP[s.status] ? t(STATUS_MAP[s.status]) : s.status}
                       </p>
@@ -109,7 +110,7 @@ export default function PhysicianProfilePage() {
                       {(s.audits ?? []).map((a, i) => (
                         <span key={i}>
                           {i > 0 ? ' · ' : ''}
-                          {a.auditor_name ? <span data-content>{a.auditor_name}</span> : t(common.ui.unknownName)} ({round(Number(a.composite_score))})
+                          {a.auditor_name ? <span {...contentProps(a.auditor_name, lang)}>{a.auditor_name}</span> : t(common.ui.unknownName)} ({round(Number(a.composite_score))})
                         </span>
                       ))}
                     </p>

@@ -21,6 +21,7 @@ import { DOMAIN_LABELS } from '@/lib/labels';
 import { PIS7_RUBRIC } from '@/lib/pis7-rubric';
 import { type ApiResult, type BoothAuditSummary, type BoothSettings, type BoothState, formatApiError } from '@/lib/types';
 import { common } from '@/lib/i18n/messages/common';
+import { contentProps } from '@/lib/i18n/content';
 
 // Thailand has no daylight saving, so a fixed offset is exact.
 const BANGKOK_OFFSET = '+07:00';
@@ -258,7 +259,7 @@ export function BoothCard() {
                     <li key={c.case_id} className="flex items-start justify-between gap-3 rounded-lg border p-3">
                       <div className="min-w-0 space-y-1">
                         {/* The teaser is the case file's own text: stored content, in the reader's language. */}
-                        <p data-content className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">{pickStored(lang, c.teaser.th, c.teaser.en)}</p>
+                        <p className="text-sm font-medium text-foreground [overflow-wrap:anywhere]" {...contentProps(pickStored(lang, c.teaser.th, c.teaser.en), lang)}>{pickStored(lang, c.teaser.th, c.teaser.en)}</p>
                         <p className="flex flex-wrap gap-x-3 text-sm text-muted-foreground tabular-nums">
                           <span className="[overflow-wrap:anywhere]">{c.case_id} · {c.version}</span>
                           {/* nowrap on the date: a phone otherwise breaks it at a hyphen (2026-10- / 28). */}

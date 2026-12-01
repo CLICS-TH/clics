@@ -19,6 +19,7 @@ import { oversight } from '@/lib/i18n/messages/oversight';
 import { shell } from '@/lib/i18n/messages/shell';
 import { ShieldCheck, EyeOff, Scissors, Ban, ChevronDown } from 'lucide-react';
 import { common } from '@/lib/i18n/messages/common';
+import { contentProps } from '@/lib/i18n/content';
 
 type Decision = 'passed' | 'redacted' | 'quarantined' | 'excluded';
 type Message = { role: string; content: string; refs?: { source: string; title?: string }[]; socratic_question?: string };
@@ -153,10 +154,10 @@ export default function PrivacyReviewPage() {
                 </p>
               ) : null}
               {p.privacy_concern_note ? (
-                <p className="mt-1 text-sm text-muted-foreground italic break-words">“<span data-content>{p.privacy_concern_note}</span>”</p>
+                <p className="mt-1 text-sm text-muted-foreground italic break-words">“<span {...contentProps(p.privacy_concern_note, lang)}>{p.privacy_concern_note}</span>”</p>
               ) : null}
               {p.privacy_review_note ? (
-                <p className="mt-1 text-sm text-muted-foreground italic break-words">“<span data-content>{p.privacy_review_note}</span>”</p>
+                <p className="mt-1 text-sm text-muted-foreground italic break-words">“<span {...contentProps(p.privacy_review_note, lang)}>{p.privacy_review_note}</span>”</p>
               ) : null}
             </div>
             <ChevronDown className={`size-5 shrink-0 text-muted-foreground transition-transform ${openId === p.id ? 'rotate-180' : ''}`} />

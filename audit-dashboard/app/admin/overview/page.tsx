@@ -23,6 +23,7 @@ import { type ApiResult, type CleStats, type UsageSettings, formatApiError } fro
 import { pickStored } from '@/lib/i18n/format';
 import { oversight } from '@/lib/i18n/messages/oversight';
 import { common } from '@/lib/i18n/messages/common';
+import { contentProps } from '@/lib/i18n/content';
 
 const m = oversight.overview;
 
@@ -81,7 +82,7 @@ export default function OverviewPage() {
 
   // ---- ① Headline cards — the shared /admin/stats card set (reconciles to the total) ----
   // The name is stored content: shown as stored, marked data-content.
-  const greeting = <>{t(common.ui.greeting)} <span data-content>{me ? pickStored(lang, me.full_name_th, me.full_name_en) : ''}</span></>;
+  const greeting = <>{t(common.ui.greeting)} <span {...contentProps(me ? pickStored(lang, me.full_name_th, me.full_name_en) : '', lang)}>{me ? pickStored(lang, me.full_name_th, me.full_name_en) : ''}</span></>;
   const headlineStats: Stat[] = pleStatusCards(stats).map(c => ({
     value: c.value,
     label: t(c.label),
@@ -186,7 +187,7 @@ export default function OverviewPage() {
                 <div key={c.id} className="rounded-xl border border-border p-5">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-sm font-medium" data-content>{pickStored(lang, c.name_th, c.name_en)}</p>
+                      <p className="text-sm font-medium" {...contentProps(pickStored(lang, c.name_th, c.name_en), lang)}>{pickStored(lang, c.name_th, c.name_en)}</p>
                     </div>
                     <Badge
                       variant={cIcc ? (cIcc.icc >= 0.75 ? 'ok' : 'error') : 'secondary'}

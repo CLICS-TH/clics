@@ -12,6 +12,7 @@ import { useT } from '@/lib/i18n/use-t';
 import { pickStored } from '@/lib/i18n/format';
 import { oversight } from '@/lib/i18n/messages/oversight';
 import type { IccData } from '@/lib/types';
+import { contentProps } from '@/lib/i18n/content';
 
 // A per-council ICC block, narrowed to the case where it carries an `overall` stat (the filter below
 // guarantees it), so the render can read c.overall.icc/lower/upper/n without re-checking for null.
@@ -78,7 +79,7 @@ export default function IccPage() {
               return (
                 <div key={c.council?.id ?? c.council?.code} className="rounded-xl border border-border p-4">
                   {/* The council name is stored content, in the reader's language when both are stored. */}
-                  <p data-content className="text-sm font-medium">{pickStored(lang, c.council?.name_th, c.council?.name_en) || '—'}</p>
+                  <p className="text-sm font-medium" {...contentProps(pickStored(lang, c.council?.name_th, c.council?.name_en) || '—', lang)}>{pickStored(lang, c.council?.name_th, c.council?.name_en) || '—'}</p>
                   <p className={`text-2xl font-bold mt-1 ${icc == null ? 'text-muted-foreground' : ok ? 'text-[var(--ok)]' : 'text-destructive'}`}>{icc?.toFixed(3) ?? '—'}</p>
                   <p className="text-xs text-muted-foreground">{t(m.ciN, { lower: two(c.overall.lower), upper: two(c.overall.upper), n: c.overall.n })}</p>
                 </div>

@@ -10,11 +10,12 @@ import { Check, X } from 'lucide-react';
 import { oversight } from '@/lib/i18n/messages/oversight';
 import { useT } from '@/lib/i18n/use-t';
 import { common } from '@/lib/i18n/messages/common';
+import { contentProps } from '@/lib/i18n/content';
 
 const m = oversight.flagged;
 
 export default function FlaggedPage() {
-  const { t } = useT();
+  const { t, lang } = useT();
   const [ples, setPlEs] = useState<CleRow[] | null>(null); // null = loading
   const [err, setErr] = useState(false);
   const [actingId, setActingId] = useState<string | null>(null); // approve/reject in flight
@@ -76,7 +77,7 @@ export default function FlaggedPage() {
           <div key={p.id} className="border rounded-xl p-5 mb-3">
             <div className="flex flex-col gap-3 @min-[520px]:flex-row @min-[520px]:items-start @min-[520px]:justify-between">
               <div className="min-w-0">
-                <p className="font-semibold break-words">{p.professionals?.full_name_th ? <span data-content>{p.professionals.full_name_th}</span> : t(common.ui.unknownName)}</p>
+                <p className="font-semibold break-words">{p.professionals?.full_name_th ? <span {...contentProps(p.professionals.full_name_th, lang)}>{p.professionals.full_name_th}</span> : t(common.ui.unknownName)}</p>
                 <p className="text-xs text-muted-foreground">{t(m.meta, { turns: p.turn_count ?? 0, tokens: p.token_count ?? 0 })}</p>
                 <div className="flex gap-3 mt-2 text-xs">
                   {['c4','c5','c6'].map(c => (

@@ -36,6 +36,7 @@ import { oversight } from '@/lib/i18n/messages/oversight';
 import { shell } from '@/lib/i18n/messages/shell';
 import { AlertTriangle, ClipboardPaste, Repeat, Timer, Fingerprint, ShieldQuestion, Flag } from 'lucide-react';
 import { common } from '@/lib/i18n/messages/common';
+import { contentProps } from '@/lib/i18n/content';
 
 const m = oversight.integrity;
 
@@ -98,14 +99,14 @@ function ReportEvidence({ e }: { e: Record<string, unknown> }) {
         return (
           <li key={r.message_id ?? i} className="rounded-lg border border-border bg-muted/40 p-3">
             <p className="text-sm font-medium text-foreground">
-              {reason ? t(reason) : r.reason ? <span data-content>{r.reason}</span> : '—'}
+              {reason ? t(reason) : r.reason ? <span {...contentProps(r.reason, lang)}>{r.reason}</span> : '—'}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
               {typeof r.turn === 'number' ? t(m.replyN, { n: r.turn }) : t(m.replyUnknown)}
               {r.reported_at ? ` · ${new Date(r.reported_at).toLocaleString(dateLocale(lang))}` : ''}
             </p>
             {r.note ? (
-              <p data-content className="mt-2 border-l-2 border-border pl-3 text-sm leading-relaxed whitespace-pre-wrap break-words text-foreground">
+              <p {...contentProps(r.note, lang)} className="mt-2 border-l-2 border-border pl-3 text-sm leading-relaxed whitespace-pre-wrap break-words text-foreground">
                 {r.note}
               </p>
             ) : null}

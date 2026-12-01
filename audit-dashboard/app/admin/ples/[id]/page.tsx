@@ -11,6 +11,7 @@ import type { CleTranscript } from '@/lib/types';
 import { pickStored } from '@/lib/i18n/format';
 import { oversight } from '@/lib/i18n/messages/oversight';
 import { common } from '@/lib/i18n/messages/common';
+import { contentProps } from '@/lib/i18n/content';
 
 const m = oversight.pleDetail;
 
@@ -51,8 +52,8 @@ export default function AdminTranscriptPage() {
     <div className="max-w-3xl mx-auto p-6 md:p-10">
       <PageIntro
         eyebrow={t(m.eyebrow)}
-        title={stored ? <span data-content>{stored}</span> : t(m.sessionFallback)}
-        subtitle={<><span data-content>{who}</span> — {STATUS_MAP[ple.status] ? t(STATUS_MAP[ple.status]) : ple.status} · {t(m.turns, { n: ple.turn_count ?? 0 })}</>}
+        title={stored ? <span {...contentProps(stored, lang)}>{stored}</span> : t(m.sessionFallback)}
+        subtitle={<><span {...contentProps(who, lang)}>{who}</span> — {STATUS_MAP[ple.status] ? t(STATUS_MAP[ple.status]) : ple.status} · {t(m.turns, { n: ple.turn_count ?? 0 })}</>}
       />
       <div className="mb-4">
         <Button variant="outline" size="sm" onClick={() => history.back()}>{t(common.ui.back)}</Button>

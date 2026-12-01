@@ -18,6 +18,7 @@ import { booth as m } from '@/lib/i18n/messages/booth';
 import type { Msg } from '@/lib/i18n/types';
 import { type T, useT } from '@/lib/i18n/use-t';
 import { type ApiResult, type BoothStanding, type BoothStandings, type BoothStandingsCase, formatApiError } from '@/lib/types';
+import { contentProps } from '@/lib/i18n/content';
 
 export const REFRESH_MS = 60_000;
 // Held in `error` for a failure that came with no text of its own: the title already says it, in the reader's language.
@@ -162,7 +163,7 @@ function CasePicker({ cases, current, onPick }: { cases: BoothStandingsCase[]; c
     <Picker label={t(m.board.pickCase)} current={current} onPick={onPick} items={cases.map((c) => ({
       key: c.case_id,
       // The teaser is the case file's own text: stored content, in the reader's language.
-      title: c.teaser ? <span data-content>{pickStored(lang, c.teaser.th, c.teaser.en)}</span> : <BiLabel m={m.board.retiredCase} />,
+      title: c.teaser ? <span {...contentProps(pickStored(lang, c.teaser.th, c.teaser.en), lang)}>{pickStored(lang, c.teaser.th, c.teaser.en)}</span> : <BiLabel m={m.board.retiredCase} />,
       meta: [`${c.case_id}${c.version ? ` ${c.version}` : ''}`, rowCount(c.rows.length, t)],
     }))} />
   );

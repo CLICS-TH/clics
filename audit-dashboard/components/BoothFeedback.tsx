@@ -18,6 +18,7 @@ import { useT } from '@/lib/i18n/use-t';
 import {
   type ApiResult, type BoothFeedback as Feedback, type BoothFeedbackRow, formatApiError,
 } from '@/lib/types';
+import { contentProps } from '@/lib/i18n/content';
 
 const EXPORT_PATH = '/admin/booth/feedback.json';
 const ALL = '__all';
@@ -106,7 +107,7 @@ function Distributions({ rows }: { rows: BoothFeedbackRow[] }) {
 }
 
 function Comments({ rows }: { rows: BoothFeedbackRow[] }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const shown = rows.filter((r) => r.withheld || r.comment);
   return (
     <section className="space-y-2">
@@ -121,7 +122,7 @@ function Comments({ rows }: { rows: BoothFeedbackRow[] }) {
               <p className="text-muted-foreground tabular-nums">{r.date}{r.case_id ? ` · ${r.case_id}` : ''}</p>
               {r.withheld
                 ? <p className="font-medium text-foreground"><BiLabel m={m.feedback.withheld} /></p>
-                : <p data-content className="text-foreground [overflow-wrap:anywhere] whitespace-pre-wrap">{r.comment}</p>}
+                : <p className="text-foreground [overflow-wrap:anywhere] whitespace-pre-wrap" {...contentProps(r.comment, lang)}>{r.comment}</p>}
             </li>
           ))}
         </ul>

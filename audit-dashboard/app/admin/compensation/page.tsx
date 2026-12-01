@@ -16,6 +16,7 @@ import { people } from '@/lib/i18n/messages/people';
 import { shell } from '@/lib/i18n/messages/shell';
 import { useT, type T } from '@/lib/i18n/use-t';
 import { common } from '@/lib/i18n/messages/common';
+import { contentProps } from '@/lib/i18n/content';
 
 const m = people.comp;
 
@@ -31,7 +32,7 @@ const bahtText = (t: T, n: number) => t(m.baht, { n: n.toLocaleString() });
 
 export default function CompensationPage() {
   const router = useRouter();
-  const { t } = useT();
+  const { t, lang } = useT();
   const baht = (n: number) => bahtText(t, n);
   const mobile = useIsMobile();
   const user = useAuthUser();
@@ -127,7 +128,7 @@ export default function CompensationPage() {
                 {report.recipients.map((r, i) => (
                   <div key={r.physician ?? i} className="flex items-center justify-between gap-3 rounded-xl border border-border p-4">
                     <div className="min-w-0">
-                      <p className="truncate font-mono text-sm" data-content>{r.physician ?? '—'}</p>
+                      <p className="truncate font-mono text-sm" {...contentProps(r.physician ?? '—', lang)}>{r.physician ?? '—'}</p>
                       <p className="text-sm tabular-nums text-muted-foreground">{t(m.pleCount, { done: r.completed_cles, cap: report.cap_cles || '∞' })}</p>
                     </div>
                     <p className="shrink-0 font-semibold tabular-nums">{baht(r.amount_thb)}</p>
@@ -146,7 +147,7 @@ export default function CompensationPage() {
                 <TableBody>
                   {report.recipients.map((r, i) => (
                     <TableRow key={r.physician ?? i} className="border-b-0 border-t">
-                      <TableCell className="p-3 font-mono" data-content>{r.physician ?? '—'}</TableCell>
+                      <TableCell className="p-3 font-mono" {...contentProps(r.physician ?? '—', lang)}>{r.physician ?? '—'}</TableCell>
                       <TableCell className="p-3 tabular-nums">{r.completed_cles}/{report.cap_cles || '∞'}</TableCell>
                       <TableCell num className="p-3">{baht(r.amount_thb)}</TableCell>
                     </TableRow>
@@ -238,21 +239,21 @@ function PayoutRow({ r, expanded, onToggle, onPay }: {
 }) {
   const [amount, setAmount] = useState(String(r.outstanding_thb));
   const [ref, setRef] = useState('');
-  const { t } = useT();
+  const { t, lang } = useT();
   const baht = (n: number) => bahtText(t, n);
 
   return (
     <div className="rounded-xl border border-border p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="font-medium" data-content>{r.name ?? r.pseudonym ?? '—'}</p>
+          <p className="font-medium" {...contentProps(r.name ?? r.pseudonym ?? '—', lang)}>{r.name ?? r.pseudonym ?? '—'}</p>
           <p className="text-sm text-muted-foreground tabular-nums">
             {t(m.rowSummary, { n: r.completed_cles, outstanding: baht(r.outstanding_thb), paid: baht(r.paid_thb) })}
           </p>
           <p className="text-sm mt-0.5">
             {r.has_payment_info
               ? (r.account_masked
-                ? <span className="text-muted-foreground" data-content>{r.account_masked}</span>
+                ? <span className="text-muted-foreground" {...contentProps(r.account_masked, lang)}>{r.account_masked}</span>
                 : <span className="text-muted-foreground">{t(m.hasPaymentInfo)}</span>)
               : <span className="text-warn">{t(m.noPaymentInfo)}</span>}
           </p>
