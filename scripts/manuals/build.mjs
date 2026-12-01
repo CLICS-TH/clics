@@ -36,7 +36,7 @@ const BOOT = `<script>(function(){var d=document.documentElement,p,dk;try{p=loca
 
 // Same no-FOUC discipline as the theme snippet above, for the same reason: without it a reader who
 // chose English watches the Thai copy paint first and then vanish.
-const LANG_BOOT = `<script>(function(){try{var l=localStorage.getItem('clics_manual_lang');if(l==='en')document.documentElement.setAttribute('data-manual-lang','en');}catch(e){}})();</script>`;
+const LANG_BOOT = `<script>(function(){try{var l=localStorage.getItem('clics_lang')||localStorage.getItem('clics_manual_lang');if(l==='en')document.documentElement.setAttribute('data-manual-lang','en');}catch(e){}})();</script>`;
 
 const FONTS = `<link rel="stylesheet" href="/css/fonts.css" />`;
 

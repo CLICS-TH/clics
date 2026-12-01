@@ -1,12 +1,12 @@
 // TH/EN switch for the public bilingual pages (/, /privacy, /manual). Both languages are in the DOM and CSS
-// hides one under html[data-manual-lang="en"]; see scripts/manuals/build.mjs for why. The key and
-// attribute keep their manual-era names because the manual tooling keys on them, and one stored
-// choice should hold across every public page.
+// hides one under html[data-manual-lang="en"]; see scripts/manuals/build.mjs for why. The attribute keeps
+// its manual-era name because the manual tooling keys on it. The stored choice is clics_lang, the key the
+// audit-dashboard reads and writes too (audit-dashboard/lib/i18n/lang.ts), so it holds across both apps.
 (function () {
   'use strict';
 
   var doc = document.documentElement;
-  var LANG_KEY = 'clics_manual_lang';
+  var LANG_KEY = 'clics_lang';
 
   // The pre-paint snippet in <head> has already applied the stored choice; this wires the buttons
   // and keeps them, `lang`, the tab title, accessible names and image alts in sync. boot.js listens
@@ -38,7 +38,8 @@
   }
 
   var stored = 'th';
-  try { stored = localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'th'; } catch (e) { /* ignore */ }
+  // The manual-era key is read once, when clics_lang is absent; applyLang then stores clics_lang.
+  try { stored = (localStorage.getItem(LANG_KEY) || localStorage.getItem('clics_manual_lang')) === 'en' ? 'en' : 'th'; } catch (e) { /* ignore */ }
   applyLang(stored);
 
   document.addEventListener('click', function (e) {

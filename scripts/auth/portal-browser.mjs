@@ -1522,7 +1522,7 @@ const SCENARIOS = [
       for (const [path, least] of [['/', 15], ['/privacy', 6]]) for (const scheme of ['light', 'dark']) for (const lang of ['th', 'en']) {
         await page.emulateMedia({ colorScheme: scheme });
         await page.goto(`${PORTAL}/forgot`);
-        await page.evaluate((l) => localStorage.setItem('clics_manual_lang', l), lang);
+        await page.evaluate((l) => localStorage.setItem('clics_lang', l), lang);
         await page.goto(`${PORTAL}${path}`);
         await settle(page);
         const labels = await page.evaluate(() => {
@@ -1623,7 +1623,7 @@ const SCENARIOS = [
       for (const line of AUDIT_OVERCLAIM_SAMPLES.passed) t.check(!AUDIT_OVERCLAIM.test(line), `AUDIT_OVERCLAIM rejects the accurate "${line}"`);
       for (const [path, lang] of [['/', 'th'], ['/', 'en'], ['/privacy', 'th'], ['/privacy', 'en'], ['/login', 'th'], ['/login', 'en']]) {
         await page.goto(`${PORTAL}/forgot`);
-        await page.evaluate((l) => localStorage.setItem('clics_manual_lang', l), lang);
+        await page.evaluate((l) => localStorage.setItem('clics_lang', l), lang);
         await page.goto(`${PORTAL}${path}`);
         await settle(page);
         const text = await page.evaluate(() => { document.querySelectorAll('details').forEach((d) => { d.open = true; }); return document.body.innerText; });

@@ -152,7 +152,7 @@ async function run(browser, label, url, langs) {
   for (const lang of langs) {
     for (const w of WIDTHS) {
       const ctx = await browser.newContext({ viewport: { width: w, height: 900 } });
-      if (lang === 'en') await ctx.addInitScript(() => localStorage.setItem('clics_manual_lang', 'en'));
+      if (lang === 'en') await ctx.addInitScript(() => localStorage.setItem('clics_lang', 'en'));
       const pg = await ctx.newPage();
       try {
         await pg.goto(url, { waitUntil: 'networkidle', timeout: 45000 });

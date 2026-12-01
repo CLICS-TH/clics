@@ -23,7 +23,7 @@ window.clearChatTurnState = clearChatTurnState;
 function clearPortalSession() {
   clearChatTurnState();
   try {
-    const keep = ['clics_theme', 'clics_view', 'clics_manual_lang']
+    const keep = ['clics_theme', 'clics_view', 'clics_manual_lang', 'clics_lang']
       .map(k => [k, localStorage.getItem(k)]).filter(([, v]) => v);
     localStorage.clear();
     keep.forEach(([k, v]) => localStorage.setItem(k, v));
