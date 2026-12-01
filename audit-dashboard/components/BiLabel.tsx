@@ -5,15 +5,7 @@
 import { useT } from '@/lib/i18n/use-t';
 import type { Msg } from '@/lib/i18n/types';
 
-type Props = { className?: string } & (
-  | { m: Msg; th?: undefined; en?: undefined; tooltip?: undefined }
-  // removed when the fan-out ends (#551)
-  | { m?: undefined; th: string; en?: string; tooltip?: boolean }
-);
-
-export function BiLabel({ m, th, en, className }: Props) {
-  const { t, lang } = useT();
-  // removed when the fan-out ends (#551): the th/en props, shown one at a time.
-  const text = m ? t(m) : lang === 'en' && en ? en : th;
-  return <span className={className}>{text}</span>;
+export function BiLabel({ m, className }: { m: Msg; className?: string }) {
+  const { t } = useT();
+  return <span className={className}>{t(m)}</span>;
 }

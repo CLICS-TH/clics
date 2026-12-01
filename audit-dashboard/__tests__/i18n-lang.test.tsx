@@ -140,15 +140,6 @@ describe('BiLabel: one span, one language', () => {
     act(() => setLang('en'));
     await waitFor(() => expect(container.innerHTML).toBe('<span class="x">Sign out</span>'));
   });
-
-  // removed when the fan-out ends (#551)
-  it('the old th/en props show one language, never both', async () => {
-    const { container } = render(<><BiLabel th="ส่ง" en="Send" /><BiLabel th="เฉพาะไทย" /></>);
-    expect(container.textContent).toBe('ส่งเฉพาะไทย');
-    expect(container.querySelectorAll('span')).toHaveLength(2);
-    act(() => setLang('en'));
-    await waitFor(() => expect(container.textContent).toBe('Sendเฉพาะไทย'));
-  });
 });
 
 describe('the language switch (profile menu row)', () => {
