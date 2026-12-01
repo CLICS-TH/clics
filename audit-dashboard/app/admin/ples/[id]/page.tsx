@@ -1,4 +1,5 @@
 'use client';
+import { useT } from '@/lib/i18n/use-t';
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { apiFetch } from '@/lib/api';
@@ -9,6 +10,7 @@ import { STATUS_MAP } from '@/lib/labels';
 import type { CleTranscript } from '@/lib/types';
 
 export default function AdminTranscriptPage() {
+  const { t } = useT();
   const { id } = useParams<{ id: string }>();
   const [data, setData] = useState<CleTranscript | null>(null);
   const [notFound, setNotFound] = useState(false);
@@ -38,7 +40,7 @@ export default function AdminTranscriptPage() {
       <PageIntro
         eyebrow="Admin · Investigate session"
         title={ple.title || ple.chief_complaint || 'เซสชัน / Session'}
-        subtitle={`${physician?.full_name_th || physician?.full_name_en || ''}${physician?.pseudonym ? ` · ${physician.pseudonym}` : ''}${ple.specialties?.name_th ? ` · ${ple.specialties.name_th}` : ''} — ${STATUS_MAP[ple.status] ?? ple.status} · ${ple.turn_count ?? 0} รอบ`}
+        subtitle={`${physician?.full_name_th || physician?.full_name_en || ''}${physician?.pseudonym ? ` · ${physician.pseudonym}` : ''}${ple.specialties?.name_th ? ` · ${ple.specialties.name_th}` : ''} — ${STATUS_MAP[ple.status] ? t(STATUS_MAP[ple.status]) : ple.status} · ${ple.turn_count ?? 0} รอบ`}
       />
       <div className="mb-4">
         <Button variant="outline" size="sm" onClick={() => history.back()}>← กลับ / Back</Button>

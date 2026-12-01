@@ -152,7 +152,7 @@ describe('Copy under each AI reply', () => {
     mockApi.mockImplementation((path: string) => Promise.resolve(/\/discussion$/.test(path) ? [{ role: 'assistant', content: 'a' }] : {}));
     await renderBox();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /คัดลอก/ })); });
-    expect(screen.getByRole('button', { name: /คัดลอก/ })).toHaveTextContent('Copy failed');
+    expect(screen.getByRole('button', { name: /คัดลอก/ })).toHaveTextContent('คัดลอกไม่สำเร็จ');
   });
 
   describe('the notice lasts two seconds and is announced', () => {
@@ -167,18 +167,18 @@ describe('Copy under each AI reply', () => {
     it('Copied returns to Copy after 2s', async () => {
       await renderBox();
       await click();
-      expect(copyBtn()).toHaveTextContent('Copied');
+      expect(copyBtn()).toHaveTextContent('คัดลอกแล้ว');
       advance(2000);
-      expect(copyBtn()).toHaveTextContent(/^คัดลอกCopy$/);
+      expect(copyBtn()).toHaveTextContent(/^คัดลอก$/);
     });
 
     it('Copy failed returns to Copy after 2s too', async () => {
       writeText.mockRejectedValue(new Error('denied'));
       await renderBox();
       await click();
-      expect(copyBtn()).toHaveTextContent('Copy failed');
+      expect(copyBtn()).toHaveTextContent('คัดลอกไม่สำเร็จ');
       advance(2000);
-      expect(copyBtn()).toHaveTextContent(/^คัดลอกCopy$/);
+      expect(copyBtn()).toHaveTextContent(/^คัดลอก$/);
     });
 
     it('a second click restarts the 2s, so the first click\'s timer cannot cut it short', async () => {
@@ -187,9 +187,9 @@ describe('Copy under each AI reply', () => {
       advance(1500);
       await click();
       advance(1000);
-      expect(copyBtn()).toHaveTextContent('Copied');
+      expect(copyBtn()).toHaveTextContent('คัดลอกแล้ว');
       advance(1000);
-      expect(copyBtn()).toHaveTextContent(/^คัดลอกCopy$/);
+      expect(copyBtn()).toHaveTextContent(/^คัดลอก$/);
     });
 
     // React keeps timers of its own, so the count is not the signal: the reset timer itself must be cleared.

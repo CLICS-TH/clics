@@ -56,7 +56,7 @@ describe('overview — read only', () => {
     expect(alert).toHaveTextContent('Supabase unreachable');
     expect(screen.queryByText('$0.00')).not.toBeInTheDocument();
     fail = false;
-    fireEvent.click(screen.getByRole('button', { name: 'ลองใหม่ / Retry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'ลองใหม่' }));
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
     expect(screen.getByText('$1.00')).toBeInTheDocument();
   });

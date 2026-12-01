@@ -26,7 +26,7 @@ describe('StateMessage', () => {
   it('error offers Retry in its own contrast-safe colour, and calls back', () => {
     const retry = jest.fn();
     render(<StateMessage kind="error" title="โหลดไม่สำเร็จ" onRetry={retry}>รายละเอียด</StateMessage>);
-    const btn = screen.getByRole('button', { name: RETRY_LABEL });
+    const btn = screen.getByRole('button', { name: RETRY_LABEL.th });
     expect(btn).toHaveClass('text-error-text');       // not text-primary (3.11:1)
     fireEvent.click(btn);
     expect(retry).toHaveBeenCalledTimes(1);
@@ -61,15 +61,15 @@ describe('StateMessage', () => {
 describe('AiOutput', () => {
   it('is a group named by a VISIBLE label (colour is never the only signal)', () => {
     render(<AiOutput><p>reply</p></AiOutput>);
-    const g = screen.getByRole('group', { name: AI_LABEL.chip });
-    expect(g).toHaveTextContent(AI_LABEL.chip);
+    const g = screen.getByRole('group', { name: AI_LABEL.chip.th });
+    expect(g).toHaveTextContent(AI_LABEL.chip.th);
     expect(g).toHaveTextContent('reply');
     expect(g).toHaveClass('bg-ai-bg', 'border-ai-border', 'text-ai-text');
   });
 
   it('takes a custom label and a block / bubble variant', () => {
-    const { rerender } = render(<AiOutput label={AI_LABEL.score} variant="block">x</AiOutput>);
-    expect(screen.getByRole('group', { name: AI_LABEL.score })).toHaveAttribute('data-variant', 'block');
+    const { rerender } = render(<AiOutput label={AI_LABEL.score.th} variant="block">x</AiOutput>);
+    expect(screen.getByRole('group', { name: AI_LABEL.score.th })).toHaveAttribute('data-variant', 'block');
     rerender(<AiOutput variant="bubble">x</AiOutput>);
     expect(screen.getByRole('group')).toHaveAttribute('data-variant', 'bubble');
   });
@@ -77,8 +77,8 @@ describe('AiOutput', () => {
 
 describe('AI_LABEL (approved by the product owner 2026-10-03)', () => {
   it('carries the approved wording and no governance claim', () => {
-    expect(AI_LABEL.chip).toBe('AI');
-    expect(AI_LABEL.score).toBe('คะแนนจาก AI / AI score');
+    expect(AI_LABEL.chip).toEqual({ th: 'AI', en: 'AI' });
+    expect(AI_LABEL.score).toEqual({ th: 'คะแนนจาก AI', en: 'AI score' });
     // "the AI does not score / is not a verdict" is false for CLICS — keep it out of the label.
     expect(JSON.stringify(AI_LABEL)).not.toMatch(/ไม่ให้คะแนน|ไม่ตัดสิน|ไม่ใช่การตัดสิน|not a verdict|does not score/i);
   });

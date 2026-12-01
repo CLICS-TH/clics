@@ -12,6 +12,8 @@
 // `showLimit` is false for admins, who cannot read /admin/usage-settings and so get spend-only.
 // `hasOverride` marks a per-user ceiling with "*", the same mark the users page has always used.
 import { fmtTokensK } from '@/lib/labels';
+import { shell } from '@/lib/i18n/messages/shell';
+import { useT } from '@/lib/i18n/use-t';
 
 export type MeterUnit = 'usd' | 'tokens';
 
@@ -25,6 +27,7 @@ export function UsageMeter({
   unit?: MeterUnit;
   showLimit?: boolean;
 }) {
+  const { t } = useT();
   const fmtUsed = unit === 'usd' ? `$${used.toFixed(4)}` : fmtTokensK(used);
   const tag = label
     ? <span className="text-xs uppercase tracking-wide text-muted-foreground mr-1">{label}</span>
@@ -42,14 +45,14 @@ export function UsageMeter({
           canvas (see app/globals.css); --danger is the text-safe sibling in both themes. */}
       <p className={`text-xs tabular-nums ${over ? 'text-danger font-medium' : 'text-muted-foreground'}`}>
         {tag}{fmtUsed}
-        {uncapped ? ' · ไม่จำกัด / no cap' : ` / ${fmtLimit}`}
+        {uncapped ? ` · ${t(shell.ui.noCap)}` : ` / ${fmtLimit}`}
         {hasOverride ? ' *' : ''}
       </p>
       {!uncapped && (
         <div
           className="h-1.5 mt-1 rounded-full bg-muted overflow-hidden"
           role="progressbar"
-          aria-label={unit === 'usd' ? 'AI spend vs limit' : 'AI tokens vs limit'}
+          aria-label={t(unit === 'usd' ? shell.ui.spendVsLimit : shell.ui.tokensVsLimit)}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={pct}

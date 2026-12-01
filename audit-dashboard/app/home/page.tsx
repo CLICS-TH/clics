@@ -14,6 +14,9 @@ import { pis7Conclusion } from '@/lib/pis7-delta';
 import type { Stat } from '@/components/StatStrip';
 import type { CleStats, AuditorCalibration } from '@/lib/types';
 import { StateMessage } from '@/components/ui/state-message';
+import { pickStored } from '@/lib/i18n/format';
+import { home as m } from '@/lib/i18n/messages/home';
+import { useT } from '@/lib/i18n/use-t';
 
 type IccResp = { icc: number | null; n: number; locked?: boolean };
 type QueueItem = { id: string; scored?: boolean };
@@ -24,6 +27,7 @@ type QueueItem = { id: string; scored?: boolean };
 export default function HomePage() {
   const user = useAuthUser();
   const router = useRouter();
+  const { lang, t } = useT();
   const [adminStats, setAdminStats] = useState<CleStats | null>(null);
   const [queue, setQueue] = useState<QueueItem[] | null>(null);
   const [icc, setIcc] = useState<IccResp | null>(null);
@@ -51,8 +55,8 @@ export default function HomePage() {
     load();
   }, [role, router, load]);
 
-  const name = user ? (user.full_name_th || user.full_name_en) : '';
-  const greeting = `สวัสดี, ${name}`;
+  // The name is stored content: shown as stored, marked data-content.
+  const greeting = <>{t(m.greeting)} <span data-content>{user ? pickStored(lang, user.full_name_th, user.full_name_en) : ''}</span></>;
 
   function body() {
     if (!user || role === 'superadmin') return <CardGridSkeleton cards={5} />; // first render / redirecting
@@ -61,26 +65,26 @@ export default function HomePage() {
       if (!adminStats) {
         return (
           <>
-            <PageIntro eyebrow="Admin · ภาพรวมของสภา / Council overview" title={greeting} action={<RoleBadge />} />
+            <PageIntro eyebrow={t(m.admin.eyebrow)} title={greeting} action={<RoleBadge />} />
             <CardGridSkeleton cards={5} />
           </>
         );
       }
       const stats: Stat[] = pleStatusCards(adminStats).map(c => ({
         value: c.value,
-        label: c.label,
+        label: t(c.label),
         href: `/admin/ples${c.key ? `?status=${c.key}` : ''}`,
       }));
       const actions: HeroAction[] = [
-        { label: 'จัดการ PLEs / Manage PLEs', href: '/admin/ples' },
-        { label: 'QA Queue', href: '/admin/flagged', variant: 'outline' },
-        { label: 'คำเชิญ / Invites', href: '/admin/invites', variant: 'outline' },
+        { label: t(m.admin.managePles), href: '/admin/ples' },
+        { label: t(m.admin.qaQueue), href: '/admin/flagged', variant: 'outline' },
+        { label: t(m.admin.invites), href: '/admin/invites', variant: 'outline' },
       ];
       return (
         <RoleHero
-          eyebrow="Admin · ภาพรวมของสภา / Council overview"
+          eyebrow={t(m.admin.eyebrow)}
           greeting={greeting}
-          subtitle="จัดการ pilot cohort — PLEs · QA · คำเชิญ / Manage your council's PLEs, QA queue and invites."
+          subtitle={t(m.admin.subtitle)}
           badge={<RoleBadge />}
           stats={stats}
           statsClassName="grid grid-cols-2 gap-4 @min-[480px]:grid-cols-3 @min-[768px]:grid-cols-5"
@@ -93,7 +97,7 @@ export default function HomePage() {
       if (!queue || !icc) {
         return (
           <>
-            <PageIntro eyebrow="Auditor · คิวการประเมิน / Scoring queue" title={greeting} action={<RoleBadge />} />
+            <PageIntro eyebrow={t(m.auditor.eyebrow)} title={greeting} action={<RoleBadge />} />
             <CardGridSkeleton cards={4} />
           </>
         );
@@ -101,22 +105,22 @@ export default function HomePage() {
       const toScore = queue.filter(q => !q.scored).length;
       const scored = queue.filter(q => q.scored).length;
       const stats: Stat[] = [
-        { value: toScore, label: 'รอประเมิน / To score', tone: toScore > 0 ? 'warn' : 'default', href: '/auditor/queue' },
-        { value: scored, label: 'ประเมินแล้ว / Scored', tone: 'pass', href: '/auditor/queue' },
-        { value: queue.length, label: 'ได้รับมอบหมาย / Assigned', href: '/auditor/queue' },
+        { value: toScore, label: t(m.auditor.toScore), tone: toScore > 0 ? 'warn' : 'default', href: '/auditor/queue' },
+        { value: scored, label: t(m.auditor.scored), tone: 'pass', href: '/auditor/queue' },
+        { value: queue.length, label: t(m.auditor.assigned), href: '/auditor/queue' },
         // During a calibration round this is withheld, not absent. A bare '—' is what a rater who has
         // never scored anything sees, so without the label the console reads as having lost their work.
         // Text, not an emoji and never a bare '—': withheld must not look like empty.
-        { value: icc.locked ? 'ล็อก' : icc.icc != null ? icc.icc.toFixed(2) : '—',
-          label: icc.locked ? 'ICC ของฉัน / My ICC · ปิดระหว่างรอบสอบเทียบ / locked this round' : `ICC ของฉัน / My ICC${icc.n ? ` · n=${icc.n}` : ''}` },
+        { value: icc.locked ? t(m.auditor.iccLockedValue) : icc.icc != null ? icc.icc.toFixed(2) : '—',
+          label: icc.locked ? t(m.auditor.myIccLocked) : icc.n ? t(m.auditor.myIccN, { n: icc.n }) : t(m.auditor.myIcc) },
       ];
-      const actions: HeroAction[] = [{ label: 'เริ่มประเมิน / Start scoring', href: '/auditor/queue' }];
+      const actions: HeroAction[] = [{ label: t(m.auditor.startScoring), href: '/auditor/queue' }];
       return (
         <div className="space-y-8">
           <RoleHero
-            eyebrow="Auditor · คิวการประเมิน / Scoring queue"
+            eyebrow={t(m.auditor.eyebrow)}
             greeting={greeting}
-            subtitle="Blind PIS-7 scoring — เลือก PLE เพื่อให้คะแนน (คะแนน AI ถูกซ่อนไว้) / Score assigned PLEs blind."
+            subtitle={t(m.auditor.subtitle)}
             badge={<RoleBadge />}
             stats={stats}
             actions={actions}
@@ -125,33 +129,27 @@ export default function HomePage() {
               lock on they simply vanish — indistinguishable from having scored nothing. Wording
               mirrors the score page's locked banner so the same round explains itself the same way. */}
           {calib?.locked && (
-            <StateMessage kind="locked" heading="h2" title="ปิดการเผยคะแนนไว้ระหว่างรอบสอบเทียบ / Comparisons locked for this round">
-              <p className="text-muted-foreground">
-                คะแนนที่คุณส่งไปแล้วถูกบันทึกครบ ระหว่างรอบสอบเทียบระบบจะยังไม่แสดงการเทียบกับ AI และกับผู้ตรวจท่านอื่น
-                เพื่อให้แต่ละ PLE ถูกให้คะแนนอย่างเป็นอิสระ ผู้ประสานงานจะเปิดให้ดูเมื่อทุกท่านให้คะแนนครบแล้ว •
-                Every score you have submitted is saved. Your comparisons against the AI and against other
-                auditors stay hidden for the duration of the round so each PLE is scored independently.
-                The coordinator opens them once every rater has finished.
-              </p>
+            <StateMessage kind="locked" heading="h2" title={t(m.calibration.lockedTitle)}>
+              <p className="text-muted-foreground">{t(m.calibration.lockedBody)}</p>
             </StateMessage>
           )}
           {/* Aggregate calibration radar: your mean PIS-7 vs the AI's across everything you've scored.
               Only meaningful once at least one scored PLE has an AI evaluation to pair with (n>0). */}
           {calib && calib.n > 0 && calib.auditor && calib.ai && (
             <div className="rounded-xl border p-5">
-              <h2 className="font-sans text-lg font-semibold mb-1">การปรับเทียบของคุณ vs AI <span className="text-sm font-normal text-muted-foreground">/ Your calibration vs AI · n={calib.n}</span></h2>
-              <p className="text-sm text-muted-foreground mb-3">ค่าเฉลี่ยรายหมวด PIS-7 จาก PLE ที่คุณประเมินแล้ว / Mean PIS-7 by domain across the PLEs you have scored.</p>
+              <h2 className="font-sans text-lg font-semibold mb-1">{t(m.calibration.aiTitle)} <span className="text-sm font-normal text-muted-foreground">· n={calib.n}</span></h2>
+              <p className="text-sm text-muted-foreground mb-3">{t(m.calibration.aiBody)}</p>
               <Pis7Radar ai={calib.ai} human={calib.auditor} />
-              <p className="text-sm text-muted-foreground mt-2 leading-relaxed">{pis7Conclusion(calib.ai, calib.auditor)}</p>
+              <p className="text-sm text-muted-foreground mt-2 leading-relaxed">{pis7Conclusion(calib.ai, calib.auditor, lang)}</p>
             </div>
           )}
           {/* Peer calibration (toggle): your mean vs the auditor-cohort mean across the same PLEs. */}
           {calib && calib.n > 0 && calib.auditor && calib.peer && (
             <div className="rounded-xl border p-5">
-              <h2 className="font-sans text-lg font-semibold mb-1">การปรับเทียบของคุณ vs ค่าเฉลี่ยผู้ประเมิน <span className="text-sm font-normal text-muted-foreground">/ Your calibration vs auditor average · n={calib.n}</span></h2>
-              <p className="text-sm text-muted-foreground mb-3">ค่าเฉลี่ยรายหมวด PIS-7 ของคุณเทียบกับค่าเฉลี่ยของผู้ประเมินทั้งหมด / Your mean PIS-7 vs the auditor-cohort mean across the PLEs you have scored.</p>
+              <h2 className="font-sans text-lg font-semibold mb-1">{t(m.calibration.peerTitle)} <span className="text-sm font-normal text-muted-foreground">· n={calib.n}</span></h2>
+              <p className="text-sm text-muted-foreground mb-3">{t(m.calibration.peerBody)}</p>
               <Pis7Radar peer={calib.peer} human={calib.auditor} />
-              <p className="text-sm text-muted-foreground mt-2 leading-relaxed">{pis7Conclusion(calib.peer, calib.auditor, { th: 'ค่าเฉลี่ยผู้ประเมิน', en: 'the auditor average' })}</p>
+              <p className="text-sm text-muted-foreground mt-2 leading-relaxed">{pis7Conclusion(calib.peer, calib.auditor, lang, m.calibration.peerRef)}</p>
             </div>
           )}
         </div>
@@ -161,9 +159,9 @@ export default function HomePage() {
     // Defensive fallback (a physician without can_audit shouldn't reach /home — they use the portal).
     return (
       <PageIntro
-        eyebrow="CLICS · Case-based Learning Intelligence Credit System"
+        eyebrow={t(m.fallback.eyebrow)}
         title={greeting}
-        subtitle="บทบาทของคุณในระบบ CLICS / Your role in CLICS"
+        subtitle={t(m.fallback.subtitle)}
       />
     );
   }

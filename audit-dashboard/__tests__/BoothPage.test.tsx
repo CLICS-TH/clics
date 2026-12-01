@@ -87,7 +87,7 @@ describe('/admin/booth page', () => {
     render(<BoothPage />);
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('โหมดบูธ / Booth Mode');
     expect(screen.getByTestId('booth-card')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /Leaderboard/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /กระดานคะแนน/ })).toBeInTheDocument();
     expect(await screen.findByRole('table')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Export ข้อมูลบูท (JSON)' })).toBeInTheDocument();
     expect(screen.getByText('ใช้ภายในเท่านั้น / Internal use only')).toBeInTheDocument();
@@ -230,7 +230,7 @@ describe('leaderboard — tabs and the case picker', () => {
     expect(radios[0]).toHaveTextContent('cap-adult v3');
     expect(radios[0]).toHaveTextContent('2 แถว / 2 rows');
     // A case no longer in the pool has no teaser to show.
-    expect(radios[1]).toHaveTextContent('เคสที่ถอดออกจากชุดแล้วRetired case');
+    expect(radios[1]).toHaveTextContent('เคสที่ถอดออกจากชุดแล้ว');
     expect(radios[1]).toHaveTextContent('dka-teen');
     expect(radios.map((r) => r.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false']);
     expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1]);
@@ -276,7 +276,7 @@ describe('leaderboard — loading, errors and refresh', () => {
     expect(alert).toHaveTextContent('โหลดกระดานคะแนนไม่สำเร็จ / Could not load the leaderboard.');
     expect(alert).toHaveTextContent('Could not read the booth standings — try again');
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
-    fireEvent.click(within(alert).getByRole('button', { name: 'ลองใหม่ / Retry' }));
+    fireEvent.click(within(alert).getByRole('button', { name: 'ลองใหม่' }));
     expect(await screen.findByRole('table')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
@@ -361,8 +361,8 @@ describe('leaderboard — by day (a prize for each day\'s top player)', () => {
     await byDay();
     const radios = within(screen.getByRole('radiogroup', { name: 'เลือกวัน / Choose a day' })).getAllByRole('radio');
     expect(radios.map((r) => r.textContent)).toEqual([
-      'พุธ 25 พ.ย. · วันนี้Wed 25 Nov · Today3 แถว / 3 rows',
-      'อังคาร 24 พ.ย.Tue 24 Nov2 แถว / 2 rows',
+      'พุธ 25 พ.ย. · วันนี้3 แถว / 3 rows',
+      'อังคาร 24 พ.ย.2 แถว / 2 rows',
     ]);
     expect(radios.map((r) => r.getAttribute('aria-checked'))).toEqual(['true', 'false']);
     const table = within(screen.getByRole('region', { name: 'กระดานคะแนน พุธ 25 พ.ย. / Leaderboard for Wed 25 Nov' })).getByRole('table');

@@ -29,15 +29,26 @@ describe('ConsistencyChip', () => {
       per_call_scores: [76, 79], json_retries: 0, extra_input_tokens: 4100, extra_output_tokens: 900, latency_ms: 71000,
     } }} />);
     expect(screen.getByText('ให้คะแนน 2 ครั้ง')).toBeInTheDocument();
-    expect(screen.getByText('scored 2× · first-of-agreeing-pair')).toBeInTheDocument();
     // The tooltip states the scope: display only.
     expect(screen.getByTitle(/display only/)).toBeInTheDocument();
   });
 
   it('handles a median-of-3 record and a missing rule without inventing one', () => {
     const { rerender } = render(<ConsistencyChip provenance={{ consistency: { rule: 'median-of-3', calls: 3 } }} />);
-    expect(screen.getByText('scored 3× · median-of-3')).toBeInTheDocument();
+    expect(screen.getByText('ให้คะแนน 3 ครั้ง')).toBeInTheDocument();
     rerender(<ConsistencyChip provenance={{ consistency: { calls: 2 } }} />);
-    expect(screen.getByText('scored 2×')).toBeInTheDocument();
+    expect(screen.getByText('ให้คะแนน 2 ครั้ง')).toBeInTheDocument();
+  });
+
+  it('in English the label names the rule', () => {
+    document.documentElement.setAttribute('lang', 'en');
+    try {
+      const { rerender } = render(<ConsistencyChip provenance={{ consistency: { rule: 'median-of-3', calls: 3 } }} />);
+      expect(screen.getByText('scored 3× · median-of-3')).toBeInTheDocument();
+      rerender(<ConsistencyChip provenance={{ consistency: { calls: 2 } }} />);
+      expect(screen.getByText('scored 2×')).toBeInTheDocument();
+    } finally {
+      document.documentElement.removeAttribute('lang');
+    }
   });
 });

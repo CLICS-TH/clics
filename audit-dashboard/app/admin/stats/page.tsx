@@ -1,4 +1,5 @@
 'use client';
+import { useT } from '@/lib/i18n/use-t';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api';
@@ -10,6 +11,7 @@ import { CardGridSkeleton } from '@/components/Skeleton';
 import type { CleStats, IccData } from '@/lib/types';
 
 export default function StatsPage() {
+  const { t } = useT();
   const [stats, setStats] = useState<CleStats | null>(null);
   const [icc, setIcc] = useState<IccData | null>(null);
   const [statsErr, setStatsErr] = useState(false);
@@ -47,11 +49,11 @@ export default function StatsPage() {
       />
       <div className="grid grid-cols-2 @min-[768px]:grid-cols-5 gap-4 mb-2">
         {cards.map(c => (
-          <Link key={c.label} href={`/admin/ples${c.key ? `?status=${c.key}` : ''}`}
+          <Link key={c.key} href={`/admin/ples${c.key ? `?status=${c.key}` : ''}`}
             className="border rounded-xl p-4 text-center block hover:bg-secondary hover:border-primary/40 transition-colors cursor-pointer"
             title="คลิกเพื่อดูรายชื่อในหมวดนี้ / Click to explore this category">
             <p className="text-3xl font-bold text-primary">{c.value}</p>
-            <p className="text-xs text-muted-foreground mt-1">{c.label}</p>
+            <p className="text-xs text-muted-foreground mt-1">{t(c.label)}</p>
           </Link>
         ))}
       </div>

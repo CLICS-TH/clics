@@ -21,6 +21,10 @@ jest.mock('@/components/Overlays', () => ({ toast: (...a: unknown[]) => toast(..
 import EvaluatorLockPage from '@/app/admin/evaluator-lock/page';
 import { emptyForm, validate, buildBody, decodingValue, manifestValue, fmtValue, fmtDate, shortSha, differsFromManifest, postOutcome, classifyDrift, TIMEOUT_CODE } from '@/lib/evaluator-lock';
 
+// This suite names controls by their English label, so it renders in English: a label shows one language (#551).
+beforeAll(() => document.documentElement.setAttribute('lang', 'en'));
+afterAll(() => document.documentElement.removeAttribute('lang'));
+
 const PV = 'pis7-prompt-59561c29+local-c5ffe572aa81';
 const RV = 'pis7-weights-08b0cb1a';
 const MV = 'CCME_LLM_v8.0+qwen-2.5-72b';
@@ -111,7 +115,7 @@ describe('Model Lock — a load that failed is an error, never a verdict', () =>
     expect(alert).toHaveTextContent(msg);
     expect(alert).toHaveTextContent('unreadable is not unlocked');
     noVerdict();
-    fireEvent.click(within(alert).getByRole('button', { name: 'ลองใหม่ / Retry' }));
+    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
     await formReady();
     expect(getCount()).toBe(2);
   });
@@ -299,7 +303,7 @@ describe('Model Lock — the form: pre-fill and validation', () => {
     expect(field(/Temperature/).value).toBe('0');
     expect(field(/Max tokens/).value).toBe('1500');
     expect(field(/Top-p/).value).toBe('');
-    expect(field(/^ค่า seed/).value).toBe('');
+    expect(field(/^Seed/).value).toBe('');
     expect(field(/Weights SHA-256/).value).toBe('');
     // Each pre-filled field says so, under the input and wired to it — not in the label, where the chip
     // wrapped and put two inputs side by side at different heights.
@@ -385,8 +389,8 @@ describe('Model Lock — the form: pre-fill and validation', () => {
     [/Top-p/, '-0.1', 'Must be between 0 and 1.', 'Top-p'],
     [/Max tokens/, '0', 'Must be at least 1.', 'Max tokens'],
     [/Max tokens/, '1.5', 'Must be a whole number.', 'Max tokens'],
-    [/^ค่า seed/, '99999999999999999999', 'Too large.', 'Seed'],
-    [/^ค่า seed/, 'x', 'Must be a whole number.', 'Seed'],
+    [/^Seed/, '99999999999999999999', 'Too large.', 'Seed'],
+    [/^Seed/, 'x', 'Must be a whole number.', 'Seed'],
   ])('decoding %s = %j → %s', async (label, value, msg, name) => {
     render(<EvaluatorLockPage />);
     await formReady();
@@ -415,7 +419,7 @@ describe('Model Lock — the form: pre-fill and validation', () => {
     type(/Quantization/, 'q'.repeat(201));
     expect(screen.getByText(/Longer than 200 characters/)).toBeInTheDocument();
     type(/Quantization/, '');
-    fireEvent.change(screen.getByLabelText(/^หมายเหตุ/), { target: { value: 'n'.repeat(4001) } });
+    fireEvent.change(screen.getByLabelText(/^Note/), { target: { value: 'n'.repeat(4001) } });
     expect(screen.getByText(/Longer than 4,000 characters/)).toBeInTheDocument();
     expect(screen.getByText(/4,001 of 4,000 characters/)).toBeInTheDocument();
     type(/Name 2/, 'os');
@@ -428,10 +432,10 @@ describe('Model Lock — the form: pre-fill and validation', () => {
     render(<EvaluatorLockPage />);
     await formReady();
     fillRequired();
-    type(/^ค่า seed/, 'x');
+    type(/^Seed/, 'x');
     fireEvent.click(screen.getByLabelText(/No seed is set/));
-    expect(field(/^ค่า seed/)).toBeDisabled();
-    expect(field(/^ค่า seed/).value).toBe('');
+    expect(field(/^Seed/)).toBeDisabled();
+    expect(field(/^Seed/).value).toBe('');
     expect(screen.queryByText(/Must be a whole number/)).not.toBeInTheDocument();
     fireEvent.click(submitBtn());
     await waitFor(() => expect(posts()).toHaveLength(1));
@@ -449,7 +453,7 @@ describe('Model Lock — declaring', () => {
     fillRequired();
     type(/Quantization/, ' Q8_0 ');
     type(/Top-p/, '1');
-    type(/^ค่า seed/, '7');
+    type(/^Seed/, '7');
     type(/Name 1/, 'os');
     type(/Value 1/, 'ubuntu 24.04');
     fireEvent.click(screen.getByRole('button', { name: 'เพิ่มรายการ / Add an entry' }));
@@ -458,7 +462,7 @@ describe('Model Lock — declaring', () => {
     type(/Name 3/, 'cuda');
     type(/Value 3/, '12.4');
     fireEvent.click(screen.getByRole('button', { name: 'ลบ / Remove 2' }));
-    fireEvent.change(screen.getByLabelText(/^หมายเหตุ/), { target: { value: '  first freeze  ' } });
+    fireEvent.change(screen.getByLabelText(/^Note/), { target: { value: '  first freeze  ' } });
 
     fireEvent.click(submitBtn());
     expect(submitBtn()).toHaveTextContent('กำลังบันทึก… / Saving…');

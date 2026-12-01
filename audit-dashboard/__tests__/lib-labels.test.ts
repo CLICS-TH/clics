@@ -16,7 +16,7 @@ import {
   computeComposite,
   caseCategory,
   POSITION_OPTIONS,
-  POSITION_TH,
+  POSITION_COMPACT,
   positionLabel,
   fmtTokens,
   fmtTokensK,
@@ -116,7 +116,8 @@ describe('roleToWire / roleToUi (the can_audit virtual-role encoding)', () => {
 describe('label maps', () => {
   it('STATUS_MAP covers every PLE lifecycle status', () => {
     for (const k of ['active', 'ended', 'ple_pass', 'ple_fail_t1', 'ple_flag_t2', 'evaluated']) {
-      expect(STATUS_MAP[k]).toBeTruthy();
+      expect(STATUS_MAP[k].th).toBeTruthy();
+      expect(STATUS_MAP[k].en).toBeTruthy();
     }
   });
   it('ROLE_LABELS / ACCOUNT_STATUS_MAP / INVITE_STATUS_MAP have their keys', () => {
@@ -129,13 +130,13 @@ describe('label maps', () => {
 });
 
 describe('position ladder (ตำแหน่ง)', () => {
-  it('POSITION_OPTIONS + POSITION_TH cover the same six rungs (gp = General Practitioner)', () => {
+  it('POSITION_OPTIONS + POSITION_COMPACT cover the same six rungs (gp = General Practitioner)', () => {
     const keys = POSITION_OPTIONS.map((p) => p.key);
     expect(keys).toEqual(['extern', 'intern', 'resident', 'fellowship', 'staff', 'gp']);
-    expect(Object.keys(POSITION_TH).sort()).toEqual([...keys].sort());
-    expect(POSITION_OPTIONS.find((p) => p.key === 'gp')?.label).toMatch(/General Practitioner/);
+    expect(Object.keys(POSITION_COMPACT).sort()).toEqual([...keys].sort());
+    expect(POSITION_OPTIONS.find((p) => p.key === 'gp')?.label.en).toBe('General Practitioner');
     // "Fellowship" was relabeled to "Fellow" (the DB value stays 'fellowship').
-    expect(POSITION_OPTIONS.find((p) => p.key === 'fellowship')?.label).toMatch(/Fellow(?!ship)/);
+    expect(POSITION_OPTIONS.find((p) => p.key === 'fellowship')?.label.en).toBe('Fellow');
   });
   it('positionLabel resolves a known key and falls back to null', () => {
     expect(positionLabel('resident')).toBe(
@@ -173,15 +174,21 @@ describe('pleStatusCards', () => {
 
 describe('caseCategory', () => {
   it('maps common complaints (English + Thai)', () => {
-    expect(caseCategory('substernal chest pain')).toMatch(/Chest pain/);
-    expect(caseCategory('SOB on exertion')).toMatch(/Dyspnea/);
-    expect(caseCategory('fever and cough')).toMatch(/Fever/);
-    expect(caseCategory('ปวดท้อง RLQ')).toMatch(/Abdominal/);
-    expect(caseCategory('thunderclap headache')).toMatch(/Headache/);
+    expect(caseCategory('substernal chest pain').en).toBe('Chest pain');
+    expect(caseCategory('SOB on exertion').en).toBe('Dyspnea');
+    expect(caseCategory('fever and cough').en).toBe('Fever & cough');
+    expect(caseCategory('ปวดท้อง RLQ').en).toBe('Abdominal');
+    expect(caseCategory('thunderclap headache').en).toBe('Headache');
+    // The Thai keywords are written as escapes in lib/labels.ts; each one must still match its word.
+    expect(caseCategory('หายใจลำบาก').en).toBe('Dyspnea');
+    expect(caseCategory('ไข้สูง 2 วัน').en).toBe('Fever & cough');
+    expect(caseCategory('ไอเรื้อรัง').en).toBe('Fever & cough');
+    expect(caseCategory('ปวดหัวข้างเดียว').en).toBe('Headache');
+    expect(caseCategory('ปวดศีรษะ').th).toBe('ปวดศีรษะ');
   });
   it('falls back to Other for anything unmatched / empty', () => {
-    expect(caseCategory('rash on arm')).toMatch(/Other/);
-    expect(caseCategory(null)).toMatch(/Other/);
+    expect(caseCategory('rash on arm').en).toBe('Other');
+    expect(caseCategory(null).th).toBe('อื่นๆ');
   });
 });
 

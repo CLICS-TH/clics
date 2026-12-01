@@ -47,7 +47,7 @@ describe('confirmDialog — semantics', () => {
   it('still has an accessible name when no title is given', () => {
     render(<Overlays />);
     open({ body: 'x' });
-    expect(screen.getByRole('dialog', { name: 'ยืนยัน / Confirm' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'ยืนยัน' })).toBeInTheDocument();
   });
 
   it('uses the custom labels', () => {

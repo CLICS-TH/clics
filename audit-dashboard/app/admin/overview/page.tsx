@@ -1,4 +1,5 @@
 'use client';
+import { useT } from '@/lib/i18n/use-t';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -40,6 +41,7 @@ const BUDGET_ERROR = 'โหลดงบประมาณไม่สำเร�
 // auditors, the five rules, the XLSX export) is on /admin/settings, and Booth Mode has its own page, so this
 // page can be read without a stray tap changing the pilot.
 export default function OverviewPage() {
+  const { t } = useT();
   const CHART = useChartColors();
   const router = useRouter();
   const me = useAuthUser();
@@ -77,7 +79,7 @@ export default function OverviewPage() {
   const greeting = `สวัสดี, ${me ? (me.full_name_th || me.full_name_en) : ''}`;
   const headlineStats: Stat[] = pleStatusCards(stats).map(c => ({
     value: c.value,
-    label: c.label,
+    label: t(c.label),
     href: `/admin/ples${c.key ? `?status=${c.key}` : ''}`,
   }));
 
@@ -218,7 +220,7 @@ export default function OverviewPage() {
                   const pct = s.capacity > 0 ? Math.min(s.used / s.capacity, 1) : 0;
                   return (
                     <div key={s.role} className="flex items-center gap-3">
-                      <span className="w-36 shrink-0 text-xs text-muted-foreground">{ROLE_LABELS[s.role] ?? s.role}</span>
+                      <span className="w-36 shrink-0 text-xs text-muted-foreground">{ROLE_LABELS[s.role] ? t(ROLE_LABELS[s.role]) : s.role}</span>
                       <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-muted">
                         <div className={`h-full rounded-full ${full ? 'bg-destructive' : 'bg-primary'}`}
                           style={{ width: `${pct * 100}%` }} />

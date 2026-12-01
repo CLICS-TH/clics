@@ -1,4 +1,5 @@
 'use client';
+import { useT } from '@/lib/i18n/use-t';
 import Link from 'next/link';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -28,10 +29,12 @@ const STATUS_TONE: Record<string, 'ok' | 'notice' | 'error'> = {
   ple_fail_t1: 'error',
 };
 function StatusBadge({ status }: { status: string }) {
-  return <Badge variant={STATUS_TONE[status] ?? 'outline'}>{STATUS_MAP[status] ?? status}</Badge>;
+  const { t } = useT();
+  return <Badge variant={STATUS_TONE[status] ?? 'outline'}>{STATUS_MAP[status] ? t(STATUS_MAP[status]) : status}</Badge>;
 }
 
 function AdminClesContent() {
+  const { t } = useT();
   // The ?status= drill-down (from the Stats cards) seeds the initial filter. useSearchParams is
   // SSR-consistent, so this avoids a setState-in-effect and the hydration mismatch a window read
   // would cause — the component is wrapped in <Suspense> below (Next requires it for useSearchParams).
@@ -85,9 +88,9 @@ function AdminClesContent() {
   const FILTERS: { key: string; label: string }[] = [
     { key: '', label: 'ทั้งหมด / All' },
     { key: 'in_progress', label: 'กำลังดำเนินการ / In progress' },
-    { key: 'evaluated', label: STATUS_MAP.evaluated },
-    { key: 'ple_flag_t2', label: STATUS_MAP.ple_flag_t2 },
-    { key: 'ple_fail_t1', label: STATUS_MAP.ple_fail_t1 },
+    { key: 'evaluated', label: t(STATUS_MAP.evaluated) },
+    { key: 'ple_flag_t2', label: t(STATUS_MAP.ple_flag_t2) },
+    { key: 'ple_fail_t1', label: t(STATUS_MAP.ple_fail_t1) },
   ];
 
   // Shared assign control (used by both the desktop table and the mobile card list). When peer

@@ -13,6 +13,10 @@ jest.mock('@/components/Overlays', () => ({ toast: (...a: unknown[]) => toast(..
 import { BoothCard, toBangkokInput, fromBangkokInput, signedGap } from '@/components/BoothCard';
 import type { BoothAuditSummary, BoothCase, BoothSettings } from '@/lib/types';
 
+// This suite names controls by their English label, so it renders in English: a label shows one language (#551).
+beforeAll(() => document.documentElement.setAttribute('lang', 'en'));
+afterAll(() => document.documentElement.removeAttribute('lang'));
+
 const CASE: BoothCase = {
   case_id: 'cap-adult', teaser: { th: 'ชายวัย 52 ปี มีไข้และไอมา 3 วัน', en: 'A 52-year-old man with fever and cough for 3 days' },
   version: 'v3', admitted_on: '2026-10-29', plays: 7, on: true,

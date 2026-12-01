@@ -15,7 +15,7 @@ describe('UsageMeter — tokens', () => {
 
   it('shows used only and NO bar when the pool is uncapped (limit 0)', () => {
     render(<UsageMeter unit="tokens" used={184_321} limit={0} />);
-    expect(screen.getByText(/^184k · ไม่จำกัด \/ no cap$/)).toBeInTheDocument();
+    expect(screen.getByText(/^184k · ไม่จำกัด$/)).toBeInTheDocument();
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
 

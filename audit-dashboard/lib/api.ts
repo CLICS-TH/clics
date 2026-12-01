@@ -1,9 +1,14 @@
 import { clearSession } from '@/lib/auth';
+import { common } from '@/lib/i18n/messages/common';
+import { tNow } from '@/lib/i18n/use-t';
 import { stripBasePath } from '@/lib/base-path';
 import { PORTAL } from '@/lib/portal';
 
 // The backend sits on this origin under /api (vm1's nginx, or scripts/dev/one-origin.mjs locally).
 const BASE = process.env.NEXT_PUBLIC_API_URL || '/api';
+
+// Errors this client words itself, in the language on screen when the call fails (tNow: event time, never render).
+const E = common.apiError;
 
 export function getToken(): string | null {
   if (typeof window === 'undefined') return null;
@@ -55,11 +60,11 @@ export async function apiFetch<T>(path: string, options: RequestInit & { timeout
     });
   } catch {
     if (timedOut) {
-      return { error: 'หมดเวลารอการตอบกลับ / The request timed out.', code: REQUEST_TIMEOUT_CODE } as unknown as T;
+      return { error: tNow(E.timeout), code: REQUEST_TIMEOUT_CODE } as unknown as T;
     }
     // Never REJECT on a network failure — callers check `.error`, so an envelope keeps action buttons
     // (Approve/Reject/Create…) from stranding disabled. Mirrors apiFetchPaged's non-throwing contract.
-    return { error: 'เครือข่ายขัดข้อง กรุณาลองใหม่ / Network error. Please try again.' } as unknown as T;
+    return { error: tNow(E.network) } as unknown as T;
   } finally {
     // Headers are in (or the call failed): the timeout guards a stalled upstream, not the body read.
     if (timer) clearTimeout(timer);
@@ -81,7 +86,7 @@ export async function apiFetch<T>(path: string, options: RequestInit & { timeout
   // caller that must know whether a WRITE happened cannot read anything from the status code alone.
   if (body == null) {
     return {
-      error: 'เซิร์ฟเวอร์ไม่ตอบสนอง กรุณาลองใหม่ / The server did not respond. Please try again.',
+      error: tNow(E.noResponse),
       ...(httpStatus ? { httpStatus } : {}),
       unreadableBody: true,
     } as unknown as T;
@@ -98,13 +103,13 @@ export async function apiDownload(path: string, filename: string): Promise<{ err
   try {
     res = await fetch(`${BASE}${path}`, { headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
   } catch {
-    return { error: 'เครือข่ายขัดข้อง กรุณาลองใหม่ / Network error. Please try again.' };
+    return { error: tNow(E.network) };
   }
   if (res.status === 401 && typeof window !== 'undefined') { redirectToLogin(); return {}; }
   if (!res.ok) {
     // The backend's own {error} says why (the booth export's 503: the audit-log row could not be written).
     const reason = await res.json().then((b) => (typeof b?.error === 'string' ? b.error : ''), () => '');
-    return { error: reason || `ดาวน์โหลดไม่สำเร็จ / Download failed (status ${res.status}).` };
+    return { error: reason || tNow(E.downloadFailed, { status: res.status }) };
   }
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);

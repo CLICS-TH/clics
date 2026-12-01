@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { THEME_BOOT } from "@/lib/theme";
+import { LANG_BOOT } from "@/lib/i18n/lang";
+import { shell } from "@/lib/i18n/messages/shell";
+import { LangReady } from "@/components/LangReady";
 import { ViewportProvider } from "@/components/ViewportProvider";
 import { AppShell } from "@/components/AppShell";
 import { Overlays } from "@/components/Overlays";
@@ -98,8 +101,9 @@ const notoSerifThai = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "CLICS Audit Dashboard",
-  description: "CLICS — Case-based Learning Intelligence Credit System",
+  // The server cannot read the stored language; these two read the same in both.
+  title: shell.metaTitle.en,
+  description: shell.metaDescription.en,
 };
 
 // viewportFit:'cover' is required for the env(safe-area-inset-*) used by the responsive primitives
@@ -133,14 +137,13 @@ export default function RootLayout({
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "(function(){try{var e=document.documentElement;" + THEME_BOOT +
-              // Same no-FOUC reason as the theme: without this a reader who chose English watches
-              // the Thai copy of /manual paint first and then swap.
-              "if(localStorage.getItem('clics_manual_lang')==='en'){e.setAttribute('data-manual-lang','en');e.setAttribute('lang','en');}" +
-              "}catch(e){}})();",
+              // The theme, then the language: the server renders Thai, so an English reader's page stays
+              // hidden until React has drawn it in English (lib/i18n/lang.ts, components/LangReady.tsx).
+              "(function(){try{" + THEME_BOOT + "}catch(e){}" + LANG_BOOT + "})();",
           }}
         />
         <AuthGuard />
+        <LangReady />
         <ThemeProvider>
           <ViewportProvider>
             <AppShell>{children}</AppShell>

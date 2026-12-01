@@ -3,7 +3,7 @@
 //
 // WHY NOT /auditor/manual. The sidebar's isActive (lib/nav.ts) special-cases
 // `href === '/auditor/queue' && pathname.startsWith('/auditor/')`, so a manual
-// under /auditor/ would keep คิวประเมิน / Queue lit while the reader is here — wrong state,
+// under /auditor/ would keep Queue lit while the reader is here — wrong state,
 // announced by colour alone. /manual needs no change to that shared logic, and gives both consoles
 // the same path.
 //
@@ -16,19 +16,22 @@
 // who cannot get where they were going. The sidebar (components/AppShell.tsx) is drawn only once auth resolves,
 // and never for a signed-out reader, so the cover carries its own way back rather than relying on chrome.
 import { withBasePath } from '@/lib/base-path';
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback } from 'react';
 import Link from 'next/link';
 import { AUDITOR_MANUAL } from '@/lib/manual-content';
-import { langSnapshot, serverLangSnapshot, setLang, subscribeLang } from '@/lib/manual-lang';
+import { setLang } from '@/lib/i18n/lang';
+import { manual as m } from '@/lib/i18n/messages/manual';
+import { useT } from '@/lib/i18n/use-t';
+import { format } from '@/lib/i18n/format';
 import type { Block, ManualLang, Section, Span } from '@/lib/manual-types';
 
 
 const CALLOUT = {
-  note: { th: 'หมายเหตุ', en: 'Note', box: 'border-border bg-muted', label: 'text-muted-foreground' },
-  tip: { th: 'เคล็ดลับ', en: 'Tip', box: 'border-ok/40 bg-ok/10', label: 'text-ok' },
+  note: { kind: m.callout.note, box: 'border-border bg-muted', label: 'text-muted-foreground' },
+  tip: { kind: m.callout.tip, box: 'border-ok/40 bg-ok/10', label: 'text-ok' },
   // A warning must not be a colour alone: the visible word carries the kind for a greyscale print
   // and for a colour-blind reader.
-  warn: { th: 'ข้อควรระวัง', en: 'Careful', box: 'border-danger/40 bg-danger/10', label: 'text-danger' },
+  warn: { kind: m.callout.warn, box: 'border-danger/40 bg-danger/10', label: 'text-danger' },
 } as const;
 
 function Spans({ spans }: { spans: readonly Span[] }) {
@@ -91,7 +94,7 @@ function BlockView({ b, lang }: { b: Block; lang: ManualLang }) {
         <div data-role="callout" className={`mb-4 max-w-[66ch] rounded-lg border-l-[3px] p-3.5 ${c.box}`}>
           {/* 12.5px and no letter-spacing: this label is Thai in the Thai copy, Thai has a 12px
               floor, and letter-spacing can push a vowel or tone mark off its base consonant. */}
-          <span data-role="kind" className={`mb-1 block text-[0.78125em] font-bold leading-snug ${c.label}`}>{lang === 'en' ? c.en : c.th}</span>
+          <span data-role="kind" className={`mb-1 block text-[0.78125em] font-bold leading-snug ${c.label}`}>{format(c.kind, lang)}</span>
           {b.head && <span className="mb-0.5 block font-semibold text-foreground">{b.head}</span>}
           <Spans spans={b.spans} />
         </div>
@@ -144,8 +147,8 @@ function SectionView({ s, n, lang }: { s: Section; n: number; lang: ManualLang }
 export default function ManualPage() {
   const hasEn = Boolean(AUDITOR_MANUAL.en?.length);
   // getServerSnapshot is 'th', which keeps SSR and the first client render identical.
-  const requested = useSyncExternalStore(subscribeLang, langSnapshot, serverLangSnapshot);
-  // The EFFECTIVE language. A reader can arrive with data-manual-lang="en" set from the portal
+  const { lang: requested, t } = useT();
+  // The EFFECTIVE language of the manual's text. A reader can arrive with English chosen in the Portal
   // before this manual has been translated; without this the heading would render in English over
   // Thai body copy. One value drives the whole page, so a partial translation cannot half-apply.
   const lang: ManualLang = requested === 'en' && hasEn ? 'en' : 'th';
@@ -158,28 +161,26 @@ export default function ManualPage() {
   return (
     <div className="mx-auto max-w-[940px] p-6 md:p-10">
       <header className="mb-8 border-b border-border pb-6 text-center">
-        <p className="text-xs font-semibold uppercase tracking-[0.15em] text-link">คู่มือการใช้งาน · Manual</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.15em] text-link">{t(m.eyebrow)}</p>
         {/* text-4xl, not the text-3xl the sections use: at text-3xl the manual's own title
             measured exactly the same size as every section heading below it, so nothing marked
             it as the title. Both are rem, so both follow the root scale-up. */}
         <h1 className="mt-3 font-heading text-4xl font-semibold tracking-tight text-foreground">
-          {lang === 'en' ? 'Auditor manual' : 'คู่มือผู้ตรวจประเมิน'}
+          {t(m.title)}
         </h1>
         <p className="mx-auto mt-2 max-w-prose text-sm text-muted-foreground">
-          {lang === 'en'
-            ? 'Blind PIS-7 scoring, from your queue to the reveal — written for everyday use.'
-            : 'ตั้งแต่คิวการประเมินจนถึงการเปิดเผยคะแนน AI — เขียนสำหรับผู้ใช้ทั่วไป ไม่ต้องมีพื้นฐานเทคนิค'}
+          {t(m.subtitle)}
         </p>
 
         {hasEn && (
-          <div role="group" aria-label="เลือกภาษา / Choose language" className="mt-4 inline-flex gap-1.5">
+          <div role="group" aria-label={t(m.chooseLanguage)} className="mt-4 inline-flex gap-1.5">
             {(['th', 'en'] as const).map((l) => (
-              <button key={l} type="button" onClick={() => choose(l)} aria-pressed={requested === l}
+              <button key={l} type="button" onClick={() => choose(l)} aria-pressed={requested === l} data-set-lang={l}
                 className={`rounded-full border px-3 py-1 text-xs transition-colors ${
                   requested === l
                     ? 'border-primary bg-primary/12 font-semibold text-link'
                     : 'border-border text-muted-foreground hover:text-foreground'}`}>
-                {l === 'th' ? 'ไทย' : 'English'}
+                {t(l === 'th' ? m.thai : m.english)}
               </button>
             ))}
           </div>
@@ -189,12 +190,12 @@ export default function ManualPage() {
             guaranteed way back. */}
         <p className="mt-4 text-sm">
           <Link href="/auditor/queue" className="text-link underline underline-offset-2">
-            ← กลับไปที่คิว / Back to queue
+            {t(m.backToQueue)}
           </Link>
         </p>
       </header>
 
-      <nav aria-label={lang === 'en' ? 'Contents' : 'สารบัญ'}
+      <nav aria-label={t(m.contents)}
         className="mb-9 rounded-xl border border-border bg-muted p-4">
         <ol className="grid gap-0.5 @min-[768px]:grid-cols-2 @min-[768px]:gap-x-5">
           {sections.map((s, i) => (

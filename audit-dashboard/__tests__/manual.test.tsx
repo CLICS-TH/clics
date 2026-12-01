@@ -10,7 +10,7 @@
 //   - there is always a way back, because the sidebar is not drawn until auth resolves.
 import { render, screen, within, fireEvent, waitFor } from '@testing-library/react';
 import ManualPage from '@/app/manual/page';
-import { langSnapshot, serverLangSnapshot, setLang, subscribeLang } from '@/lib/manual-lang';
+import { langSnapshot, serverLangSnapshot, setLang, subscribeLang } from '@/lib/i18n/lang';
 import type { ManualContent } from '@/lib/manual-types';
 
 // The content module is mocked behind a GETTER so a test can swap the payload without
@@ -33,7 +33,6 @@ const root = () => document.documentElement;
 
 beforeEach(() => {
   CONTENT = REAL;
-  root().removeAttribute('data-manual-lang');
   root().setAttribute('lang', 'th');
   localStorage.clear();
 });
@@ -87,7 +86,7 @@ describe('language', () => {
   it('reads the choice from the DOM attribute the pre-hydration script sets', () => {
     // The attribute is the single source of truth — set before paint in app/layout.tsx so a reader
     // who chose English never watches the Thai copy paint and swap.
-    root().setAttribute('data-manual-lang', 'en');
+    root().setAttribute('lang', 'en');
     render(<ManualPage />);
     // With no English translation present the page still falls back to Thai content rather than
     // rendering nothing, which is the honest behaviour while the translation is outstanding.
@@ -124,22 +123,21 @@ describe('language toggle, once a translation exists', () => {
     // asserting a state the real page never has either.
     await waitFor(() => expect(screen.getByText('English body')).toBeInTheDocument());
     expect(screen.queryByText('เนื้อหาไทย')).toBeNull();
-    expect(root().getAttribute('data-manual-lang')).toBe('en');
     // Drives font fallback and how a screen reader pronounces the page.
     expect(root().getAttribute('lang')).toBe('en');
-    expect(localStorage.getItem('clics_manual_lang')).toBe('en');
+    expect(localStorage.getItem('clics_lang')).toBe('en');
   });
 
-  it('switches back, clearing the attribute rather than setting it to "th"', async () => {
+  it('switches back', async () => {
     render(<ManualPage />);
     fireEvent.click(screen.getByRole('button', { name: 'English' }));
     await waitFor(() => expect(screen.getByText('English body')).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: 'ไทย' }));
+    // In English the Thai button reads Thai: one language on the page.
+    fireEvent.click(screen.getByRole('button', { name: 'Thai' }));
 
     await waitFor(() => expect(screen.getByText('เนื้อหาไทย')).toBeInTheDocument());
-    expect(root().hasAttribute('data-manual-lang')).toBe(false);
     expect(root().getAttribute('lang')).toBe('th');
-    expect(localStorage.getItem('clics_manual_lang')).toBe('th');
+    expect(localStorage.getItem('clics_lang')).toBe('th');
   });
 
   it('reports the current language to assistive tech', async () => {
@@ -149,7 +147,7 @@ describe('language toggle, once a translation exists', () => {
     fireEvent.click(screen.getByRole('button', { name: 'English' }));
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true'));
-    expect(screen.getByRole('button', { name: 'ไทย' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Thai' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('survives a storage write being refused', async () => {
@@ -228,11 +226,11 @@ describe('the language store', () => {
   });
 
   it('treats an absent or unrecognised attribute as Thai', () => {
-    root().removeAttribute('data-manual-lang');
+    root().removeAttribute('lang');
     expect(langSnapshot()).toBe('th');
-    root().setAttribute('data-manual-lang', 'fr');
+    root().setAttribute('lang', 'fr');
     expect(langSnapshot()).toBe('th');
-    root().setAttribute('data-manual-lang', 'en');
+    root().setAttribute('lang', 'en');
     expect(langSnapshot()).toBe('en');
   });
 
@@ -253,7 +251,7 @@ describe('the language store', () => {
     // is not, so the attribute must still land.
     const spy = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('denied'); });
     setLang('en');
-    expect(root().getAttribute('data-manual-lang')).toBe('en');
+    expect(root().getAttribute('lang')).toBe('en');
     spy.mockRestore();
   });
 

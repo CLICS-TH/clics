@@ -1,0 +1,182 @@
+// The interface language (lib/i18n): the store on <html lang>, the pre-paint snippet, the dictionary reader,
+// the label component and the profile menu's switch. The manual page's own buttons drive the same store
+// (__tests__/manual.test.tsx).
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { BiLabel } from '@/components/BiLabel';
+import { LangReady } from '@/components/LangReady';
+import { LanguageToggle } from '@/components/Toggles';
+import { format, pickStored } from '@/lib/i18n/format';
+import { LANG_BOOT, LANG_KEY, LEGACY_LANG_KEY, PENDING_ATTR, langSnapshot, setLang } from '@/lib/i18n/lang';
+import { shell } from '@/lib/i18n/messages/shell';
+import { tNow, useT } from '@/lib/i18n/use-t';
+import { clearSession } from '@/lib/auth';
+
+const root = () => document.documentElement;
+const boot = () => new Function(LANG_BOOT)();
+
+beforeEach(() => {
+  jest.useRealTimers();
+  localStorage.clear();
+  root().removeAttribute('lang');
+  root().removeAttribute(PENDING_ATTR);
+});
+
+describe('LANG_BOOT, the pre-paint snippet (the real string)', () => {
+  it('nothing stored: Thai, no attribute, nothing written', () => {
+    boot();
+    expect(langSnapshot()).toBe('th');
+    expect(root().hasAttribute(PENDING_ATTR)).toBe(false);
+    expect(localStorage.getItem(LANG_KEY)).toBeNull();
+  });
+
+  it('clics_lang=en: sets lang and hides the page until React is ready', () => {
+    localStorage.setItem(LANG_KEY, 'en');
+    boot();
+    expect(root().getAttribute('lang')).toBe('en');
+    expect(root().hasAttribute(PENDING_ATTR)).toBe(true);
+  });
+
+  it('clics_lang=th: a Thai reader never gets the pending attribute', () => {
+    localStorage.setItem(LANG_KEY, 'th');
+    boot();
+    expect(root().getAttribute('lang')).toBeNull();
+    expect(root().hasAttribute(PENDING_ATTR)).toBe(false);
+  });
+
+  it('carries the manual-era key over once, when clics_lang is absent', () => {
+    localStorage.setItem(LEGACY_LANG_KEY, 'en');
+    boot();
+    expect(localStorage.getItem(LANG_KEY)).toBe('en');
+    expect(root().getAttribute('lang')).toBe('en');
+  });
+
+  it('never lets the old key override a stored clics_lang', () => {
+    localStorage.setItem(LANG_KEY, 'th');
+    localStorage.setItem(LEGACY_LANG_KEY, 'en');
+    boot();
+    expect(localStorage.getItem(LANG_KEY)).toBe('th');
+    expect(langSnapshot()).toBe('th');
+  });
+
+  it('ignores an unknown stored value in either key', () => {
+    localStorage.setItem(LANG_KEY, 'fr');
+    localStorage.setItem(LEGACY_LANG_KEY, 'de');
+    boot();
+    expect(langSnapshot()).toBe('th');
+    expect(localStorage.getItem(LANG_KEY)).toBe('fr');
+  });
+
+  it('shows the page after 4s even if no bundle ever runs', () => {
+    jest.useFakeTimers();
+    localStorage.setItem(LANG_KEY, 'en');
+    boot();
+    jest.advanceTimersByTime(3999);
+    expect(root().hasAttribute(PENDING_ATTR)).toBe(true);
+    jest.advanceTimersByTime(1);
+    expect(root().hasAttribute(PENDING_ATTR)).toBe(false);
+  });
+
+  it('a storage that throws leaves the page Thai and visible', () => {
+    const spy = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied'); });
+    expect(boot).not.toThrow();
+    spy.mockRestore();
+    expect(root().hasAttribute(PENDING_ATTR)).toBe(false);
+  });
+});
+
+describe('LangReady', () => {
+  it('lifts the pending attribute once the rendered language is the chosen one', async () => {
+    localStorage.setItem(LANG_KEY, 'en');
+    boot();
+    render(<LangReady />);
+    await waitFor(() => expect(root().hasAttribute(PENDING_ATTR)).toBe(false));
+  });
+});
+
+describe('setLang', () => {
+  it('writes the attribute and the shared key, and an unknown value means Thai', () => {
+    setLang('en');
+    expect(root().getAttribute('lang')).toBe('en');
+    expect(localStorage.getItem(LANG_KEY)).toBe('en');
+    setLang('xx' as 'th');
+    expect(root().getAttribute('lang')).toBe('th');
+    expect(localStorage.getItem(LANG_KEY)).toBe('th');
+  });
+
+  it('the choice survives sign-out', () => {
+    setLang('en');
+    localStorage.setItem('clics_token', 't');
+    clearSession();
+    expect(localStorage.getItem(LANG_KEY)).toBe('en');
+    expect(localStorage.getItem('clics_token')).toBeNull();
+  });
+});
+
+describe('format, tNow, pickStored', () => {
+  const m = { th: 'สวัสดี {name} ({n})', en: 'Hello {name} ({n})' };
+  it('fills placeholders and leaves an unknown one as written', () => {
+    expect(format(m, 'th', { name: 'ก', n: 2 })).toBe('สวัสดี ก (2)');
+    expect(format(m, 'en', { name: 'A' })).toBe('Hello A ({n})');
+    expect(format(m, 'en')).toBe('Hello {name} ({n})');
+  });
+  it('tNow reads the language on the page at call time', () => {
+    expect(tNow(shell.signOut)).toBe('ออกจากระบบ');
+    setLang('en');
+    expect(tNow(shell.signOut)).toBe('Sign out');
+  });
+  it('pickStored prefers the reader\'s language and falls back to the other', () => {
+    expect(pickStored('th', 'ไทย', 'English')).toBe('ไทย');
+    expect(pickStored('en', 'ไทย', 'English')).toBe('English');
+    expect(pickStored('en', 'ไทย', null)).toBe('ไทย');
+    expect(pickStored('th', '', 'English')).toBe('English');
+    expect(pickStored('th', null, undefined)).toBe('');
+  });
+});
+
+describe('BiLabel: one span, one language', () => {
+  it('draws the dictionary entry in Thai, then in English after a switch', async () => {
+    const { container } = render(<BiLabel m={shell.signOut} className="x" />);
+    expect(container.innerHTML).toBe('<span class="x">ออกจากระบบ</span>');
+    act(() => setLang('en'));
+    await waitFor(() => expect(container.innerHTML).toBe('<span class="x">Sign out</span>'));
+  });
+
+  // removed when the fan-out ends (#551)
+  it('the old th/en props show one language, never both', async () => {
+    const { container } = render(<><BiLabel th="ส่ง" en="Send" /><BiLabel th="เฉพาะไทย" /></>);
+    expect(container.textContent).toBe('ส่งเฉพาะไทย');
+    expect(container.querySelectorAll('span')).toHaveLength(2);
+    act(() => setLang('en'));
+    await waitFor(() => expect(container.textContent).toBe('Sendเฉพาะไทย'));
+  });
+});
+
+describe('the language switch (profile menu row)', () => {
+  function Probe() {
+    const { lang } = useT();
+    return <p data-testid="lang">{lang}</p>;
+  }
+
+  it('names the language in use, in that language, and switches on a press without a URL change', async () => {
+    const href = window.location.href;
+    render(<><LanguageToggle /><Probe /></>);
+    const btn = screen.getByRole('button');
+    expect(btn).toHaveTextContent('ภาษา: ไทย');
+    expect(btn).toHaveAccessibleName('ภาษา: ไทย กดเพื่อเปลี่ยนเป็นภาษาอังกฤษ');
+    expect(btn).toHaveAttribute('data-lang-switch', 'th');
+    expect(btn.className).toContain('min-h-11');
+
+    fireEvent.click(btn);
+    await waitFor(() => expect(btn).toHaveTextContent('Language: English'));
+    expect(btn).toHaveAccessibleName('Language: English. Switch to Thai');
+    expect(screen.getByTestId('lang')).toHaveTextContent('en');
+    expect(root().getAttribute('lang')).toBe('en');
+    expect(localStorage.getItem(LANG_KEY)).toBe('en');
+    expect(window.location.href).toBe(href);
+
+    fireEvent.click(btn);
+    await waitFor(() => expect(btn).toHaveTextContent('ภาษา: ไทย'));
+    expect(localStorage.getItem(LANG_KEY)).toBe('th');
+    expect(root().getAttribute('lang')).toBe('th');
+  });
+});

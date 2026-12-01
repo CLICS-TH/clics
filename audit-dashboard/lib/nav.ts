@@ -3,73 +3,78 @@
 // hiding a link here guards nothing.
 //
 // Users is council-scoped for admins (read-only view); Overview + ICC stay superadmin-only (those endpoints 403
-// for admins). Labels are {th, en} for BiLabel: Thai primary, English smaller.
+// for admins). Labels are dictionary entries (lib/i18n/messages/shell.ts), drawn in the reader's language.
 import { canAudit, type ClicsUser } from './auth';
+import { shell } from './i18n/messages/shell';
+import type { Msg } from './i18n/types';
 
-export type NavLink = { href: string; th: string; en?: string };
-export type NavGroup = { th: string; en?: string; links: NavLink[] };
+export type NavLink = { href: string; label: Msg };
+export type NavGroup = { label: Msg; links: NavLink[] };
 export type NavRole = 'superadmin' | 'admin' | 'auditor' | 'analyst' | 'ethics';
+
+const G = shell.navGroup;
+const L = shell.nav;
 
 export const NAV: Record<NavRole, NavGroup[]> = {
   superadmin: [
-    { th: 'ภาพรวม', en: 'Overview', links: [
-      { href: '/admin/overview', th: 'ภาพรวม', en: 'Overview' },
-      { href: '/admin/stats', th: 'สถิติ', en: 'Stats' },
-      { href: '/admin/icc', th: 'ICC' },
+    { label: G.overview, links: [
+      { href: '/admin/overview', label: L.overview },
+      { href: '/admin/stats', label: L.stats },
+      { href: '/admin/icc', label: L.icc },
     ] },
-    { th: 'งานตรวจ', en: 'Review', links: [
-      { href: '/admin/ples', th: 'PLEs' },
-      { href: '/admin/flagged', th: 'QA Queue' },
+    { label: G.review, links: [
+      { href: '/admin/ples', label: L.ples },
+      { href: '/admin/flagged', label: L.qaQueue },
     ] },
-    { th: 'บุคคล', en: 'People', links: [
-      { href: '/admin/users', th: 'ผู้ใช้งาน', en: 'Users' },
-      { href: '/admin/invites', th: 'คำเชิญ', en: 'Invites' },
-      { href: '/admin/compensation', th: 'ค่าตอบแทน', en: 'Payouts' },
+    { label: G.people, links: [
+      { href: '/admin/users', label: L.users },
+      { href: '/admin/invites', label: L.invites },
+      { href: '/admin/compensation', label: L.payouts },
     ] },
-    { th: 'ธรรมาภิบาล', en: 'Governance', links: [
-      { href: '/admin/privacy', th: 'ความเป็นส่วนตัว', en: 'Privacy' },
-      { href: '/admin/integrity', th: 'ความสุจริต', en: 'Integrity' },
-      { href: '/admin/identity', th: 'ยืนยันตัวตน', en: 'Identity' },
-      { href: '/admin/governance', th: 'ธรรมาภิบาล', en: 'Governance' },
+    { label: G.governance, links: [
+      { href: '/admin/privacy', label: L.privacy },
+      { href: '/admin/integrity', label: L.integrity },
+      { href: '/admin/identity', label: L.identity },
+      { href: '/admin/governance', label: L.governance },
     ] },
-    { th: 'AI', links: [
-      { href: '/admin/ai-readiness', th: 'ความพร้อม AI', en: 'AI readiness' },
-      { href: '/admin/evaluator-lock', th: 'ล็อกโมเดล', en: 'Model Lock' },
+    { label: G.ai, links: [
+      { href: '/admin/ai-readiness', label: L.aiReadiness },
+      { href: '/admin/evaluator-lock', label: L.modelLock },
     ] },
-    { th: 'ระบบ', en: 'System', links: [
-      { href: '/admin/settings', th: 'การตั้งค่า', en: 'Settings' },
-      { href: '/admin/booth', th: 'โหมดบูธ', en: 'Booth Mode' },
+    { label: G.system, links: [
+      { href: '/admin/settings', label: L.settings },
+      { href: '/admin/booth', label: L.boothMode },
     ] },
   ],
   admin: [
-    { th: 'ภาพรวม', en: 'Overview', links: [
-      { href: '/admin/stats', th: 'สถิติ', en: 'Stats' },
+    { label: G.overview, links: [
+      { href: '/admin/stats', label: L.stats },
     ] },
-    { th: 'งานตรวจ', en: 'Review', links: [
-      { href: '/admin/ples', th: 'PLEs' },
-      { href: '/admin/flagged', th: 'QA Queue' },
+    { label: G.review, links: [
+      { href: '/admin/ples', label: L.ples },
+      { href: '/admin/flagged', label: L.qaQueue },
     ] },
-    { th: 'บุคคล', en: 'People', links: [
-      { href: '/admin/users', th: 'ผู้ใช้งาน', en: 'Users' },
-      { href: '/admin/invites', th: 'คำเชิญ', en: 'Invites' },
-      { href: '/admin/compensation', th: 'ค่าตอบแทน', en: 'Payouts' },
+    { label: G.people, links: [
+      { href: '/admin/users', label: L.users },
+      { href: '/admin/invites', label: L.invites },
+      { href: '/admin/compensation', label: L.payouts },
     ] },
-    { th: 'ธรรมาภิบาล', en: 'Governance', links: [
-      { href: '/admin/privacy', th: 'ความเป็นส่วนตัว', en: 'Privacy' },
-      { href: '/admin/integrity', th: 'ความสุจริต', en: 'Integrity' },
-      { href: '/admin/identity', th: 'ยืนยันตัวตน', en: 'Identity' },
+    { label: G.governance, links: [
+      { href: '/admin/privacy', label: L.privacy },
+      { href: '/admin/integrity', label: L.integrity },
+      { href: '/admin/identity', label: L.identity },
     ] },
   ],
   auditor: [
-    { th: 'งานตรวจ', en: 'Review', links: [
-      { href: '/auditor/queue', th: 'คิวประเมิน', en: 'Queue' },
+    { label: G.review, links: [
+      { href: '/auditor/queue', label: L.queue },
       // /manual, NOT /auditor/manual: isActive below treats any /auditor/* path as the queue.
-      { href: '/manual', th: 'คู่มือ', en: 'Manual' },
+      { href: '/manual', label: L.manual },
     ] },
   ],
   // Tier-3 analyst (aggregates only) + Tier-4 ethics (aggregates + audit log). Read-only, no transcripts.
-  analyst: [{ th: 'การวิเคราะห์', en: 'Analytics', links: [{ href: '/analyst', th: 'ภาพรวม', en: 'Analytics' }] }],
-  ethics: [{ th: 'จริยธรรม', en: 'Ethics', links: [{ href: '/ethics', th: 'บันทึกตรวจสอบ', en: 'Audit log' }] }],
+  analyst: [{ label: G.analytics, links: [{ href: '/analyst', label: L.analytics }] }],
+  ethics: [{ label: G.ethics, links: [{ href: '/ethics', label: L.auditLog }] }],
 };
 
 // Auditors and dual-role physicians (can_audit) get the auditor workspace; a physician without it gets none.

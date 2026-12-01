@@ -23,7 +23,7 @@ export function RoleHero({
   actions,
 }: {
   eyebrow: string;
-  greeting: string;
+  greeting: ReactNode;
   subtitle?: string;
   badge?: ReactNode;
   stats: Stat[];

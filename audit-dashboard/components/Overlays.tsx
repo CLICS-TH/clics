@@ -7,6 +7,8 @@ import * as React from "react";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useDialog } from "@/components/ui/use-dialog";
+import { shell } from "@/lib/i18n/messages/shell";
+import { useT } from "@/lib/i18n/use-t";
 import { cn } from "@/lib/utils";
 
 type ToastType = "success" | "error" | "info";
@@ -64,6 +66,7 @@ function ConfirmDialog({ c }: { c: Confirm }) {
   const panel = React.useRef<HTMLDivElement>(null);
   const titleId = React.useId();
   const bodyId = React.useId();
+  const { t } = useT();
   useDialog(panel, {
     onEscape: () => closeConfirm(c, false),
     onKey: (e) => {
@@ -84,7 +87,7 @@ function ConfirmDialog({ c }: { c: Confirm }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby={c.title ? titleId : undefined}
-        aria-label={c.title ? undefined : "ยืนยัน / Confirm"}
+        aria-label={c.title ? undefined : t(shell.overlay.confirm)}
         aria-describedby={c.body ? bodyId : undefined}
         tabIndex={-1}
         className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-xl border border-border bg-card p-7 shadow-pop"
@@ -93,10 +96,10 @@ function ConfirmDialog({ c }: { c: Confirm }) {
         {c.body && <div id={bodyId} className="mb-6 text-sm leading-relaxed text-muted-foreground">{c.body}</div>}
         <div className="flex justify-end gap-2.5">
           <Button variant="ghost" data-autofocus onClick={() => closeConfirm(c, false)}>
-            {c.cancelLabel || "ยกเลิก / Cancel"}
+            {c.cancelLabel || t(shell.overlay.cancel)}
           </Button>
           <Button variant={c.danger ? "destructive" : "default"} onClick={() => closeConfirm(c, true)}>
-            {c.confirmLabel || "ยืนยัน / Confirm"}
+            {c.confirmLabel || t(shell.overlay.confirm)}
           </Button>
         </div>
       </div>

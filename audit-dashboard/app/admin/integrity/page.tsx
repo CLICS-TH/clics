@@ -101,7 +101,7 @@ function ReportEvidence({ e }: { e: Record<string, unknown> }) {
         return (
           <li key={r.message_id ?? i} className="rounded-lg border border-border bg-muted/40 p-3">
             <p className="text-sm font-medium text-foreground">
-              {reason ? <BiLabel th={reason.th} en={reason.en} /> : (r.reason ?? '—')}
+              {reason ? <BiLabel m={reason} /> : (r.reason ?? '—')}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
               {typeof r.turn === 'number' ? `คำตอบ AI ครั้งที่ ${r.turn} / AI reply #${r.turn}` : 'ไม่ทราบลำดับ / reply position unknown'}

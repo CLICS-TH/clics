@@ -75,7 +75,7 @@ describe('booth case-study queue', () => {
     render(<BoothQueuePage />);
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the case studies.');
     expect(screen.queryByText(/No booth case studies yet/)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'ลองใหม่ / Retry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'ลองใหม่' }));
     expect(await screen.findByRole('link', { name: /หญิงอายุ 30 ปี/ })).toBeInTheDocument();
     expect(mockApiFetchPaged.mock.calls.map(([path]) => path)).toEqual(['/auditor/booth?page=1', '/auditor/booth?page=1']);
   });

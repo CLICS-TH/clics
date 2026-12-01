@@ -1,22 +1,13 @@
 // Single source of truth for status/role labels and the PIS-7 weighting,
 // shared across the admin and auditor pages.
 import { CHART_LIGHT, type ChartPalette } from './chart-colors';
+import { common } from './i18n/messages/common';
+import type { Msg } from './i18n/types';
 
-export const STATUS_MAP: Record<string, string> = {
-  active: 'กำลังดำเนินการ',
-  ended: 'สิ้นสุด',
-  ple_pass: 'ผ่าน PLE',
-  ple_fail_t1: 'ไม่ผ่าน T1',
-  ple_flag_t2: 'รอตรวจสอบ',
-  evaluated: 'ประเมินแล้ว',
-};
+// Labels are dictionary entries (lib/i18n/messages/common.ts): draw one with t(STATUS_MAP[status]).
+export const STATUS_MAP: Record<string, Msg> = common.status;
 
-export const ROLE_LABELS: Record<string, string> = {
-  superadmin: 'Superadmin',
-  admin: 'ผู้ดูแลสภา / Admin',
-  physician: 'แพทย์',
-  auditor: 'Auditor',
-};
+export const ROLE_LABELS: Record<string, Msg> = common.role;
 
 // "special" is a UI-only role value = a physician who ALSO holds auditor rights (can_audit).
 // These two helpers are the single home for that virtual-role encoding, so the rule can't drift
@@ -28,36 +19,18 @@ export function roleToUi(role: string, can_audit?: boolean | null): string {
   return role === 'physician' && can_audit ? 'special' : role;
 }
 
-// Medical training level (formerly "position/ตำแหน่ง") — mirrors backend lib/specialties POSITIONS.
+// Medical training level (formerly "position"), mirroring backend lib/specialties POSITIONS.
 // 'gp' = General Practitioner is admin-only (not offered in self-signup onboarding).
-export const POSITION_OPTIONS: { key: string; label: string }[] = [
-  { key: 'extern', label: 'เอกซ์เทิร์น / Extern' },
-  { key: 'intern', label: 'อินเทิร์น / Intern' },
-  { key: 'resident', label: 'แพทย์ประจำบ้าน / Resident' },
-  { key: 'fellowship', label: 'ต่อยอด / Fellow' },
-  { key: 'staff', label: 'อาจารย์แพทย์ / Staff' },
-  { key: 'gp', label: 'แพทย์ทั่วไป / General Practitioner' },
-];
-export const positionLabel = (key?: string | null) => POSITION_OPTIONS.find(p => p.key === key)?.label ?? null;
-// Thai-only label for compact spots (nav-bar identity line).
-export const POSITION_TH: Record<string, string> = {
-  extern: 'เอกซ์เทิร์น', intern: 'อินเทิร์น', resident: 'แพทย์ประจำบ้าน',
-  fellowship: 'แพทย์ประจำบ้านต่อยอด', staff: 'อาจารย์แพทย์', gp: 'แพทย์ทั่วไป',
-};
+export const POSITION_OPTIONS: { key: string; label: Msg }[] = Object.entries(common.position).map(([key, label]) => ({ key, label }));
+export const positionLabel = (key?: string | null): Msg | null => POSITION_OPTIONS.find(p => p.key === key)?.label ?? null;
+// The compact wording, for the sidebar's identity line.
+export const POSITION_COMPACT: Record<string, Msg> = common.positionCompact;
 
 // Account lifecycle (NOT the same as PLE status above).
-export const ACCOUNT_STATUS_MAP: Record<string, string> = {
-  active: 'ใช้งาน / Active',
-  deactivated: 'ปิดใช้งาน / Deactivated',
-};
+export const ACCOUNT_STATUS_MAP: Record<string, Msg> = common.accountStatus;
 
 // Invite lifecycle (POST/GET /admin/invites).
-export const INVITE_STATUS_MAP: Record<string, string> = {
-  pending: 'รอตอบรับ / Pending',
-  accepted: 'ตอบรับแล้ว / Accepted',
-  revoked: 'เพิกถอน / Revoked',
-  expired: 'หมดอายุ / Expired',
-};
+export const INVITE_STATUS_MAP: Record<string, Msg> = common.inviteStatus;
 
 // PIS-7 domain weights (must mirror backend/src/services/ple-gate.js).
 export const WEIGHTS: Record<string, number> = {
@@ -75,13 +48,14 @@ export const DOMAIN_LABELS = ['CQI', 'RD', 'CI', 'II', 'CA', 'RS', 'ALPS'];
 export function pleStatusCards(stats: Record<string, number> | null | undefined) {
   const s = stats ?? {};
   const inProgress = (s.active ?? 0) + (s.ended ?? 0) + (s.ple_pass ?? 0);
+  const c = common.pleCard;
   return [
-    { label: 'PLEs ทั้งหมด / Total', value: s.total ?? 0, key: '' },
-    { label: 'ประเมินแล้ว / Evaluated', value: s.evaluated ?? 0, key: 'evaluated' },
-    { label: 'รอ QA / Awaiting QA', value: s.ple_flag_t2 ?? 0, key: 'ple_flag_t2' },
-    { label: 'ไม่ผ่านเกณฑ์ / Did not pass', value: s.ple_fail_t1 ?? 0, key: 'ple_fail_t1' },
-    { label: 'กำลังดำเนินการ / In progress', value: inProgress, key: 'in_progress' },
-  ];
+    { label: c.total, value: s.total ?? 0, key: '' },
+    { label: c.evaluated, value: s.evaluated ?? 0, key: 'evaluated' },
+    { label: c.awaitingQa, value: s.ple_flag_t2 ?? 0, key: 'ple_flag_t2' },
+    { label: c.didNotPass, value: s.ple_fail_t1 ?? 0, key: 'ple_fail_t1' },
+    { label: c.inProgress, value: inProgress, key: 'in_progress' },
+  ] satisfies { label: Msg; value: number; key: string }[];
 }
 
 // Org API-budget meter tone — one set of thresholds everywhere (amber ≥75%, red ≥90%).
@@ -111,13 +85,16 @@ export function computeComposite(scores: Record<string, number>): number {
   return Object.entries(WEIGHTS).reduce((a, [k, w]) => a + (scores[k] ?? 0) * w, 0) * 20;
 }
 
-// Coarse clinical topic from a chief complaint — used to categorize a user's sessions "by case type".
-export function caseCategory(chief?: string | null): string {
+// Coarse clinical topic from a chief complaint, used to group a user's sessions "by case type". The complaint is
+// stored text in either language; the Thai keywords are written as escapes (this file holds no Thai script):
+// breathe, fever, cough, stomach ache, headache (two spellings).
+export function caseCategory(chief?: string | null): Msg {
   const c = (chief || '').toLowerCase();
-  if (/chest pain|substernal|angina|acs/.test(c)) return 'เจ็บหน้าอก / Chest pain';
-  if (/dyspn|breathless|short(ness)? of breath|\bsob\b|หายใจ/.test(c)) return 'หอบเหนื่อย / Dyspnea';
-  if (/fever|cough|pneumonia|sepsis|ไข้|ไอ/.test(c)) return 'ไข้/ไอ / Fever & cough';
-  if (/abdom|\brlq\b|appendic|ปวดท้อง/.test(c)) return 'ปวดท้อง / Abdominal';
-  if (/headache|occipital|thunderclap|ปวดหัว|ปวดศีรษะ/.test(c)) return 'ปวดศีรษะ / Headache';
-  return 'อื่นๆ / Other';
+  const k = common.caseCategory;
+  if (/chest pain|substernal|angina|acs/.test(c)) return k.chestPain;
+  if (/dyspn|breathless|short(ness)? of breath|\bsob\b|\u0e2b\u0e32\u0e22\u0e43\u0e08/.test(c)) return k.dyspnea;
+  if (/fever|cough|pneumonia|sepsis|\u0e44\u0e02\u0e49|\u0e44\u0e2d/.test(c)) return k.feverCough;
+  if (/abdom|\brlq\b|appendic|\u0e1b\u0e27\u0e14\u0e17\u0e49\u0e2d\u0e07/.test(c)) return k.abdominal;
+  if (/headache|occipital|thunderclap|\u0e1b\u0e27\u0e14\u0e2b\u0e31\u0e27|\u0e1b\u0e27\u0e14\u0e28\u0e35\u0e23\u0e29\u0e30/.test(c)) return k.headache;
+  return k.other;
 }

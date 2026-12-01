@@ -1,4 +1,5 @@
 'use client';
+import { useT } from '@/lib/i18n/use-t';
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api';
 import { getUser } from '@/lib/auth';
@@ -28,6 +29,7 @@ const fmt = (d: string | null) =>
   d ? new Date(d).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
 
 export default function InvitesPage() {
+  const { t } = useT();
   const [invites, setInvites] = useState<Invite[] | null>(null); // null = loading
   const [loadErr, setLoadErr] = useState(false);
   const [councils, setCouncils] = useState<Council[]>([]);
@@ -156,7 +158,7 @@ export default function InvitesPage() {
 
   const StatusBadge = ({ s }: { s: string }) => (
     <Badge variant={s === 'accepted' ? 'default' : s === 'revoked' || s === 'expired' ? 'destructive' : 'outline'}>
-      {INVITE_STATUS_MAP[s] ?? s}
+      {INVITE_STATUS_MAP[s] ? t(INVITE_STATUS_MAP[s]) : s}
     </Badge>
   );
 
@@ -182,7 +184,7 @@ export default function InvitesPage() {
     <select className="w-full border rounded-lg px-3 py-2 text-sm bg-background"
       value={form.position} onChange={e => setForm(s => ({ ...s, position: e.target.value }))}>
       <option value="">— ระดับการฝึกอบรม / Medical Training Level —</option>
-      {POSITION_OPTIONS.map(p => <option key={p.key} value={p.key}>{p.label}</option>)}
+      {POSITION_OPTIONS.map(p => <option key={p.key} value={p.key}>{t(p.label)}</option>)}
     </select>
   );
 
@@ -201,8 +203,8 @@ export default function InvitesPage() {
           onChange={e => setForm(s => ({ ...s, email: e.target.value }))} />
         <select className="w-full border rounded-lg px-3 py-2 text-sm bg-background"
           value={form.role} onChange={e => setForm(s => ({ ...s, role: e.target.value }))}>
-          <option value="physician">{ROLE_LABELS.physician} / Physician</option>
-          <option value="auditor">{ROLE_LABELS.auditor} / Auditor</option>
+          <option value="physician">{t(ROLE_LABELS.physician)} / Physician</option>
+          <option value="auditor">{t(ROLE_LABELS.auditor)} / Auditor</option>
           <option value="special">พิเศษ (User+Auditor) / Special</option>
           {/* Council-admin invites are a superadmin-only power. Maps to {role:'admin'} (no can_audit). */}
           {isSuper && <option value="admin">ผู้ดูแลสภา / Admin</option>}
@@ -273,7 +275,7 @@ export default function InvitesPage() {
                 <StatusBadge s={inv.status} />
               </div>
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <Badge variant="outline">{ROLE_LABELS[inv.role] ?? inv.role}</Badge>
+                <Badge variant="outline">{ROLE_LABELS[inv.role] ? t(ROLE_LABELS[inv.role]) : inv.role}</Badge>
                 {inv.can_audit && <SpecialChip />}
                 <span className="inline-flex items-center gap-1"><Building2 className="size-3.5" /> {councilName(inv.council_id)}</span>
                 {inv.email_sent_at && <span className="inline-flex items-center gap-1" title={fmt(inv.email_sent_at)}><Mail className="size-3.5" /> sent</span>}
@@ -312,7 +314,7 @@ export default function InvitesPage() {
                 </td>
                 <td className="px-4 py-3">
                   <span className="inline-flex items-center gap-1.5">
-                    <Badge variant="outline">{ROLE_LABELS[inv.role] ?? inv.role}</Badge>
+                    <Badge variant="outline">{ROLE_LABELS[inv.role] ? t(ROLE_LABELS[inv.role]) : inv.role}</Badge>
                     {inv.can_audit && <SpecialChip />}
                   </span>
                 </td>

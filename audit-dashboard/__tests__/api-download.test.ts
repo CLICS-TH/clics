@@ -19,11 +19,11 @@ describe('apiDownload error reason', () => {
 
   it('falls back to the status when the body is not JSON (a proxy page)', async () => {
     respond(502, async () => { throw new SyntaxError('Unexpected token <'); });
-    await expect(apiDownload('/x', 'f')).resolves.toEqual({ error: 'ดาวน์โหลดไม่สำเร็จ / Download failed (status 502).' });
+    await expect(apiDownload('/x', 'f')).resolves.toEqual({ error: 'ดาวน์โหลดไม่สำเร็จ (สถานะ 502)' });
   });
 
   it('falls back to the status when the JSON has no error string', async () => {
     respond(500, async () => ({ message: 'x' }));
-    await expect(apiDownload('/x', 'f')).resolves.toEqual({ error: 'ดาวน์โหลดไม่สำเร็จ / Download failed (status 500).' });
+    await expect(apiDownload('/x', 'f')).resolves.toEqual({ error: 'ดาวน์โหลดไม่สำเร็จ (สถานะ 500)' });
   });
 });

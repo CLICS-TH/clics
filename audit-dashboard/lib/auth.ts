@@ -9,7 +9,7 @@ export interface ClicsUser {
   specialty_id?: string | null;
   specialty_name_th?: string | null;
   specialty_name_en?: string | null;
-  /** Position ladder (ตำแหน่ง): extern…staff…gp (General Practitioner). */
+  /** Position ladder: extern…staff…gp (General Practitioner). */
   position?: string | null;
   /** External identity providers linked to this account (e.g. ['google']) — from /auth/me. */
   linked_providers?: string[];
@@ -42,7 +42,7 @@ export function canAudit(u?: Pick<ClicsUser, 'role' | 'can_audit'> | null): bool
 // The Portal and the dashboard share one origin, so this is the Portal's session too. Display prefs survive,
 // as in the Portal's clearPortalSession (physician-ui/public/js/api.js), so signing out keeps dark mode.
 // clics_dash_sidebar (the collapsed sidebar, lib/client-store.ts) is the dashboard's own.
-const KEPT_PREFS = ['clics_theme', 'clics_view', 'clics_manual_lang', 'clics_dash_sidebar'];
+const KEPT_PREFS = ['clics_theme', 'clics_view', 'clics_lang', 'clics_dash_sidebar'];
 
 export function clearSession(): void {
   const kept = KEPT_PREFS.map(k => [k, localStorage.getItem(k)] as const).filter(([, v]) => v);

@@ -5,12 +5,15 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api';
 import { useChartColors } from '@/lib/chart-colors';
+import { shell } from '@/lib/i18n/messages/shell';
+import { useT } from '@/lib/i18n/use-t';
 
 type MeUser = { auditor_usage_cost_usd?: number | null; auditor_usage_limit_effective_usd?: number | null };
 
 export function AuditorUsageBar({ version = 0 }: { version?: number }) {
   const CHART = useChartColors();
   const [u, setU] = useState<MeUser | null>(null);
+  const { t } = useT();
   useEffect(() => {
     apiFetch<{ user?: MeUser }>('/auth/me').then(d => setU(d?.user ?? null)).catch(() => {});
   }, [version]);
@@ -24,8 +27,8 @@ export function AuditorUsageBar({ version = 0 }: { version?: number }) {
   return (
     <div className="text-xs">
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-muted-foreground">โควตา AI ของผู้ตรวจ / Your auditor AI allowance</span>
-        <span className="tabular-nums font-medium" style={{ color }}>{over ? 'เต็ม / Full' : `ใช้ไป ${pct}%`}</span>
+        <span className="text-muted-foreground">{t(shell.ui.auditorAllowance)}</span>
+        <span className="tabular-nums font-medium" style={{ color }}>{over ? t(shell.ui.allowanceFull) : t(shell.ui.allowanceUsed, { pct })}</span>
       </div>
       <div className="h-1.5 mt-1 rounded-full bg-muted overflow-hidden"><div className="h-full" style={{ width: `${pct}%`, background: color }} /></div>
     </div>

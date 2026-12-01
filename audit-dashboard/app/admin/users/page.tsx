@@ -1,4 +1,5 @@
 'use client';
+import { useT } from '@/lib/i18n/use-t';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { apiFetch, apiFetchPaged } from '@/lib/api';
@@ -58,8 +59,9 @@ type AuditorRequest = {
 
 // Account-status filter chips (server-side ?status= on /admin/users; '' = all).
 const STATUS_FILTERS: { key: string; label: string }[] = [
-  { key: 'active', label: ACCOUNT_STATUS_MAP.active },
-  { key: 'deactivated', label: ACCOUNT_STATUS_MAP.deactivated },
+  // #551: module scope has no t(); the users page worker draws these two in the reader's language.
+  { key: 'active', label: ACCOUNT_STATUS_MAP.active.th },
+  { key: 'deactivated', label: ACCOUNT_STATUS_MAP.deactivated.th },
   { key: '', label: 'ทั้งหมด / All' },
 ];
 
@@ -81,6 +83,8 @@ const ROLE_FILTERS: { key: string; label: string }[] = [
 ];
 
 export default function UsersPage() {
+  const { t } = useT();
+  const posText = (key?: string | null) => { const m = positionLabel(key); return m ? t(m) : null; };
   const CHART = useChartColors();
   const [users, setUsers] = useState<User[]>([]);
   const [slots, setSlots] = useState<Slot[]>([]);
@@ -471,7 +475,7 @@ export default function UsersPage() {
 
   const StatusBadge = ({ s }: { s?: string }) => (
     <span className={`text-xs px-2 py-0.5 rounded-full ${s === 'deactivated' ? 'bg-muted text-muted-foreground' : 'bg-[var(--chart-pass)]/20 text-foreground'}`}>
-      {ACCOUNT_STATUS_MAP[s ?? 'active'] ?? s}
+      {ACCOUNT_STATUS_MAP[s ?? 'active'] ? t(ACCOUNT_STATUS_MAP[s ?? 'active']) : s}
     </span>
   );
 
@@ -565,7 +569,7 @@ export default function UsersPage() {
           const full = !perCouncil && s.remaining <= 0;
           return (
             <div key={s.role} className="rounded-xl border border-border p-4">
-              <p className="text-sm font-medium">{ROLE_LABELS[s.role] ?? s.role}</p>
+              <p className="text-sm font-medium">{ROLE_LABELS[s.role] ? t(ROLE_LABELS[s.role]) : s.role}</p>
               <p className={`text-2xl font-semibold tabular-nums mt-1 ${full ? 'text-destructive' : ''}`}>{s.used}<span className="text-muted-foreground text-base">/{s.capacity}</span></p>
               <p className="text-xs text-muted-foreground">
                 {perCouncil
@@ -661,7 +665,7 @@ export default function UsersPage() {
               const full = s.remaining <= 0;
               return (
                 <div key={s.role} className="rounded-lg border border-border p-3">
-                  <p className="text-sm font-medium">{ROLE_LABELS[s.role] ?? s.role}</p>
+                  <p className="text-sm font-medium">{ROLE_LABELS[s.role] ? t(ROLE_LABELS[s.role]) : s.role}</p>
                   <p className={`text-xl font-semibold tabular-nums mt-1 ${full ? 'text-danger' : ''}`}>{s.used}<span className="text-muted-foreground text-base">/{s.capacity}</span></p>
                   <p className="text-xs text-muted-foreground">เหลือ {s.remaining} ช่อง / {s.remaining} left</p>
                   <div className="flex items-center gap-1.5 mt-2">
@@ -801,7 +805,7 @@ export default function UsersPage() {
           <select className="w-full border rounded-lg px-3 py-2 text-sm bg-background"
             value={form.position} onChange={e => setForm(s => ({ ...s, position: e.target.value }))}>
             <option value="">— ระดับการฝึกอบรม / Medical Training Level —</option>
-            {POSITION_OPTIONS.map(p => <option key={p.key} value={p.key}>{p.label}</option>)}
+            {POSITION_OPTIONS.map(p => <option key={p.key} value={p.key}>{t(p.label)}</option>)}
           </select>
           {err && <p className="text-danger text-sm">{err}</p>}
           <Button className="w-full" onClick={createUser} disabled={creating}>
@@ -900,7 +904,7 @@ export default function UsersPage() {
                 <select className="w-full border rounded-lg px-3 py-2 text-sm bg-background"
                   value={editing.position ?? ''} onChange={e => setEditing(u => u && ({ ...u, position: e.target.value }))}>
                   <option value="">— ระดับการฝึกอบรม / Medical Training Level —</option>
-                  {POSITION_OPTIONS.map(p => <option key={p.key} value={p.key}>{p.label}</option>)}
+                  {POSITION_OPTIONS.map(p => <option key={p.key} value={p.key}>{t(p.label)}</option>)}
                 </select>
               </>)}
             </>
@@ -1010,7 +1014,7 @@ export default function UsersPage() {
           {POSITION_OPTIONS.map(p => (
             <Button key={p.key} variant={positionFilter.includes(p.key) ? 'default' : 'outline'} size="sm"
               onClick={() => setPositionFilter(f => f.includes(p.key) ? f.filter(x => x !== p.key) : [...f, p.key])}>
-              {p.label}
+              {t(p.label)}
             </Button>
           ))}
         </div>
@@ -1028,13 +1032,13 @@ export default function UsersPage() {
               <div className="flex items-start justify-between gap-3">
                 <p className="font-medium">{u.full_name_th}{u.pseudonym ? ` · ${u.pseudonym}` : ''}</p>
                 <span className="inline-flex items-center gap-1.5 shrink-0">
-                  <Badge variant="outline">{ROLE_LABELS[u.role] ?? u.role}</Badge>
+                  <Badge variant="outline">{ROLE_LABELS[u.role] ? t(ROLE_LABELS[u.role]) : u.role}</Badge>
                   {u.can_audit && <SpecialChip />}
                 </span>
               </div>
               <p className="text-sm text-muted-foreground">{u.full_name_en}</p>
               {u.role !== 'superadmin' && <p className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Building2 className="size-3.5" /> {councilName(u.council_id)}</p>}
-              {u.specialties?.name_th && <p className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Stethoscope className="size-3.5" /> {u.specialties.name_th}{u.position ? ` · ${positionLabel(u.position)}` : ''}</p>}
+              {u.specialties?.name_th && <p className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Stethoscope className="size-3.5" /> {u.specialties.name_th}{u.position ? ` · ${posText(u.position)}` : ''}</p>}
               {(u.role === 'physician' || u.role === 'auditor' || u.can_audit) && <div className="pt-1"><UsageCell u={u} /></div>}
               <div className="flex items-center justify-between pt-1">
                 <StatusBadge s={u.status} />
@@ -1066,13 +1070,13 @@ export default function UsersPage() {
                 <td className="px-3 py-3 text-muted-foreground whitespace-nowrap">{u.full_name_en}</td>
                 <td className="px-3 py-3 whitespace-nowrap">
                   <span className="inline-flex items-center gap-1.5">
-                    <Badge variant="outline">{ROLE_LABELS[u.role] ?? u.role}</Badge>
+                    <Badge variant="outline">{ROLE_LABELS[u.role] ? t(ROLE_LABELS[u.role]) : u.role}</Badge>
                     {u.can_audit && <SpecialChip />}
                   </span>
                 </td>
                 <td className="px-3 py-3 text-muted-foreground whitespace-nowrap">{u.role === 'superadmin' ? '— ทุกสภา / All' : councilName(u.council_id)}</td>
                 <td className="px-3 py-3 text-muted-foreground whitespace-nowrap">
-                  {u.specialties?.name_th ?? '—'}{u.position ? <span className="text-xs"> · {positionLabel(u.position)}</span> : ''}
+                  {u.specialties?.name_th ?? '—'}{u.position ? <span className="text-xs"> · {posText(u.position)}</span> : ''}
                 </td>
                 <td className="px-3 py-3 whitespace-nowrap"><UsageCell u={u} /></td>
                 <td className="px-3 py-3 whitespace-nowrap"><StatusBadge s={u.status} /></td>

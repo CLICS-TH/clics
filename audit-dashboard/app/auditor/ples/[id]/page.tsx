@@ -1,4 +1,5 @@
 'use client';
+import { useT } from '@/lib/i18n/use-t';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api';
@@ -37,6 +38,7 @@ function loadFailure(d: AuditorPle): LoadFailure {
 }
 
 export default function AuditorScorePage() {
+  const { lang, t } = useT();
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [data, setData] = useState<AuditorPle | null>(null);
@@ -189,7 +191,7 @@ export default function AuditorScorePage() {
             </div>
           )}
           <div className="mt-4 flex flex-wrap gap-2">
-            <Button onClick={retryLoad}>{RETRY_LABEL}</Button>
+            <Button onClick={retryLoad}>{t(RETRY_LABEL)}</Button>
             {backToQueue}
           </div>
         </StateMessage>
@@ -312,7 +314,7 @@ export default function AuditorScorePage() {
                 {/* Colour law: coral = the human (your Total above), slate-blue = the AI. The AI number was
                     coral, which made the two totals look like the same kind of thing. The label text is
                     AI_LABEL (approved by the product owner 2026-10-03). */}
-                <AiOutput label={AI_LABEL.score}>
+                <AiOutput label={t(AI_LABEL.score)}>
                   <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                     <p className="text-3xl font-semibold tabular-nums">{Number(data.ai_evaluation.composite_score).toFixed(1)} <span className="text-base">/ 100</span></p>
                     {/* Repeat-scoring metadata, when RIMPL recorded it. Renders nothing otherwise; display only. */}
@@ -326,7 +328,7 @@ export default function AuditorScorePage() {
               <div>
                 <h3 className="font-sans text-base font-medium mb-1">เทียบกับ AI รายหมวด PIS-7 / PIS-7 by domain — vs AI</h3>
                 <Pis7Radar ai={data.ai_evaluation} human={scores} />
-                <p className="text-sm text-muted-foreground mt-2 leading-relaxed">{pis7Conclusion(data.ai_evaluation, scores)}</p>
+                <p className="text-sm text-muted-foreground mt-2 leading-relaxed">{pis7Conclusion(data.ai_evaluation, scores, lang)}</p>
               </div>
               {/* Peer calibration (toggle): your scores vs the average of the OTHER auditors who scored
                   this PLE. Shown once ≥1 other auditor has submitted (backend gates peer_avg/peer_n). */}
@@ -336,7 +338,7 @@ export default function AuditorScorePage() {
                     ? 'เทียบกับผู้ประเมินอีกคน / vs the other auditor'
                     : <>เทียบกับค่าเฉลี่ยผู้ประเมินคนอื่น / vs Other auditors <span className="font-normal text-muted-foreground">· n={data.peer_n}</span></>}</h3>
                   <Pis7Radar peer={data.peer_avg} human={scores} label={onePeer ? 'อีกคน / Other' : undefined} />
-                  <p className="text-sm text-muted-foreground mt-2 leading-relaxed">{pis7Conclusion(data.peer_avg, scores, onePeer ? { th: 'ผู้ประเมินอีกคน', en: 'the other auditor' } : { th: 'ค่าเฉลี่ยผู้ประเมิน', en: 'the auditor average' })}</p>
+                  <p className="text-sm text-muted-foreground mt-2 leading-relaxed">{pis7Conclusion(data.peer_avg, scores, lang, onePeer ? { th: 'ผู้ประเมินอีกคน', en: 'the other auditor' } : { th: 'ค่าเฉลี่ยผู้ประเมิน', en: 'the auditor average' })}</p>
                 </div>
               )}
               {/* Discuss the evaluation with an AI tutor — metered against the auditor's own pool. */}

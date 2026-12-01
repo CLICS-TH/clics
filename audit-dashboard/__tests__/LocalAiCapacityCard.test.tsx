@@ -12,6 +12,10 @@ jest.mock('@/lib/api', () => ({ apiFetch: (...a: unknown[]) => apiFetch(...a) })
 import { LocalAiCapacityCard } from '@/components/LocalAiCapacityCard';
 import type { HealthDeep, UsageSettings } from '@/lib/types';
 
+// This suite names controls by their English label, so it renders in English: a label shows one language (#551).
+beforeAll(() => document.documentElement.setAttribute('lang', 'en'));
+afterAll(() => document.documentElement.removeAttribute('lang'));
+
 const USAGE: UsageSettings = {
   standard_limit_usd: 0.5, auditor_standard_limit_usd: 0.5, api_budget_pool_usd: 50, total_used_usd: 1.2,
   standard_limit_tokens: 300_000, auditor_standard_limit_tokens: 0,

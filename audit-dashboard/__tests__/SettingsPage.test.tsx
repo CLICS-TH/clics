@@ -116,10 +116,10 @@ describe('settings — a failed load', () => {
     render(<SettingsPage />);
     await screen.findByTestId('settings-load-error');
     fail = false;
-    fireEvent.click(screen.getByRole('button', { name: 'ลองใหม่ / Retry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'ลองใหม่' }));
     await waitFor(() => expect(screen.queryByTestId('settings-load-error')).not.toBeInTheDocument());
     expect(gets()).toHaveLength(2);
-    const pilot = screen.getByRole('switch', { name: /Pilot test mode$/ });
+    const pilot = screen.getByRole('switch', { name: /^โหมดทดสอบ Pilot$/ });
     await waitFor(() => expect(pilot).toBeEnabled());
     expect(pilot).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('radio', { name: '2' })).toHaveAttribute('aria-checked', 'true');
@@ -236,11 +236,11 @@ describe('settings — Minimum auditors per PLE radiogroup', () => {
 
 // [usage-settings key, the switch's accessible name: its row title, Thai then English (BiLabel)]
 const SWITCHES: [string, RegExp][] = [
-  ['pilot_test_mode', /^โหมดทดสอบ Pilot\s*Pilot test mode$/],
-  ['clinical_artifacts_enabled', /^รายงานคลินิกแบบ artifact\s*Clinical artifacts$/],
-  ['peer_calibration_enabled', /^การปรับเทียบระหว่างผู้ประเมิน\s*Peer calibration$/],
-  ['hold_result_until_audited', /^ระงับผลจนกว่าผู้ตรวจจะให้คะแนน\s*Hold result until audited$/],
-  ['calibration_reveal_locked', /^ปิดการเผยคะแนน AI ตลอดรอบสอบเทียบ\s*Lock AI reveal for the round$/],
+  ['pilot_test_mode', /^โหมดทดสอบ Pilot$/],
+  ['clinical_artifacts_enabled', /^รายงานคลินิกแบบ artifact$/],
+  ['peer_calibration_enabled', /^การปรับเทียบระหว่างผู้ประเมิน$/],
+  ['hold_result_until_audited', /^ระงับผลจนกว่าผู้ตรวจจะให้คะแนน$/],
+  ['calibration_reveal_locked', /^ปิดการเผยคะแนน AI ตลอดรอบสอบเทียบ$/],
 ];
 
 async function sw(name: RegExp) {

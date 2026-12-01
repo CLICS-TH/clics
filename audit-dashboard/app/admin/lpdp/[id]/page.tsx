@@ -1,4 +1,5 @@
 'use client';
+import { useT } from '@/lib/i18n/use-t';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
@@ -14,6 +15,7 @@ type GroupBy = 'status' | 'case' | 'folder';
 const round = (x: number) => Math.round(x);
 
 export default function PhysicianProfilePage() {
+  const { t } = useT();
   const { id } = useParams<{ id: string }>();
   const [profile, setProfile] = useState<PhysicianProfile | null>(null);
   const [group, setGroup] = useState<GroupBy>('status');
@@ -40,8 +42,8 @@ export default function PhysicianProfilePage() {
   const chartData = lpdp.map((s, i: number) => ({ label: `PLE ${i + 1}`, composite_score: Number(s.composite_score) }));
 
   const keyFor = (s: ProfileSession) =>
-    group === 'status' ? (STATUS_MAP[s.status] ?? s.status)
-    : group === 'case' ? caseCategory(s.chief_complaint)
+    group === 'status' ? (STATUS_MAP[s.status] ? t(STATUS_MAP[s.status]) : s.status)
+    : group === 'case' ? t(caseCategory(s.chief_complaint))
     : (s.folder_name || 'ไม่จัดหมวด / Uncategorized');
 
   const groups: Record<string, ProfileSession[]> = {};
@@ -85,7 +87,7 @@ export default function PhysicianProfilePage() {
                     <div className="min-w-0">
                       <p className="text-sm font-medium truncate">{s.chief_complaint || '—'}</p>
                       <p className="text-xs text-muted-foreground">
-                        {new Date(s.started_at).toLocaleDateString('th-TH')} · {s.turn_count} รอบ · {STATUS_MAP[s.status] ?? s.status}
+                        {new Date(s.started_at).toLocaleDateString('th-TH')} · {s.turn_count} รอบ · {STATUS_MAP[s.status] ? t(STATUS_MAP[s.status]) : s.status}
                       </p>
                     </div>
                     <div className="text-right whitespace-nowrap text-sm">

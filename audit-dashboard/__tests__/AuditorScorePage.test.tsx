@@ -52,7 +52,7 @@ describe('a de-identification outage is shown as temporary, never as a missing a
     expect(alert).not.toHaveTextContent(NOT_FOUND);
     // The raw machine code is not copy for a reader.
     expect(alert).not.toHaveTextContent('deidentify_unavailable');
-    expect(screen.getByRole('button', { name: 'ลองใหม่ / Retry' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'ลองใหม่' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Back to queue/ })).toBeInTheDocument();
   });
 
@@ -62,7 +62,7 @@ describe('a de-identification outage is shown as temporary, never as a missing a
       .mockResolvedValueOnce({ messages: [{ role: 'physician', content: 'Masked transcript' }], audit_score: null });
     render(<AuditorScorePage />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'ลองใหม่ / Retry' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'ลองใหม่' }));
 
     expect(await screen.findByTestId('transcript')).toHaveTextContent('Masked transcript');
     expect(screen.queryByText(OUTAGE_TITLE)).not.toBeInTheDocument();
@@ -77,7 +77,7 @@ describe('a de-identification outage is shown as temporary, never as a missing a
     mockApiFetch.mockResolvedValueOnce(outage).mockResolvedValueOnce(outage);
     render(<AuditorScorePage />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'ลองใหม่ / Retry' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'ลองใหม่' }));
 
     await waitFor(() => expect(mockApiFetch).toHaveBeenCalledTimes(2));
     expect(await screen.findByRole('alert')).toHaveTextContent(OUTAGE_TITLE);
@@ -93,7 +93,7 @@ describe('only a 404/403 says "not found or not assigned"', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('ไม่พบเซสชันนี้ หรือคุณไม่ได้รับมอบหมายให้ตรวจ');
     expect(alert).toHaveTextContent(NOT_FOUND);
-    expect(screen.queryByRole('button', { name: 'ลองใหม่ / Retry' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'ลองใหม่' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Back to queue/ }));
     expect(mockPush).toHaveBeenCalledWith('/auditor/queue');
@@ -111,6 +111,6 @@ describe('only a 404/403 says "not found or not assigned"', () => {
     expect(alert).toHaveTextContent(body.error);
     expect(alert).not.toHaveTextContent(NOT_FOUND);
     expect(alert).not.toHaveTextContent(OUTAGE_TITLE);
-    expect(screen.getByRole('button', { name: 'ลองใหม่ / Retry' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'ลองใหม่' })).toBeInTheDocument();
   });
 });

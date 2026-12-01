@@ -43,11 +43,10 @@ const report = (over: Record<string, unknown> = {}) => ({
 
 beforeEach(() => mockApiFetch.mockReset());
 
-test('names the signal in both languages and says it is OUR output, not the physician', async () => {
+test('names the signal and says it is OUR output, not the physician', async () => {
   mockApiFetch.mockResolvedValue(row([report()]));
   render(<IntegrityQueuePage />);
   expect(await screen.findByText(/แพทย์รายงานคำตอบของ AI/)).toBeInTheDocument();
-  expect(screen.getByText(/A physician reported an AI reply/)).toBeInTheDocument();
   expect(screen.getByText(/does not affect their score or the audit sample/)).toBeInTheDocument();
 });
 

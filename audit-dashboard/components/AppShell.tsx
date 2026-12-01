@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Menu, PanelLeftOpen } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { setSidebarCollapsed, useAuthUser, useSidebarCollapsed } from '@/lib/client-store';
+import { shell as msg } from '@/lib/i18n/messages/shell';
+import { useT } from '@/lib/i18n/use-t';
 import { useDialog } from './ui/use-dialog';
 import { useIsMobile, useViewport } from './ViewportProvider';
 import { Footer } from './Footer';
@@ -29,6 +31,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const mobile = useIsMobile();
   const collapsed = useSidebarCollapsed();
+  const { t } = useT();
   // The drawer is open for the page it was opened on: a navigation (a followed link, Back) closes it.
   const [drawerAt, setDrawerAt] = useState<string | null>(null);
   const shell = !!user && !AUTH_PATHS.includes(pathname);
@@ -75,7 +78,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {shell && (
         <a href="#main" onClick={skipToMain}
           className="sr-only z-[60] rounded-md bg-background text-base font-medium text-link focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:px-4 focus:py-3 focus:ring-2 focus:ring-ring">
-          ข้ามไปยังเนื้อหา / Skip to content
+          {t(msg.skipToContent)}
         </a>
       )}
       {sidebar && (
@@ -90,13 +93,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {shell && (mobile || collapsed) && (
           <div className="px-3 pt-3 md:px-4">
             {mobile ? (
-              <button type="button" onClick={() => setDrawerAt(pathname)} className={OPENER_BTN}
-                aria-label="เปิดเมนู / Open menu" aria-expanded={drawer} aria-haspopup="dialog">
+              <button type="button" onClick={() => setDrawerAt(pathname)} className={OPENER_BTN} data-shell-open
+                aria-label={t(msg.openMenu)} aria-expanded={drawer} aria-haspopup="dialog">
                 <Menu className="size-5" aria-hidden="true" />
               </button>
             ) : (
-              <button ref={expandBtn} type="button" onClick={() => toggleCollapsed(false)} className={OPENER_BTN}
-                aria-label="แสดงแถบเมนู / Expand sidebar" aria-expanded={false}>
+              <button ref={expandBtn} type="button" onClick={() => toggleCollapsed(false)} className={OPENER_BTN} data-shell-expand
+                aria-label={t(msg.expandSidebar)} aria-expanded={false}>
                 <PanelLeftOpen className="size-5" aria-hidden="true" />
               </button>
             )}
@@ -116,10 +119,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 function Drawer({ user, onClose, onNavigate }: { user: NonNullable<ReturnType<typeof useAuthUser>>; onClose: () => void; onNavigate: () => void }) {
   const panel = useRef<HTMLDivElement>(null);
   useDialog(panel, { onEscape: onClose });
+  const { t } = useT();
   return (
     <div className="fixed inset-0 z-50">
       <div data-drawer-backdrop className="absolute inset-0 bg-black/50" onClick={onClose} aria-hidden="true" />
-      <div ref={panel} role="dialog" aria-modal="true" aria-label="เมนู / Menu" tabIndex={-1}
+      <div ref={panel} role="dialog" aria-modal="true" aria-label={t(msg.menu)} tabIndex={-1}
         className="absolute inset-y-0 left-0 w-[min(20rem,calc(100vw-2rem))] border-r border-border shadow-2xl outline-none">
         <Sidebar user={user} mode="drawer" onClose={onClose} onNavigate={onNavigate} />
       </div>

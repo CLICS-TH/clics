@@ -47,7 +47,7 @@ describe('TranscriptView', () => {
         ]}
       />
     );
-    const groups = screen.getAllByRole('group', { name: AI_LABEL.chip });
+    const groups = screen.getAllByRole('group', { name: AI_LABEL.chip.th });
     expect(groups).toHaveLength(2);                                   // one per AI turn, none for the physician
     groups.forEach((g) => expect(g).toHaveClass('bg-ai-bg', 'text-ai-text', 'border-ai-border'));
     expect(screen.getByText('My differential is PE.').closest('[role="group"]')).toBeNull();

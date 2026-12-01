@@ -202,13 +202,13 @@ export function AuditorChatBox({ pleId }: { pleId: string }) {
       <p role="status" aria-live="polite" data-discussion-live className="sr-only">{sending ? THINKING : ''}</p>
       {err && <StateMessage kind="error" className="px-3 py-2 text-sm" title={err} />}
       <div className="flex items-end gap-2 rounded-2xl border border-field bg-background p-2 focus-within:ring-2 focus-within:ring-ring">
-        <textarea ref={boxRef} rows={1} aria-label="คำถามถึง AI / Your question for the AI"
+        <textarea ref={boxRef} rows={1} data-discussion-box aria-label="คำถามถึง AI / Your question for the AI"
           placeholder="พิมพ์คำถาม… / Type your question…" value={input}
           className="min-h-11 flex-1 resize-none overflow-y-auto bg-transparent px-2 py-2.5 text-base leading-relaxed outline-none placeholder:text-muted-foreground disabled:opacity-60"
           onChange={e => setInput(e.target.value)}
           onKeyDown={e => { if (enterSends(e)) { e.preventDefault(); send(); } }}
           disabled={sending} />
-        <button type="button" onClick={send} disabled={sending || !input.trim()} aria-label="ส่ง / Send"
+        <button type="button" onClick={send} disabled={sending || !input.trim()} data-discussion-send aria-label="ส่ง / Send"
           className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-coral-active px-4 text-base font-medium text-primary-foreground transition-colors hover:bg-coral-active/90 disabled:opacity-50">
           <SendHorizontal className="size-4" aria-hidden="true" />
           <BiLabel th="ส่ง" en="Send" />

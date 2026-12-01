@@ -90,7 +90,7 @@ describe('submit', () => {
     expect(props.label).toBe('คะแนนสาธิต / Demo score');
     expect(props.ai).toEqual(DEMO);
     expect(props.human).toEqual(AUDIT);
-    expect(screen.getByText(pis7Conclusion(DEMO, AUDIT, { th: 'คะแนนสาธิต', en: 'the demo score' }))).toBeInTheDocument();
+    expect(screen.getByText(pis7Conclusion(DEMO, AUDIT, 'th', { th: 'คะแนนสาธิต', en: 'the demo score' }))).toBeInTheDocument();
     expect(screen.getByText(/You 61\.4 · คะแนนสาธิต \/ Demo score 68\.6 · ต่างกัน \/ Difference -7\.1/)).toBeInTheDocument();
     expect(screen.getByText(/Submitted/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Submit score/ })).not.toBeInTheDocument();
@@ -142,7 +142,7 @@ describe('load failures', () => {
     mockApiFetch.mockResolvedValueOnce({ error: 'Not found', code: 'booth_study_not_found', httpStatus: 404 });
     render(<BoothStudyPage />);
     expect(await screen.findByRole('alert')).toHaveTextContent('This case study could not be found.');
-    expect(screen.queryByRole('button', { name: 'ลองใหม่ / Retry' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'ลองใหม่' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Back/ })).toHaveAttribute('href', '/auditor/booth');
   });
 
@@ -152,7 +152,7 @@ describe('load failures', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Could not load this case study.');
     expect(alert).toHaveTextContent('Could not reach the booth audits — try again');
-    fireEvent.click(screen.getByRole('button', { name: 'ลองใหม่ / Retry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'ลองใหม่' }));
     expect(await screen.findByTestId('transcript')).toBeInTheDocument();
     expect(mockApiFetch).toHaveBeenCalledTimes(2);
   });

@@ -1,4 +1,5 @@
 'use client';
+import { useT } from '@/lib/i18n/use-t';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -39,6 +40,7 @@ const pis7Of = (m: Record<string, unknown>) => Object.fromEntries(PIS7_RUBRIC.ma
 const signed = (n: number) => { const r = Math.round(n * 10) / 10; return r > 0 ? `+${r.toFixed(1)}` : r.toFixed(1); };
 
 export default function BoothStudyPage() {
+  const { lang } = useT();
   const { id } = useParams<{ id: string }>();
   const [view, setView] = useState<View>({ kind: 'loading' });
   const [scores, setScores] = useState<Record<string, number | null>>({ ...EMPTY_SCORES });
@@ -152,7 +154,7 @@ export default function BoothStudyPage() {
                 ต่างกัน / Difference {signed(study.audit.composite - study.demo.composite)}
               </p>
               <Pis7Radar ai={study.demo} human={study.audit} label={DEMO_LABEL} />
-              <p className="text-sm leading-relaxed text-muted-foreground">{pis7Conclusion(study.demo, study.audit, DEMO_REF)}</p>
+              <p className="text-sm leading-relaxed text-muted-foreground">{pis7Conclusion(study.demo, study.audit, lang, DEMO_REF)}</p>
             </div>
           )}
         </div>
