@@ -3,8 +3,9 @@
 //
 // The stream opens LAZILY, on the first event. Until then the route answers exactly as it always has
 // (a plain JSON body, a 4xx/5xx), so a turn refused before the stream opens looks to the caller exactly
-// like a non-streamed one. The chat route sends its first event, `status thinking`, once the turn is
-// accepted (after the budget reservation, the last check that can refuse).
+// like a non-streamed one. The chat route sends its first event, `status thinking`, once rimpl has held the
+// turn for a short grace (routes/ples.js THINKING_GRACE_MS) or at rimpl's first event, whichever is sooner,
+// so a refusal rimpl answers before its model call starts keeps its HTTP status.
 //
 // Once open, the route keeps its existing `res.status(n).json(body)` calls: `out()` hands it a
 // stand-in that turns that call into the stream's last event,
@@ -15,7 +16,7 @@
 //   event: replace  data: {"reason": "citation"|...}    the text so far is being replaced by a retry
 //   event: status   data: {"phase": "thinking"}         the turn is accepted and the reply is on its way; no text yet
 // A `status` before the first delta opens the stream, so a failure after it arrives as `done`, and a turn
-// rimpl answers whole (a rescue turn) arrives as status → done.
+// rimpl answers whole (a rescue turn) after the grace arrives as status → done.
 
 function sseStream(res) {
   let open = false;

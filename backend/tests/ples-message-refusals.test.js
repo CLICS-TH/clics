@@ -1,9 +1,10 @@
 // Every refusal POST /ples/:id/message answers with an HTTP status keeps that status when the turn asks to be
-// streamed and streaming is on. The event stream opens only after the last check that can refuse (the budget
-// reservation), so none of these is ever an event-stream, and the model is never asked.
+// streamed and streaming is on. The event stream opens only after the checks that can refuse: the route's own
+// (up to the budget reservation), then rimpl's admission (the turn held for THINKING_GRACE_MS, or rimpl's first
+// event), so none of these is ever an event-stream.
 //
 // The refusals the route returned on master before #547, counted from routes/ples.js (replayKeyedTurn,
-// requireConsent, requireBudget and the handler up to the reservation):
+// requireConsent, requireBudget and the handler up to the reservation) — the model is never asked:
 //
 //   #   status  code                     where
 //   1   400     (zod flatten)            MessageSchema
@@ -19,16 +20,21 @@
 //   11  409     turn_incomplete          replayKeyedTurn, a question stored without a reply
 //   12  500     turn_lookup_failed       replayKeyedTurn, the stored-turn read failed
 //
-// The answers that come AFTER acceptance are failures of the model call or of the save, not checks: the stream
-// is already open (the "thinking" status), so with streaming on each arrives as the stream's final `done` event
-// carrying the status and body master sent as plain HTTP (lib/sse.js; the Portal's readEventStream reads it).
-// Not asking to stream still gets the plain HTTP status. Counted from the handler after the reservation:
+// rimpl's admission refusals, which master also returned as HTTP statuses with streaming on (its stream opened
+// only at rimpl's first event). rimpl answers each in plain JSON before its model call starts:
 //
 //   #   status  code                     cause
 //   13  403     transcript_limit_reached rimpl answered 413 (transcript too large)
-//   14  503     ai_unavailable           rimpl: the on-prem tutor is down
-//   15  503     ai_busy                  rimpl: the local model's lane is full (retry_after_s in the body)
-//   16  502     rimpl_unavailable        any other rimpl failure
+//   14  503     ai_unavailable           rimpl: the on-prem tutor is down (or local-only refused a provider)
+//   15  503     ai_busy                  rimpl: the local model's lane is full (Retry-After + retry_after_s)
+//   16  502     rimpl_unavailable        rimpl unreachable, or any other rimpl failure
+//
+// The answers that come once the model is answering are failures of the model call or of the save, not
+// checks. Master sent them as plain HTTP only while rimpl had sent nothing; once the stream is open (the
+// "thinking" status) each arrives as the stream's final `done` event carrying the status and body master sent
+// as plain HTTP (lib/sse.js; the Portal's readEventStream reads it). Not asking to stream still gets the plain
+// HTTP status:
+//
 //   17  409     ple_not_active           store_chat_turn: the session ended while the AI was answering
 //   18  500     (save failed)            store_chat_turn errored on an unkeyed turn
 jest.mock('../src/lib/supabase', () => require('./helpers/supabase-mock').makeSupabaseMock());
@@ -40,7 +46,6 @@ const express = require('express');
 const { __mock: m, supabase: sb } = require('../src/lib/supabase');
 const { STORE_FN_ABSENT } = require('./helpers/supabase-mock');
 const { clearSettingsCache } = require('../src/lib/settings');
-const usage = require('../src/lib/usage');
 const turnIdem = require('../src/lib/turn-idempotency');
 
 const app = express();
@@ -55,7 +60,6 @@ let ple, caller, reserveOk, over;
 beforeEach(() => {
   m.reset();
   clearSettingsCache();
-  usage._resetCaches();
   turnIdem._resetLogThrottle();
   mockRimplChat.mockReset();
   jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -123,25 +127,80 @@ test.each(REFUSALS)('%s: same HTTP status with stream:true and streaming on, pla
   expect(mockRimplChat).not.toHaveBeenCalled();
 });
 
+const { THINKING_GRACE_MS } = require('../src/routes/ples');
 const rimplErr = (status, code, extra = {}) => Object.assign(new Error(`RIMPL /chat error: ${status}`), { status, code, ...extra });
+// rimpl-client's own error when rimpl cannot be reached at all (undici's fetch).
+const unreachable = () => Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) });
+const sse = (text) => text.split('\n\n').filter(Boolean).map((b) => ({ event: /^event: (.+)$/m.exec(b)?.[1], data: JSON.parse(/^data: (.+)$/m.exec(b)?.[1]) }));
+const after = (ms, settle) => new Promise((resolve, reject) => setTimeout(() => {
+  const v = settle();
+  return v instanceof Error ? reject(v) : resolve(v);
+}, ms));
+
+// rimpl's admission refusals (#13–#16 above), each as rimpl-client reports it: [label, status, code, error, Retry-After].
+const RIMPL_REFUSALS = [
+  ['403 transcript_limit_reached (rimpl 413)', 403, 'transcript_limit_reached', () => rimplErr(413, 'transcript_too_large'), undefined],
+  ['503 ai_unavailable (the on-prem tutor is down)', 503, 'ai_unavailable', () => rimplErr(503, 'ai_unavailable'), undefined],
+  ['503 ai_unavailable (local-only refused the provider)', 503, 'ai_unavailable', () => rimplErr(503, 'local_only_refused'), undefined],
+  ['503 ai_busy (rimpl queue_full)', 503, 'ai_busy', () => rimplErr(503, 'queue_full', { retryAfterMs: 20000 }), '20'],
+  ['502 rimpl_unavailable (rimpl 500)', 502, 'rimpl_unavailable', () => rimplErr(500), undefined],
+  ['502 rimpl_unavailable (rimpl unreachable)', 502, 'rimpl_unavailable', unreachable, undefined],
+];
+
+test("with rimpl's four admission refusal codes, the tables count the sixteen refusals the route returned on master", () => {
+  expect(new Set(RIMPL_REFUSALS.map(([, , code]) => code)).size).toBe(4);
+  expect(REFUSALS.length + new Set(RIMPL_REFUSALS.map(([, , code]) => code)).size).toBe(16);
+});
+
+describe.each(RIMPL_REFUSALS)('%s', (_label, status, code, error, retryAfter) => {
+  const turn = (extra) => {
+    mockRimplChat.mockImplementation(async () => { throw error(); });
+    m.state.caller = caller;
+    return request(app).post('/ples/ple1/message').set('Authorization', 'Bearer t')
+      .send({ message: 'first line for CAP?', language: 'en', ...extra });
+  };
+  test('not streamed: the same HTTP status and code as on master', async () => {
+    const r = await turn({});
+    expect(r.status).toBe(status);
+    expect(r.body.code).toBe(code);
+    expect(r.headers['retry-after']).toBe(retryAfter);
+  });
+  test('stream:true with streaming on: the same HTTP status, code and Retry-After, plain JSON, no event stream', async () => {
+    const r = await turn({ stream: true });
+    expect(r.status).toBe(status);
+    expect(r.headers['content-type']).toMatch(/application\/json/);
+    expect(r.headers['content-type']).not.toMatch(/event-stream/);
+    expect(r.body.code).toBe(code);
+    expect(r.headers['retry-after']).toBe(retryAfter);
+    if (retryAfter) expect(r.body.retry_after_s).toBe(Number(retryAfter));
+    expect(mockRimplChat).toHaveBeenCalledTimes(1);
+  });
+});
+
+// A failure decided once rimpl has held the turn past the grace — its model was answering — arrives on the open
+// stream as `done` with the status and body master sent; master's stream opened there only if rimpl had sent text.
+test('a rimpl failure after THINKING_GRACE_MS: status thinking, then `done` carrying the status and code', async () => {
+  mockRimplChat.mockImplementation(() => after(THINKING_GRACE_MS + 200, () => rimplErr(503, 'queue_full', { retryAfterMs: 20000 })));
+  m.state.caller = caller;
+  const r = await request(app).post('/ples/ple1/message').set('Authorization', 'Bearer t')
+    .send({ message: 'first line for CAP?', language: 'en', stream: true });
+  expect(r.headers['content-type']).toMatch(/text\/event-stream/);
+  const ev = sse(r.text);
+  expect(ev.map((e) => e.event)).toEqual(['status', 'done']);
+  expect(ev[1].data).toMatchObject({ status: 503, body: { code: 'ai_busy', retry_after_s: 20 } });
+});
+
+// #17–#18: the save failing after rimpl answered.
 const STORE_ERR = (error) => async (name) => (name === 'store_chat_turn' ? { data: null, error } : { data: true, error: null });
-const AFTER_ACCEPTANCE = [
-  ['403 transcript_limit_reached (rimpl 413)', 403, 'transcript_limit_reached', () => mockRimplChat.mockRejectedValue(rimplErr(413, 'transcript_too_large'))],
-  ['503 ai_unavailable', 503, 'ai_unavailable', () => mockRimplChat.mockRejectedValue(rimplErr(503, 'ai_unavailable'))],
-  ['503 ai_busy', 503, 'ai_busy', () => mockRimplChat.mockRejectedValue(rimplErr(503, 'queue_full', { retryAfterMs: 20000 }))],
-  ['502 rimpl_unavailable', 502, 'rimpl_unavailable', () => mockRimplChat.mockRejectedValue(rimplErr(500))],
+const AFTER_THE_REPLY = [
   ['409 ple_not_active (session ended mid-answer)', 409, 'ple_not_active', () => { sb.rpc = STORE_ERR({ code: 'CT409', message: 'ple_not_active' }); }],
   ['500 save failed', 500, undefined, () => { sb.rpc = STORE_ERR({ code: 'XX000', message: 'boom' }); }],
 ];
 const REPLY = { content: 'Amoxicillin 1 g tds (BTS, 2019).', refs: [], socratic_question: null, token_count: 20, input_tokens: 10, output_tokens: 10 };
 
-test('the table counts the six answers after acceptance', () => {
-  expect(AFTER_ACCEPTANCE).toHaveLength(6);
-});
-
-describe.each(AFTER_ACCEPTANCE)('%s', (_label, status, code, arrange) => {
-  const turn = (extra) => {
-    mockRimplChat.mockResolvedValue(REPLY);
+describe.each(AFTER_THE_REPLY)('%s', (_label, status, code, arrange) => {
+  const turn = (extra, replyAfterMs = 0) => {
+    mockRimplChat.mockImplementation(() => after(replyAfterMs, () => REPLY));
     arrange();
     m.state.caller = caller;
     return request(app).post('/ples/ple1/message').set('Authorization', 'Bearer t')
@@ -152,10 +211,16 @@ describe.each(AFTER_ACCEPTANCE)('%s', (_label, status, code, arrange) => {
     expect(r.status).toBe(status);
     expect(r.body.code).toBe(code);
   });
-  test('streamed: status thinking, then `done` carrying that status and code', async () => {
+  test('streamed, rimpl answered whole inside the grace: the same HTTP status, as on master', async () => {
     const r = await turn({ stream: true });
+    expect(r.status).toBe(status);
+    expect(r.headers['content-type']).toMatch(/application\/json/);
+    expect(r.body.code).toBe(code);
+  });
+  test('streamed, rimpl answered after the grace: status thinking, then `done` carrying that status and code', async () => {
+    const r = await turn({ stream: true }, THINKING_GRACE_MS + 200);
     expect(r.headers['content-type']).toMatch(/text\/event-stream/);
-    const ev = r.text.split('\n\n').filter(Boolean).map((b) => ({ event: /^event: (.+)$/m.exec(b)?.[1], data: JSON.parse(/^data: (.+)$/m.exec(b)?.[1]) }));
+    const ev = sse(r.text);
     expect(ev.map((e) => e.event)).toEqual(['status', 'done']);
     expect(ev[1].data.status).toBe(status);
     expect(ev[1].data.body.code).toBe(code);

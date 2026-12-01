@@ -18,7 +18,6 @@ let store, failKeys;
 beforeEach(() => {
   m.reset();
   settings.clearSettingsCache();
-  usage._resetCaches();
   store = {};
   failKeys = new Set();
   m.state.caller = { id: 'sa-1', role: 'superadmin', status: 'active' };
@@ -134,8 +133,7 @@ describe('settings cache (SETTINGS_CACHE_TTL_MS)', () => {
     const user = { id: 'doc1', usage_cost_usd: 0.4 };
     await settings.chatStreamingEnabled();   // the settings cache is warm
     expect((await usage.budgetState(user)).limit).toBe(0.5);
-    store.standard_usage_limit_usd = 0.3;
-    usage._resetCaches();                    // usage.js's own standard-limit cache, which this ticket leaves alone
+    store.standard_usage_limit_usd = 0.3;   // no cache to reset: the next read sees it (tests/budget-fresh-read.test.js)
     const b = await usage.budgetState(user);
     expect(b.limit).toBe(0.3);
     expect(b.over).toBe(true);

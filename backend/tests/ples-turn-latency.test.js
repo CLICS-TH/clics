@@ -9,7 +9,8 @@
 // Round trips in series before the model call, warm caches (a session's second turn):
 //                             before #547                             after
 //   unkeyed  verifyJwt 2, PLE, history, patient ref, transcript   verifyJwt 2, {PLE ‖ history ‖ patient ref
-//            cap, reservation, 4 settings = 11                     ‖ settings}, reservation = 4
+//            cap, reservation, 4 settings = 11                     ‖ settings ‖ budget}, reservation = 4
+// The budget limits are never cached (lib/usage.js): they ride in the parallel read, not a trip of their own.
 //   keyed    + replay 3 (PLE, stored turn, claim) + claim 2 = 16  + replay 1 (in parallel) + claim 2 = 7
 // The threshold is half the before figure: the code before this change fails it, the code after passes.
 jest.mock('../src/lib/supabase', () => require('./helpers/supabase-mock').makeSupabaseMock());
@@ -21,7 +22,6 @@ const express = require('express');
 const { performance } = require('node:perf_hooks');
 const { __mock: m, supabase: sb } = require('../src/lib/supabase');
 const { STORE_FN_ABSENT } = require('./helpers/supabase-mock');
-const usage = require('../src/lib/usage');
 const settings = require('../src/lib/settings');
 
 const D = 80;   // ms per round trip
@@ -38,7 +38,6 @@ let modelAskedAt;
 beforeEach(() => {
   m.reset();
   settings.clearSettingsCache();
-  usage._resetCaches();
   mockRimplChat.mockReset();
   m.state.caller = { id: 'doc1', role: 'physician', status: 'active', consented_at: '2026-06-07T00:00:00Z', usage_limit_usd: 0.5, usage_cost_usd: 0 };
   m.state.resolve = (table, kind) => {

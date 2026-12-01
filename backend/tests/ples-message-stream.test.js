@@ -42,6 +42,13 @@ const streams = (events, result) => async ({ onEvent }) => {
   if (result instanceof Error) throw result;
   return result;
 };
+// The same double, answering only after the route's thinking grace, as a real rescue turn does (its model
+// call takes seconds).
+const { THINKING_GRACE_MS } = require('../src/routes/ples');
+const slow = (impl) => async (args) => {
+  await new Promise((r) => setTimeout(r, THINKING_GRACE_MS + 100));
+  return impl(args);
+};
 function parseSse(text) {
   return text.split('\n\n').filter(Boolean).map((b) => ({
     event: /^event: (.+)$/m.exec(b)?.[1],
@@ -81,7 +88,7 @@ describe('streamed physician turn (ples.js + lib/sse.js)', () => {
     expect(r.headers['content-type']).toMatch(/text\/event-stream/);
     const ev = parseSse(r.text);
     expect(ev.map((e) => e.event)).toEqual(['status', 'delta', 'delta', 'done']);
-    expect(ev[0].data).toEqual({ phase: 'thinking' });   // sent at acceptance, before rimpl says anything
+    expect(ev[0].data).toEqual({ phase: 'thinking' });   // the stream opens with it, before rimpl's first text
     expect(ev.slice(1, 3).map((e) => e.data.text).join('')).toBe('Amoxicillin 1 g tds (BTS, 2019).');
     const done = ev.at(-1).data;
     expect(done.status).toBe(200);
@@ -111,7 +118,7 @@ describe('streamed physician turn (ples.js + lib/sse.js)', () => {
   });
 
   test('a turn rimpl answers whole (a rescue turn): status, then done with the whole reply, no delta', async () => {
-    mockRimplChat.mockImplementation(streams([], body({ rescue: { rescuing: true } })));
+    mockRimplChat.mockImplementation(slow(streams([], body({ rescue: { rescuing: true } }))));
     const r = await send();
     expect(r.status).toBe(200);
     expect(r.headers['content-type']).toMatch(/text\/event-stream/);
@@ -135,7 +142,7 @@ describe('streamed physician turn (ples.js + lib/sse.js)', () => {
       ple: m.all('ples', 'update').map((q) => ({ payload: q.payload, eqs: q.eqs })),
       rpc: m.rpcCalls.filter(([n]) => n !== 'store_chat_turn'),
     });
-    mockRimplChat.mockImplementation(streams([], rescueTurn));
+    mockRimplChat.mockImplementation(slow(streams([], rescueTurn)));
     const streamed = await send();
     expect(parseSse(streamed.text).map((e) => e.event)).toEqual(['status', 'done']);
     const a = record();
@@ -193,13 +200,11 @@ describe('streamed physician turn (ples.js + lib/sse.js)', () => {
     expect(ex.metadata.shown_text).toBe('fixed');
   });
 
-  test('a failure before any text: `done` carries the usual status and code, and no exposure is recorded', async () => {
+  test('a failure before any text records no exposure', async () => {
     const busy = Object.assign(new Error('RIMPL /chat error: 503'), { status: 503, code: 'queue_full' });
     mockRimplChat.mockImplementation(streams([], busy));
     const r = await send();
-    const ev = parseSse(r.text);
-    expect(ev.map((e) => e.event)).toEqual(['status', 'done']);
-    expect(ev[1].data).toMatchObject({ status: 503, body: { code: 'ai_busy' } });
+    expect(r.status).toBe(503);
     expect(m.all('audit_log', 'insert').map((q) => q.payload).filter((p) => p.action === 'ple.stream_exposure')).toHaveLength(0);
   });
 });

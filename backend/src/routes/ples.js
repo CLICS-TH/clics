@@ -41,20 +41,25 @@ function requireConsent(req, res, next) {
 // starting a new session and sending further turns (strict, per-turn). Finalizing an open session
 // (/end) is intentionally NOT gated, so a session is never stranded and its evaluation still runs.
 async function requireBudget(req, res, next) {
-  try {
-    const b = await budgetState(req.user);
-    if (b.over) {
-      return res.status(403).json({
-        error: b.reason === 'tokens'
-          ? `AI usage limit reached (${b.tokenLimit.toLocaleString('en-US')} tokens). Contact an administrator.`
-          : `AI usage limit reached ($${b.limit.toFixed(2)}). Contact an administrator.`,
-        code: 'budget_exceeded', reason: b.reason,
-      });
-    }
-  } catch (e) {
-    console.error('[ples] budget check failed:', e.message); // fail-open: never block on a meter error
-  }
+  const b = await readBudget(req.user);
+  if (b?.over) return refuseOverBudget(res, b);
   next();
+}
+// budgetState, fail-open: null when the meter could not be read (never block on a meter error). Read
+// fresh on every request: lib/usage.js caches nothing.
+function readBudget(user) {
+  return budgetState(user).catch((e) => {
+    console.error('[ples] budget check failed:', e.message);
+    return null;
+  });
+}
+function refuseOverBudget(res, b) {
+  return res.status(403).json({
+    error: b.reason === 'tokens'
+      ? `AI usage limit reached (${b.tokenLimit.toLocaleString('en-US')} tokens). Contact an administrator.`
+      : `AI usage limit reached ($${b.limit.toFixed(2)}). Contact an administrator.`,
+    code: 'budget_exceeded', reason: b.reason,
+  });
 }
 
 // (toPassCols lives in services/ple-finalize — shared with the reconcile sweep.)
@@ -513,32 +518,52 @@ async function replayKeyedTurn(req, res, next) {
 // travels; a phase not listed here is dropped, and a phase already shown is not sent again.
 const STATUS_PHASES = new Set(['thinking']);
 
+// How long a streamed turn waits on rimpl before it shows "thinking". rimpl refuses a turn it cannot take
+// (queue_full, transcript_too_large, local_only_refused, rimpl unreachable) in plain JSON before its model
+// call starts: after de-identification and a settings read, so within milliseconds while retrieval is off
+// and no rescue assessment runs first. Inside this window that refusal still goes out as its HTTP status
+// (Retry-After included), exactly as before streaming was on by default. A failure rimpl decides later
+// (once a model call has started: the rescue classifier, a provider that hangs) arrives as `done` with the
+// same status and body. Short enough that a reply whose first chunk is two seconds away shows "thinking"
+// well before it.
+const THINKING_GRACE_MS = 300;
+
 // Send a message turn
-router.post('/:id/message', replayKeyedTurn, requireConsent, requireBudget, async (req, res) => {
-  // Streamed reply (lib/sse.js). The stream opens once the turn is accepted (after the budget reservation,
-  // the last check that can refuse), with `status {phase:'thinking'}`. Until then — and on every turn that
-  // never streams (setting off, no `stream` asked) — `out()` IS `res` and every answer below is the plain
-  // JSON it always was, so every refusal keeps its HTTP status. Once it has opened, `out()` turns the same
-  // status + body into the stream's final `done` event.
+router.post('/:id/message', replayKeyedTurn, requireConsent, async (req, res) => {
+  // Streamed reply (lib/sse.js). The stream opens with `status {phase:'thinking'}` once rimpl has held the
+  // turn for THINKING_GRACE_MS, or at rimpl's first event if that comes sooner. Until then — and on every
+  // turn that never streams (setting off, no `stream` asked) — `out()` IS `res` and every answer below is
+  // the plain JSON it always was, so every refusal keeps its HTTP status. Once it has opened, `out()` turns
+  // the same status + body into the stream's final `done` event.
   let sse = null;
   const out = () => (sse ? sse.out() : res);
+  // The budget check (requireBudget's, the first refusal after consent) is read here so it shares the round
+  // trip below instead of costing one of its own; it still refuses before anything else the handler checks.
+  const budgetRead = readBudget(req.user);
   const parsed = MessageSchema.safeParse(req.body);
-  if (!parsed.success) return out().status(400).json({ error: parsed.error.flatten() });
+  if (!parsed.success) {
+    const b = await budgetRead;
+    if (b?.over) return refuseOverBudget(res, b);
+    return out().status(400).json({ error: parsed.error.flatten() });
+  }
 
   // Everything the turn reads before the model call, in one round trip rather than one after another. The
   // results are used only after the ownership and status check, so each refusal below keeps its status,
-  // body and order. The settings are cached (lib/settings.js).
+  // body and order. The settings are cached (lib/settings.js); the budget is not (lib/usage.js).
   //   history: `id` too, so an orphaned question this request is about to replace (see the repair below)
   //     can be left out of what the AI is shown; rimpl still receives exactly { role, content }.
   //   pref: the physician's structured patient identifier — sent to RIMPL (on-prem) ONLY so it can scrub
   //     the name from the narrative before the cloud call (never forwarded to the cloud). Owner-scoped read.
   //   turn: the chat-turn settings (cap, streaming, artifacts, evidenceMarker, router).
-  const [{ data: ple }, { data: history }, { data: pref, error: prefErr }, turn] = await Promise.all([
+  //   budget: the caller's meter against both ceilings, read fresh; its limits also size the reservation.
+  const [{ data: ple }, { data: history }, { data: pref, error: prefErr }, turn, budget] = await Promise.all([
     fetchOwnedPle(req.params.id, req.user.id),
     supabase.from('messages').select('id, role, content').eq('ple_id', req.params.id).order('created_at'),
     supabase.from('ple_patient_refs').select('patient_ref').eq('ple_id', req.params.id).eq('physician_id', req.user.id).maybeSingle(),
     chatTurnSettings(),
+    budgetRead,
   ]);
+  if (budget?.over) return refuseOverBudget(res, budget);
   const { cap } = turn;
   if (!ple || ple.status !== 'active') return out().status(400).json({ error: 'PLE not active' });
   const turnKey = parsed.data.client_turn_id ?? null;
@@ -611,8 +636,11 @@ router.post('/:id/message', replayKeyedTurn, requireConsent, requireBudget, asyn
   // ATOMICALLY reserve this turn's estimated cost before the paid call — closes the parallel-turn
   // TOCTOU where concurrent turns all passed requireBudget's stale read before any spend landed.
   // Reconciled to the real cost on success; refunded on any failure below. The token ceiling rides
-  // on the same RPC so the two caps close the door atomically together.
-  const [limit, tokenLimit] = await Promise.all([effectiveLimit(req.user), effectiveTokenLimit(req.user)]);
+  // on the same RPC so the two caps close the door atomically together. The limits are this request's own
+  // fresh read (budget, above); only when that read failed are they asked for again here.
+  const [limit, tokenLimit] = budget
+    ? [budget.limit, budget.tokenLimit]
+    : await Promise.all([effectiveLimit(req.user), effectiveTokenLimit(req.user)]);
   const reservation = await reserveUsage(req.user.id, limit, RESERVE_ESTIMATE_USD, 'physician', tokenLimit);
   if (!reservation.ok) {
     await releaseClaim(); // refused before the AI was asked: free the slot
@@ -625,15 +653,19 @@ router.post('/:id/message', replayKeyedTurn, requireConsent, requireBudget, asyn
     });
   }
 
-  // Accepted: nothing below refuses with an HTTP status any more. A streamed turn shows "thinking" now,
-  // rather than when the model starts to write (or, with the router off, never): router on or off, tutor or
-  // rescue. A rescue turn, which rimpl answers whole, then arrives as `done` with the whole reply.
+  // Accepted here; rimpl can still refuse before its model call starts (see THINKING_GRACE_MS). A streamed
+  // turn shows "thinking" once rimpl has held it that long, rather than when the model starts to write (or,
+  // with the router off, never): router on or off, tutor or rescue. A rescue turn, which rimpl answers
+  // whole, then arrives as `done` with the whole reply. The stream is lazy (lib/sse.js): until it opens,
+  // `out()` is still `res`.
   const shownPhases = new Set();
-  if (parsed.data.stream === true && turn.streaming) {
-    sse = sseStream(res);
-    sse.send('status', { phase: 'thinking' });
-    shownPhases.add('thinking');
-  }
+  if (parsed.data.stream === true && turn.streaming) sse = sseStream(res);
+  const showPhase = (phase) => {
+    if (shownPhases.has(phase)) return;
+    shownPhases.add(phase);
+    sse.send('status', { phase });
+  };
+  const thinkingTimer = sse ? setTimeout(() => showPhase('thinking'), THINKING_GRACE_MS) : null;
   let onScreen = '';   // the streamed text the physician is looking at right now (cleared by `replace`)
 
   let rimplResponse;
@@ -659,26 +691,27 @@ router.post('/:id/message', replayKeyedTurn, requireConsent, requireBudget, asyn
       // activation, so the difference IS the number of rounds spent in rescue.
       rescue_rounds: Math.max(0, (ple.turn_count ?? 0) - (ple.rescue_exchanges_before ?? 0)),
       // Pieces of the reply go straight on to the physician: `delta` and `replace` as rimpl sent them,
-      // and `status` (the router's "thinking" phase) reduced to its known phase, once: the route already
-      // sent `thinking` at acceptance. Any other event name is not relayed — the stream to the physician
-      // is a whitelist like the final body.
+      // and `status` (the router's "thinking" phase) reduced to its known phase, once. rimpl's first event
+      // means it took the turn: the stream opens then with `thinking` if the grace has not already sent it.
+      // Any other event name is not relayed — the stream to the physician is a whitelist like the final body.
       stream: !!sse,
       onEvent: sse ? (name, data) => {
         if (name === 'delta') {
+          showPhase('thinking');
           if (typeof data?.text === 'string') onScreen += data.text;
           sse.send(name, data);
         } else if (name === 'replace') {
+          showPhase('thinking');
           onScreen = '';
           sse.send(name, data);
         } else if (name === 'status') {
-          if (STATUS_PHASES.has(data?.phase) && !shownPhases.has(data.phase)) {
-            shownPhases.add(data.phase);
-            sse.send('status', { phase: data.phase });
-          }
+          if (STATUS_PHASES.has(data?.phase)) showPhase(data.phase);
         }
       } : undefined,
     });
+    clearTimeout(thinkingTimer);
   } catch (err) {
+    clearTimeout(thinkingTimer);   // before any await below: a refusal inside the grace keeps its HTTP status
     // A streamed turn that failed after its first words: nothing is stored (there is no finished reply),
     // but the physician READ those words. Record what was shown, so the episode's record does not
     // silently differ from what the physician experienced. Never part of the scored transcript.
@@ -1386,3 +1419,4 @@ router.post('/:id/reflection', requireConsent, async (req, res) => {
 
 
 module.exports = router;
+module.exports.THINKING_GRACE_MS = THINKING_GRACE_MS;
