@@ -15,6 +15,7 @@ const reflection = require('../services/reflection');
 const acceptability = require('../lib/acceptability');
 const { creditSettings, getSetting, transcriptCap, chatTurnSettings } = require('../lib/settings');
 const { sseStream } = require('../lib/sse');
+const rimplAdmission = require('../lib/rimpl-admission');
 const { recordSupersededDraft, knownReason } = require('../services/superseded-draft');
 const { sanitizeMiddlewareFlags, recordMiddlewareFlags, latchDeepMode } = require('../services/middleware-flags');
 const { creditFor, creditTable } = require('../services/credit');
@@ -518,22 +519,19 @@ async function replayKeyedTurn(req, res, next) {
 // travels; a phase not listed here is dropped, and a phase already shown is not sent again.
 const STATUS_PHASES = new Set(['thinking']);
 
-// How long a streamed turn waits on rimpl before it shows "thinking". rimpl refuses a turn it cannot take
-// (queue_full, transcript_too_large, local_only_refused, rimpl unreachable) in plain JSON before its model
-// call starts: after de-identification and a settings read, so within milliseconds while retrieval is off
-// and no rescue assessment runs first. Inside this window that refusal still goes out as its HTTP status
-// (Retry-After included), exactly as before streaming was on by default. A failure rimpl decides later
-// (once a model call has started: the rescue classifier, a provider that hangs) arrives as `done` with the
-// same status and body. Short enough that a reply whose first chunk is two seconds away shows "thinking"
-// well before it.
-const THINKING_GRACE_MS = 300;
+// Only with an rimpl from before #547, which never sends `status accepted` (lib/rimpl-admission.js): how long a
+// streamed turn waits on it before showing "thinking" anyway, so a reply whose first chunk is two seconds away
+// still shows it well before. A refusal such an rimpl decides after this wait arrives as `done`. With a current
+// rimpl there is no timer: the stream opens on its admission event.
+const THINKING_FALLBACK_MS = 300;
 
 // Send a message turn
 router.post('/:id/message', replayKeyedTurn, requireConsent, async (req, res) => {
-  // Streamed reply (lib/sse.js). The stream opens with `status {phase:'thinking'}` once rimpl has held the
-  // turn for THINKING_GRACE_MS, or at rimpl's first event if that comes sooner. Until then — and on every
-  // turn that never streams (setting off, no `stream` asked) — `out()` IS `res` and every answer below is
-  // the plain JSON it always was, so every refusal keeps its HTTP status. Once it has opened, `out()` turns
+  // Streamed reply (lib/sse.js). The stream opens with `status {phase:'thinking'}` when rimpl admits the
+  // turn's model call (its `status accepted`), or at rimpl's first event of any kind if that comes first.
+  // Until then — and on every turn that never streams (setting off, no `stream` asked) — `out()` IS `res`
+  // and every answer below is the plain JSON it always was, so every refusal decided before the model call
+  // starts keeps its HTTP status, however long rimpl took to decide it. Once it has opened, `out()` turns
   // the same status + body into the stream's final `done` event.
   let sse = null;
   const out = () => (sse ? sse.out() : res);
@@ -653,11 +651,12 @@ router.post('/:id/message', replayKeyedTurn, requireConsent, async (req, res) =>
     });
   }
 
-  // Accepted here; rimpl can still refuse before its model call starts (see THINKING_GRACE_MS). A streamed
-  // turn shows "thinking" once rimpl has held it that long, rather than when the model starts to write (or,
-  // with the router off, never): router on or off, tutor or rescue. A rescue turn, which rimpl answers
-  // whole, then arrives as `done` with the whole reply. The stream is lazy (lib/sse.js): until it opens,
-  // `out()` is still `res`.
+  // Accepted here; rimpl can still refuse before its model call starts. A streamed turn shows "thinking" the
+  // moment rimpl admits that call (`status accepted`), rather than when the model starts to write (or, with
+  // the router off, never): router on or off, tutor or rescue. A rescue turn, which rimpl answers whole,
+  // then arrives as `done` with the whole reply. The stream is lazy (lib/sse.js): until it opens, `out()` is
+  // still `res`. Only once an older rimpl has been seen (lib/rimpl-admission.js) does a fallback timer show
+  // "thinking" as well.
   const shownPhases = new Set();
   if (parsed.data.stream === true && turn.streaming) sse = sseStream(res);
   const showPhase = (phase) => {
@@ -665,7 +664,9 @@ router.post('/:id/message', replayKeyedTurn, requireConsent, async (req, res) =>
     shownPhases.add(phase);
     sse.send('status', { phase });
   };
-  const thinkingTimer = sse ? setTimeout(() => showPhase('thinking'), THINKING_GRACE_MS) : null;
+  let admitted = false;   // rimpl sent `status accepted` on this turn
+  const thinkingTimer = sse && rimplAdmission.needsFallback()
+    ? setTimeout(() => showPhase('thinking'), THINKING_FALLBACK_MS) : null;
   let onScreen = '';   // the streamed text the physician is looking at right now (cleared by `replace`)
 
   let rimplResponse;
@@ -691,9 +692,10 @@ router.post('/:id/message', replayKeyedTurn, requireConsent, async (req, res) =>
       // activation, so the difference IS the number of rounds spent in rescue.
       rescue_rounds: Math.max(0, (ple.turn_count ?? 0) - (ple.rescue_exchanges_before ?? 0)),
       // Pieces of the reply go straight on to the physician: `delta` and `replace` as rimpl sent them,
-      // and `status` (the router's "thinking" phase) reduced to its known phase, once. rimpl's first event
-      // means it took the turn: the stream opens then with `thinking` if the grace has not already sent it.
-      // Any other event name is not relayed — the stream to the physician is a whitelist like the final body.
+      // and `status` (the router's "thinking" phase) reduced to its known phase, once. rimpl's
+      // `status accepted` (its model call admitted), or any first event from an older rimpl, means it took
+      // the turn: the stream opens then with `thinking`. `accepted` itself is not relayed, and no other
+      // event name is either — the stream to the physician is a whitelist like the final body.
       stream: !!sse,
       onEvent: sse ? (name, data) => {
         if (name === 'delta') {
@@ -704,14 +706,19 @@ router.post('/:id/message', replayKeyedTurn, requireConsent, async (req, res) =>
           showPhase('thinking');
           onScreen = '';
           sse.send(name, data);
+        } else if (name === 'status' && data?.phase === 'accepted') {
+          admitted = true;
+          rimplAdmission.sawAdmission();
+          showPhase('thinking');
         } else if (name === 'status') {
           if (STATUS_PHASES.has(data?.phase)) showPhase(data.phase);
         }
       } : undefined,
     });
     clearTimeout(thinkingTimer);
+    if (sse && !admitted) rimplAdmission.finishedWithoutAdmission();   // an rimpl from before #547
   } catch (err) {
-    clearTimeout(thinkingTimer);   // before any await below: a refusal inside the grace keeps its HTTP status
+    clearTimeout(thinkingTimer);   // before any await below: a refusal before the stream opened keeps its HTTP status
     // A streamed turn that failed after its first words: nothing is stored (there is no finished reply),
     // but the physician READ those words. Record what was shown, so the episode's record does not
     // silently differ from what the physician experienced. Never part of the scored transcript.
@@ -1419,4 +1426,4 @@ router.post('/:id/reflection', requireConsent, async (req, res) => {
 
 
 module.exports = router;
-module.exports.THINKING_GRACE_MS = THINKING_GRACE_MS;
+module.exports.THINKING_FALLBACK_MS = THINKING_FALLBACK_MS;

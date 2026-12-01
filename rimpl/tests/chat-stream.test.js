@@ -3,7 +3,9 @@
 // the status and the exact JSON body the non-streamed route would have sent.
 //
 // Load-bearing rules pinned here:
-//   * a RESCUE turn is never streamed (the physician must not watch an answer the rescue withholds);
+//   * a RESCUE turn's reply is never streamed (the physician must not watch an answer the rescue withholds);
+//     its `status accepted` (the admission event, sent from callAI's onStart) is pinned through the real
+//     provider runtime in chat-admission-event.test.js — this double never calls onStart;
 //   * a draft that was streamed and then replaced is reported back (superseded_draft) for the record;
 //   * a failure before any text keeps its plain status (503 + Retry-After), after text it becomes `done`;
 //   * a non-streamed request's body is unchanged (no superseded_* keys).
@@ -99,6 +101,7 @@ describe('streamed chat (chat.js + lib/sse.js)', () => {
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toMatch(/application\/json/);
     expect(callAI.mock.calls[0][0].onDelta).toBeUndefined();
+    expect(typeof callAI.mock.calls[0][0].onStart).toBe('function');   // the admission event still goes out
     expect(res.body).not.toHaveProperty('superseded_draft');
     expect(res.body.rescue).toBeTruthy();
   });
@@ -108,6 +111,7 @@ describe('streamed chat (chat.js + lib/sse.js)', () => {
     const res = await turn({ stream: false });
     expect(res.headers['content-type']).toMatch(/application\/json/);
     expect(callAI.mock.calls[0][0].onDelta).toBeUndefined();
+    expect(callAI.mock.calls[0][0].onStart).toBeUndefined();
     expect(res.body.content).toBe(GOOD);
     expect(res.body).not.toHaveProperty('superseded_draft');
     expect(res.body).not.toHaveProperty('superseded_reason');

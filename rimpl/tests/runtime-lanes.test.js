@@ -484,3 +484,46 @@ describe('retried attempts', () => {
     expect(await r.run(async () => first)).toBe(first);
   });
 });
+
+// `onStart` (#547): routes/chat.js sends a streamed turn's `status accepted` from it, and the backend keeps
+// the HTTP status of every refusal decided before it. So it must fire only once the call holds a slot.
+describe('onStart: called once, on admission, before the first attempt', () => {
+  test('a queued call: not while it waits; once its slot frees, before fn; once across retries', async () => {
+    const r = mkRunner({ maxConcurrency: 1, maxRetries: 2, isRetryable: () => true, lanes: { reserve: 0, maxQueue: { interactive: 4, background: 2 } } });
+    const holder = job(r, 'background');
+    await tick();
+    const order = [];
+    let n = 0;
+    const p = r.run(async () => { order.push('attempt'); n += 1; if (n < 2) throw new Error('503'); return 'ok'; },
+      { lane: 'interactive', onStart: () => order.push('start') });
+    await tick();
+    expect(order).toEqual([]);   // queued behind the holder: not admitted
+    holder.finish('done');
+    await expect(p).resolves.toBe('ok');
+    expect(order).toEqual(['start', 'attempt', 'attempt']);
+  });
+
+  test('refused by a full lane (queue_full): never called', async () => {
+    const r = mkRunner({ maxConcurrency: 1, lanes: { reserve: 0, maxQueue: { interactive: 0, background: 2 } } });
+    const holder = job(r, 'background');
+    await tick();
+    const onStart = jest.fn();
+    await expect(r.run(async () => 'x', { lane: 'interactive', onStart })).rejects.toBeInstanceOf(QueueFullError);
+    expect(onStart).not.toHaveBeenCalled();
+    holder.finish();
+  });
+
+  test('abandoned while queued, or aborted before its slot was taken: never called', async () => {
+    const r = mkRunner({ maxConcurrency: 1, lanes: { reserve: 0, maxQueue: { interactive: 4, background: 2 } } });
+    const holder = job(r, 'background');
+    await tick();
+    const ac = new AbortController();
+    const onStart = jest.fn();
+    const p = r.run(async () => 'x', { lane: 'interactive', signal: ac.signal, onStart });
+    ac.abort();
+    await expect(p).rejects.toBeInstanceOf(AbortError);
+    holder.finish();
+    await tick();
+    expect(onStart).not.toHaveBeenCalled();
+  });
+});

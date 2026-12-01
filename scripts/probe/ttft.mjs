@@ -5,8 +5,10 @@
 //   node scripts/probe/ttft.mjs [--turns 5] [--db-delay-ms 20] [--first-ms 1500] [--tokens 60] [--rate 30] [--router]
 //     HERMETIC (the default). One process: the real backend ples router on the shared supabase double
 //     (backend/tests/helpers/supabase-mock.js, every read, write, rpc and auth call delayed by --db-delay-ms),
-//     and the real RIMPL app with its AI seam (services/ai callAI) replaced by a fake provider that is silent
-//     for --first-ms, then sends --tokens pieces at --rate per second; RIMPL's supabase and RAG are stubbed.
+//     and the real RIMPL app with its AI seam (services/ai callAI) replaced by a fake provider that admits the
+//     call at once (as providers/runtime.js does with a free slot: `onStart`, so RIMPL sends `status accepted`),
+//     is silent for --first-ms, then sends --tokens pieces at --rate per second; RIMPL's supabase and RAG are
+//     stubbed.
 //     The backend reaches RIMPL over HTTP on 127.0.0.1, as in production. No network beyond 127.0.0.1, no
 //     database, no AI spend, no .env read. --router turns the chat router setting on (RIMPL then sends its own
 //     `status thinking`).
@@ -146,7 +148,8 @@ async function startHermetic(opts) {
 
   // RIMPL: the fake provider at the AI seam; supabase and RAG stubbed (as rimpl/tests/chat-stream.test.js does).
   const rreq = createRequire(path.join(ROOT, 'rimpl/package.json'));
-  const fakeCallAI = async ({ onDelta, onReasoning, signal }) => {
+  const fakeCallAI = async ({ onDelta, onReasoning, onStart, signal }) => {
+    onStart?.();
     await sleep(opts.firstMs);
     onReasoning?.();
     const pieces = Array.from({ length: opts.tokens }, (_, i) => (i === opts.tokens - 1 ? '(BTS, 2019).' : `word${i} `));

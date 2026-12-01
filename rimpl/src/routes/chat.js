@@ -60,8 +60,10 @@ const ChatSchema = z.object({
   rescue_rounds: z.number().int().min(0).default(0),
   already_qualified: z.boolean().default(false),
   // Stream the reply as server-sent events (lib/sse.js). Honoured on every turn EXCEPT a rescue turn,
-  // which is answered whole as before: its post-check may rewrite the reply, and a physician who had
-  // watched the first draft arrive would already have read the answer the rescue exists to withhold.
+  // whose reply is answered whole as before: its post-check may rewrite the reply, and a physician who had
+  // watched the first draft arrive would already have read the answer the rescue exists to withhold. A
+  // streamed rescue turn still gets the content-free `status accepted` once its model call is admitted, and
+  // its whole reply then comes as the `done` event.
   stream: z.boolean().default(false),
   // App setting `chat_router_enabled` (the backend forwards it; CCME mapping §2.1): true -> run the
   // fast/deep router (services/router.js) on this turn. Default false, and an older backend never sends
@@ -265,9 +267,10 @@ router.post('/', async (req, res) => {
   // Fires if the physician's client (or the backend's deadline) hangs up: a queued call leaves the
   // queue and an in-flight one is cancelled, so a turn nobody is waiting for stops holding the model.
   const signal = requestSignal(req, res);
-  // Set once the rescue decision is known (below). Until a first delta is sent the route answers in
-  // plain JSON, so every early failure keeps its usual status and body.
-  let sse = null;
+  // The event stream of a streamed request, set once the rescue decision is known (below). It opens lazily, on
+  // its first event, `status accepted`, sent when the turn's model call is admitted. Until then the route
+  // answers in plain JSON, so every refusal decided before the model call starts keeps its status and body.
+  let events = null;
 
   try {
     // De-identify ONCE, up front, under one shared registry (deidentifyTurn): PII must never leave
@@ -395,8 +398,10 @@ router.post('/', async (req, res) => {
     // tests/manifest-chat-policy.test.js holds the two equal.)
     const turnMaxTokens = deep ? CHAT_DEEP_MAX_TOKENS : CHAT_MAX_TOKENS;
 
-    // Streaming: known only now, because a rescue turn is never streamed (see the schema).
-    if (stream && !rescuing) sse = sseStream(res);
+    // Streaming: known only now, because a rescue turn's reply is never streamed (see the schema). `events`
+    // carries the admission event on every streamed turn; `sse`, the reply's own events, on a non-rescue one.
+    if (stream) events = sseStream(res);
+    const sse = rescuing ? null : events;
     let shown = false;   // text of the CURRENT call has reached the caller
     let contentStarted = false;   // ANY reply text has been streamed this turn (never reset, unlike `shown`)
     const onDelta = sse ? (t) => { shown = true; contentStarted = true; sse.send('delta', { text: t }); } : undefined;
@@ -410,9 +415,22 @@ router.post('/', async (req, res) => {
     const onReasoning = sse && router_enabled
       ? () => { if (statusSent || contentStarted) return; statusSent = true; sse.send('status', { phase: 'thinking' }); }
       : undefined;
+    // SSE `status` {phase:'accepted'}: sent ONCE, when the turn's model call is admitted to its provider's
+    // queue (providers/runtime.js run, `onStart`), right before the request goes out; router on or off,
+    // rescue or not. It carries nothing from the conversation. Every refusal rimpl decides before it (a
+    // de-identification failure, local-only refusing the provider, the size backstop, queue_full, an
+    // abort while queued; the rescue classifier's call runs before it too, and its failures never fail the
+    // turn) is still plain JSON with its status; the backend opens its own stream to the physician on this
+    // event, so those refusals keep their HTTP status there too. A failure once the call is under way (the
+    // provider down or erroring before its first chunk) arrives as `done`.
+    // Once only: the dormant chat fail-over admits a second call for the same turn.
+    let accepted = false;
+    const onStart = events
+      ? () => { if (accepted) return; accepted = true; events.send('status', { phase: 'accepted' }); }
+      : undefined;
 
     const firstCall =
-      await callAI({ purpose: 'chat', systemPrompt, messages, maxTokens: turnMaxTokens, signal, onDelta,
+      await callAI({ purpose: 'chat', systemPrompt, messages, maxTokens: turnMaxTokens, signal, onDelta, ...(onStart ? { onStart } : {}),
         ...(tierApplied ? { thinking: deep } : {}), ...(onReasoning ? { onReasoning } : {}) });
     let { text, tokenCount, inputTokens, outputTokens, provider, model, failed_over_from } = firstCall;
     // Was the tier honoured by the provider that ANSWERED? Normally the one asked above — but not after
@@ -633,7 +651,7 @@ router.post('/', async (req, res) => {
     }
 
     const evidenceLevel = evidence_marker && !rescuing ? extractEvidenceLevel(text) : null;
-    (sse ? sse.out() : res).json({
+    (events ? events.out() : res).json({
       content: text,
       refs: extractReferences(text),
       socratic_question: extractSocraticQuestion(text),
@@ -710,7 +728,7 @@ router.post('/', async (req, res) => {
     // 503 queue_full (+ Retry-After) / 499 client gone / 413 transcript_too_large / else this 500.
     // Once a stream is open the error becomes its final event, with the status and body it would
     // have had (lib/sse.js out()).
-    const out = sse ? sse.out() : res;
+    const out = events ? events.out() : res;
     // Local-only mode (ADR 0012): the on-prem tutor being down fails CLOSED with its own code, never a
     // generic 500 and never a fail-over (services/ai.js refuses a commercial target). The backend reads
     // `ai_unavailable` as "nothing stored, nothing charged, keep the typed text". Mode off: unchanged.
@@ -718,7 +736,7 @@ router.post('/', async (req, res) => {
       return out.status(503).json({ error: 'AI temporarily unavailable. Your session is saved.', code: 'ai_unavailable' });
     }
     sendAiError(out, err, 'AI service temporarily unavailable. Please try again.');
-    if (sse?.open && isAborted(err) && !res.writableEnded) res.end();
+    if (events?.open && isAborted(err) && !res.writableEnded) res.end();
   }
 });
 

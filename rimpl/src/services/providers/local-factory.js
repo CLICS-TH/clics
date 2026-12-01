@@ -533,8 +533,10 @@ function createLocalProvider({
   // `onDelta(text)` (optional) streams the reply — see httpStream. The resolved result is unchanged.
   // `thinking` (optional) — see THINKING_STYLES above. `onReasoning()` (optional, streamed calls only)
   // is called ONCE, with nothing, when the reply's reasoning starts arriving — so a caller can show
-  // "thinking…" without ever receiving the reasoning itself.
-  async function call({ systemPrompt, messages, maxTokens = 1500, temperature, purpose, signal, onDelta, thinking, onReasoning }) {
+  // "thinking…" without ever receiving the reasoning itself. `onStart()` (optional) is called once when the
+  // call is admitted to its lane, after the size backstop below and right before the request goes out
+  // (runtime.js run).
+  async function call({ systemPrompt, messages, maxTokens = 1500, temperature, purpose, signal, onDelta, thinking, onReasoning, onStart }) {
     const { baseUrl, model, apiKey, timeoutMs, numCtx, maxPromptTokens, thinkPreopened } = cfg();
     if (!baseUrl) throw new Error(`${envPrefix}BASE_URL is not set (AI_PROVIDER=${name} requires it)`);
     if (!model) throw new Error(`${envPrefix}MODEL is not set (AI_PROVIDER=${name} requires it)`);
@@ -680,7 +682,7 @@ function createLocalProvider({
         // returns exactly the shape it always did.
         ...(body.max_tokens !== maxTokens ? { maxTokens: body.max_tokens } : {}),
       };
-    }, { lane: laneFor(purpose), signal });
+    }, { lane: laneFor(purpose), signal, onStart });
   }
 
   /**
