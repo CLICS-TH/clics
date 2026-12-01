@@ -655,8 +655,8 @@ Loose ends a successor inherits, most urgent first:
   given name beside it; next to a masked given name any word off a short clinical allowlist is masked
   since #224 / #238, and the `แซ่` clan-surname class is masked verbatim as of
   2026-06-22 — see `rimpl/src/services/pii-filter.js`).
-- **#12b full i18n** — only the *label hierarchy* exists (`BiLabel`/`.bi`); there is **no i18n system**
-  (a ไทย/EN toggle showing one language at a time, hundreds of strings). Deferred; needs a real i18n layer.
+- **#12b full i18n** — done for the audit-dashboard in #551 (`lib/i18n/`, one language at a time, switch in the
+  profile menu). The Portal still has only the *label hierarchy* (`.bi`); its turn is #550.
 - **Per-council usage billing is a branch, not a feature.** `feat/council-billing-thai-caching`
   carries the `council_usage` table + `increment_council_usage`, `council_id` threaded through the
   spend paths, and `GET /admin/council-usage` — but **the migration has never been applied** and the

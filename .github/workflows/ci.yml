@@ -400,7 +400,8 @@ jobs:
   #   * --check fails if a generated file (or a copied screenshot) is behind its source, so the
   #     committed copy can never drift from the markdown;
   #   * verify-labels greps every UI label the manual quotes VERBATIM against the real front-end
-  #     source, so a renamed button turns the manual red instead of quietly lying to a physician;
+  #     source (the dashboard manual per language, against its dictionary), so a renamed button
+  #     turns the manual red instead of quietly lying to a physician;
   #   * prose-audit compares the Thai and English halves — block shape, callout SEVERITY and
   #     terminology. A `warn` translated as a `note` is a severity change no reader can see and no
   #     rendering gate can catch, and it is the likeliest defect in a bilingual document.
