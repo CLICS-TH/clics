@@ -18,7 +18,7 @@ function clearChatTurnState() {
 }
 window.clearChatTurnState = clearChatTurnState;
 
-// Display prefs (theme, view, manual language) survive the wipe, mirroring the portal's ?logout=1
+// Display prefs (theme, view, language) survive the wipe, mirroring the portal's ?logout=1
 // handler: ending a session shouldn't reset a dark-mode user to light.
 function clearPortalSession() {
   clearChatTurnState();
