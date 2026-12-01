@@ -1,6 +1,8 @@
 import { clearSession } from '@/lib/auth';
 import { common } from '@/lib/i18n/messages/common';
 import { tNow } from '@/lib/i18n/use-t';
+import { langSnapshot } from '@/lib/i18n/lang';
+import { localizeServerMessage } from '@/lib/server-message';
 import { stripBasePath } from '@/lib/base-path';
 import { PORTAL } from '@/lib/portal';
 
@@ -9,6 +11,10 @@ const BASE = process.env.NEXT_PUBLIC_API_URL || '/api';
 
 // Errors this client words itself, in the language on screen when the call fails (tNow: event time, never render).
 const E = common.apiError;
+
+// The backend's own error text, which may be one stacked "Thai / English" string: the half on screen.
+const serverMessage = (text: string) => localizeServerMessage(text, langNow());
+const langNow = () => (typeof document === 'undefined' ? 'th' : langSnapshot());
 
 export function getToken(): string | null {
   if (typeof window === 'undefined') return null;
@@ -91,7 +97,9 @@ export async function apiFetch<T>(path: string, options: RequestInit & { timeout
       unreadableBody: true,
     } as unknown as T;
   }
-  if (httpStatus && typeof body === 'object' && !Array.isArray(body)) return { ...body, httpStatus } as T;
+  if (httpStatus && typeof body === 'object' && !Array.isArray(body)) {
+    return { ...body, ...(typeof body.error === 'string' ? { error: serverMessage(body.error) } : {}), httpStatus } as T;
+  }
   return body as T;
 }
 
@@ -109,7 +117,7 @@ export async function apiDownload(path: string, filename: string): Promise<{ err
   if (!res.ok) {
     // The backend's own {error} says why (the booth export's 503: the audit-log row could not be written).
     const reason = await res.json().then((b) => (typeof b?.error === 'string' ? b.error : ''), () => '');
-    return { error: reason || tNow(E.downloadFailed, { status: res.status }) };
+    return { error: serverMessage(reason) || tNow(E.downloadFailed, { status: res.status }) };
   }
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);

@@ -45,7 +45,7 @@ rather than rendering it as nothing.
 | Syntax | Renders as |
 |---|---|
 | `## section-id \| Section title` | A section. **Ids must match across languages, in the same order** — the build fails otherwise, because the language toggle keys on them |
-| `[[จบและส่ง / End]]` | A UI label quoted **verbatim** from the product |
+| `[[จบและส่ง / End]]` | A UI label quoted **verbatim** from the product. The Portal stacks both languages, so the physician manual quotes the pair; the audit-dashboard shows one language at a time, so `auditor.th.md` quotes the Thai label (`[[ส่งคะแนน]]`) and `auditor.en.md` the English one (`[[Submit score]]`) |
 | `[[~ ยกเลิก / Cancel]]` | The same, marked as a *secondary* control |
 | `::: note` / `::: tip` / `::: warn` … `:::` | A callout. The kind is shown as a word, not only a colour |
 | `> text` | A lead paragraph |
@@ -56,8 +56,9 @@ rather than rendering it as nothing.
 ## The two rules that keep it from going stale
 
 **1. Quoted labels are verbatim, and checked.** `scripts/manuals/verify-labels.mjs` greps every
-`[[label]]` — in both languages — against the real front-end source. Rename a button and the manual
-goes red. This is the check the previous manuals did not have, which is how they ended up two months
+`[[label]]` — in both languages — against the real front-end source; for the auditor manual, each copy
+against its own side (`th` or `en`) of the dashboard dictionary, `audit-dashboard/lib/i18n/messages/`.
+Rename a button and the manual goes red. This is the check the previous manuals did not have, which is how they ended up two months
 behind the product with no signal at all.
 
 **2. Generated files are checked for freshness.** `build.mjs --check` fails if any target, or any
