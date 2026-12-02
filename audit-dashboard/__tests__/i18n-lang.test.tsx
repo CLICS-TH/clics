@@ -1,6 +1,8 @@
 // The interface language (lib/i18n): the store on <html lang>, the pre-paint snippet, the dictionary reader,
 // the label component and the profile menu's switch. The manual page's own buttons drive the same store
 // (__tests__/manual.test.tsx).
+import fs from 'fs';
+import path from 'path';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { BiLabel } from '@/components/BiLabel';
 import { LangReady } from '@/components/LangReady';
@@ -41,6 +43,57 @@ describe('LANG_BOOT, the pre-paint snippet (the real string)', () => {
     boot();
     expect(root().getAttribute('lang')).toBeNull();
     expect(root().hasAttribute(PENDING_ATTR)).toBe(false);
+  });
+
+  // The tab title and the description are the snippet's to write, before the first paint: the server sends
+  // neither, so an English reader never has a Thai title and the page never has two descriptions.
+  describe('the tab title and the description', () => {
+    const descriptions = () => [...document.querySelectorAll('meta[name="description"]')].map((m) => m.getAttribute('content'));
+    beforeEach(() => {
+      document.title = '';
+      document.querySelectorAll('meta[name="description"]').forEach((m) => m.remove());
+    });
+
+    it('clics_lang=en: English, with one description', () => {
+      localStorage.setItem(LANG_KEY, 'en');
+      boot();
+      expect(document.title).toBe(shell.metaTitle.en);
+      expect(descriptions()).toEqual([shell.metaDescription.en]);
+    });
+
+    it('nothing stored, clics_lang=th, or storage refused: Thai, with one description', () => {
+      boot();
+      expect(document.title).toBe(shell.metaTitle.th);
+      expect(descriptions()).toEqual([shell.metaDescription.th]);
+      localStorage.setItem(LANG_KEY, 'th');
+      boot();
+      expect(descriptions()).toEqual([shell.metaDescription.th]);
+      const refused = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('storage is off'); });
+      document.title = '';
+      boot();
+      refused.mockRestore();
+      expect(document.title).toBe(shell.metaTitle.th);
+      expect(descriptions()).toEqual([shell.metaDescription.th]);
+    });
+
+    it('a description already in the head is rewritten, not joined by a second', () => {
+      const meta = document.createElement('meta');
+      meta.setAttribute('name', 'description');
+      meta.setAttribute('content', shell.metaDescription.th);
+      document.head.append(meta);
+      localStorage.setItem(LANG_KEY, 'en');
+      boot();
+      expect(descriptions()).toEqual([shell.metaDescription.en]);
+    });
+
+    it('the server writes neither: app/layout.tsx exports no title and no description', () => {
+      // Read from the source: a title in `metadata` is Thai in the HTML, and React writes it again on hydration.
+      const src = fs.readFileSync(path.join(__dirname, '..', 'app', 'layout.tsx'), 'utf8');
+      const block = /export const metadata: Metadata = \{([\s\S]*?)\};/.exec(src);
+      expect(block).not.toBeNull();
+      expect(block?.[1]).not.toMatch(/\b(title|description)\b/);
+      expect(src).not.toMatch(/generateMetadata/);
+    });
   });
 
   it('carries the manual-era key over once, when clics_lang is absent', () => {

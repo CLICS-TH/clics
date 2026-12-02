@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { THEME_BOOT } from "@/lib/theme";
 import { LANG_BOOT } from "@/lib/i18n/lang";
-import { shell } from "@/lib/i18n/messages/shell";
 import { LangReady } from "@/components/LangReady";
 import { DocumentMeta } from "@/components/DocumentMeta";
 import { ViewportProvider } from "@/components/ViewportProvider";
@@ -101,12 +100,12 @@ const notoSerifThai = localFont({
   ],
 });
 
-export const metadata: Metadata = {
-  // The server cannot read the stored language, so it writes the Thai pair, as it renders the page in Thai.
-  // components/DocumentMeta.tsx rewrites both for the language on screen, on load and on a switch.
-  title: shell.metaTitle.th,
-  description: shell.metaDescription.th,
-};
+// No `title` and no `description` here, on purpose. The server cannot read the stored language, so anything it
+// wrote would be Thai: an English reader's tab would say so until the scripts ran, and React puts a title it
+// owns back to Thai when it hydrates, with a second description beside the rewritten one. LANG_BOOT
+// (lib/i18n/lang.ts) writes both before the first paint, in the reader's language, and
+// components/DocumentMeta.tsx follows a later switch. __tests__/i18n-lang.test.tsx fails if either returns here.
+export const metadata: Metadata = {};
 
 // viewportFit:'cover' is required for the env(safe-area-inset-*) used by the responsive primitives
 // (globals.css) to be non-zero on notched / home-indicator devices (tablets auditors may use).

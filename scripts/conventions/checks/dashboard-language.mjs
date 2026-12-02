@@ -21,6 +21,8 @@ export function thaiRange() {
 }
 const hasThai = (s) => new RegExp(`[${thaiRange()}]`).test(s);
 
+// The sentences the server writes into the fixture bodies (serverWritten, below).
+const SERVER_WRITTEN = serverWritten([FIXTURES, SCORED_FIXTURES]);
 const LANG_KEY = 'clics_lang';
 const LEGACY_KEY = 'clics_manual_lang';
 const SHELL = '[data-sidebar], button[data-shell-expand]';
@@ -160,11 +162,16 @@ function initScript({ lang, key, record, range }) {
   try { if (lang) localStorage.setItem(key, lang); } catch { /* storage off: the page stays Thai */ }
   if (!record) return;
   const THAI = new RegExp(`[${range}]`);
-  const rec = (window.__langRec = { frames: 0, thai: [], stop: false });
+  const rec = (window.__langRec = { frames: 0, thai: [], titles: [], stop: false });
   const seen = new Set();
   const shown = (el) => el.checkVisibility({ checkVisibilityCSS: true, visibilityProperty: true });
+  // Every title the tab has had, from the first one the parser saw: read on each change to the document, so a
+  // title that is right only once scripts have run is recorded as it was before.
+  const title = () => { const t = document.title; if (t && rec.titles[rec.titles.length - 1] !== t) rec.titles.push(t); };
+  new MutationObserver(title).observe(document, { childList: true, subtree: true, characterData: true });
   const tick = () => {
     if (rec.stop) return;
+    title();
     if (document.body) {
       rec.frames++;
       const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -182,6 +189,51 @@ function initScript({ lang, key, record, range }) {
   requestAnimationFrame(tick);
 }
 
+// The tab title and the page description of a reader of `lang`. `titles` is every title the tab has had since
+// the document began, `descriptions` the content of each meta[name=description] once the page has settled. An
+// English reader's title is never Thai, not even before scripts run; a Thai reader's is Thai; and the page
+// has exactly one description, in that language. Returns what fails.
+export function metaFindings(lang, { titles, descriptions }) {
+  const out = [];
+  const wrong = (s) => (lang === 'en' ? hasThai(s) : !hasThai(s));
+  if (!titles.length) out.push('the tab has no title');
+  const bad = titles.filter(wrong);
+  if (bad.length) out.push(`the tab title was "${bad[0]}" while loading in ${lang === 'en' ? 'English' : 'Thai'} (titles in order: ${titles.map((t) => `"${t}"`).join(' -> ')})`);
+  if (descriptions.length !== 1) out.push(`${descriptions.length} meta[name=description] tags, not one: ${descriptions.map((d) => `"${d}"`).join(', ')}`);
+  else if (wrong(descriptions[0])) out.push(`the description is not in ${lang === 'en' ? 'English' : 'Thai'}: "${descriptions[0]}"`);
+  return out;
+}
+const readDescriptions = () => [...document.querySelectorAll('meta[name="description"]')].map((m) => m.getAttribute('content') || '');
+
+// Text the server writes, as the fixtures carry it: every `warning`, `error`, `why`, `interpretation` and
+// `inter_auditor_note` string of a body, and an embedding probe's `reason`. It is interface text.
+export function serverWritten(body, out = new Set(), key = '') {
+  if (Array.isArray(body)) for (const v of body) serverWritten(v, out, key);
+  else if (body && typeof body === 'object') {
+    for (const [k, v] of Object.entries(body)) {
+      if (typeof v === 'string' && v.trim().length >= 12 && (/^(warning|error|why|interpretation|inter_auditor_note)$/.test(k) || (k === 'reason' && key === 'embedding'))) out.add(v.trim());
+      else serverWritten(v, out, k);
+    }
+  }
+  return [...out];
+}
+
+// Runs in the page: the content marker (data-content) on text the server wrote. The marker is what the scans
+// below skip, so it belongs on stored content only (a name, a note someone typed). Reports each marked element
+// that holds one of `sentences`, or a part of one long enough to be its wording.
+export function markedServerText(sentences) {
+  const out = new Set();
+  for (const el of document.querySelectorAll('[data-content]')) {
+    const text = (el.textContent || '').trim().replace(/\s+/g, ' ');
+    if (!text) continue;
+    for (const s of sentences) {
+      const flat = s.replace(/\s+/g, ' ');
+      if (text.includes(flat) || (text.length >= 12 && flat.includes(text))) out.add(text.slice(0, 80));
+    }
+  }
+  return [...out];
+}
+
 // Runs in the page: what a reader of the other language would meet. mode 'en' reports any Thai-script character;
 // mode 'th' reports a stacked pair: both languages of one label drawn together. It reads visible text nodes, the
 // aria-label, title, placeholder and alt of visible elements, the value of visible text fields, and every option
@@ -191,10 +243,11 @@ function initScript({ lang, key, record, range }) {
 //
 // A stacked pair has three shapes, each one the dashboard drew before it had one language at a time:
 //   - one string, `<Thai> / <Latin word>` or the reverse;
-//   - text nodes of one element, one in Thai alone and the next in Latin words alone (or the reverse), with only
+//   - text nodes of one element, one in Thai and the next in Latin words alone (or the reverse), with only
 //     a "/" or "·" node between them: what React draws for `{a.th} · {a.en}`;
 //   - a Thai text node followed at once by a child element that holds Latin words alone: `{th}<span>{en}</span>`,
-//     the old BiLabel.
+//     the old BiLabel and the old DomainScorer note.
+// The Thai side is any text that holds Thai script, Latin terms and all ("หลักฐานใน transcript ของ PLE นี้").
 // A single string around " · " is not read as a pair: one Thai sentence lists values that way ("8 รอบ · 5200
 // tokens"), and nothing in the string tells the two apart.
 export function scanPage(mode, range) {
@@ -225,7 +278,9 @@ export function scanPage(mode, range) {
     }
   }
   if (mode === 'th') {
-    const oneLang = (s) => (THAI.test(s) ? (WORD.test(s) ? null : 'th') : WORD.test(s) ? 'en' : null);
+    // Which language a piece of text is. Thai is anything that holds Thai script: a Thai sentence names Latin
+    // terms (transcript, PLE, PIS-7) and is Thai all the same. English is Latin words with no Thai at all.
+    const oneLang = (s) => (THAI.test(s) ? 'th' : WORD.test(s) ? 'en' : null);
     for (const el of document.body.querySelectorAll('*')) {
       if (dead(el) || stored(el) || el.tagName === 'TEXTAREA') continue;
       const kids = [...el.childNodes].filter((n) => n.nodeType !== Node.COMMENT_NODE && !(n.nodeType === Node.TEXT_NODE && !n.nodeValue.trim()));
@@ -332,6 +387,7 @@ export const checks = {
     walkApi(dashboard, state);
     const all = await pages();
     const offenders = [];
+    if (SERVER_WRITTEN.length < 20) throw new Error(`the fixtures hold ${SERVER_WRITTEN.length} server-written sentence(s): the content-marker read has too little to look for`);
     // The stub answers one kind of body at a time, so the walk goes kind by kind, several pages at once.
     const passes = [
       ['empty', all.filter((p) => !p.data), [1280]],
@@ -362,6 +418,8 @@ export const checks = {
               await quiet();
               const at = await page.evaluate(() => ({ path: location.pathname, lang: document.documentElement.getAttribute('lang'), crashed: !!document.querySelector('[data-route-error]') }));
               found = (await scanProven(page, lang, view)).map((t) => (lang === 'en' ? `Thai: ${t}` : `stacked pair: ${t}`));
+              // Server-written text is interface text: marked as stored content, the scan above would skip it.
+              if (data !== 'empty') found.push(...(await page.evaluate(markedServerText, SERVER_WRITTEN)).map((t) => `content marker on server-written text: ${t}`));
               if (p.shell && !at.path.endsWith(p.path)) found.push(`landed on ${at.path}`);
               if (at.lang !== lang) found.push(`<html lang="${at.lang}">`);
               if (at.crashed) found.push('the page crashed into its error boundary');
@@ -458,8 +516,10 @@ export const checks = {
         const s = await page.evaluate(() => {
           const rec = window.__langRec;
           rec.stop = true;
-          return { lang: document.documentElement.getAttribute('lang'), frames: rec.frames, thai: rec.thai, pending: document.documentElement.hasAttribute('data-lang-pending'), bodyShown: getComputedStyle(document.body).visibility !== 'hidden' };
+          return { lang: document.documentElement.getAttribute('lang'), frames: rec.frames, thai: rec.thai, titles: rec.titles, pending: document.documentElement.hasAttribute('data-lang-pending'), bodyShown: getComputedStyle(document.body).visibility !== 'hidden' };
         });
+        // The tab title from the first one the document had, and the description: English, and one of it.
+        for (const f of metaFindings('en', { titles: s.titles, descriptions: await page.evaluate(readDescriptions) })) broken.push(`${p.route}: ${f}`);
         if (s.lang !== 'en') broken.push(`${p.route}: stored English, <html lang="${s.lang}">`);
         if (s.frames < 5) broken.push(`${p.route}: the frame recorder saw ${s.frames} frame(s); it cannot vouch for the load`);
         if (s.pending || !s.bodyShown) broken.push(`${p.route}: the page is still hidden 1 s after load (data-lang-pending)`);
@@ -474,9 +534,12 @@ export const checks = {
     for (const p of [all.find((x) => x.route === '/home'), all.find((x) => x.route === '/manual (signed out)')]) {
       const page = await openPage(dashboard, p);
       const hits = watchConsole(page);
+      await page.context().addInitScript(initScript, { lang: null, key: LANG_KEY, record: true, range: thaiRange() });
       await page.reload({ waitUntil: 'load' });
       await settle(800);
       if ((await htmlLang(page)) !== 'th') broken.push(`${p.route}: nothing stored, <html lang="${await htmlLang(page)}">`);
+      const meta = await page.evaluate(() => ({ titles: window.__langRec.titles, descriptions: [...document.querySelectorAll('meta[name="description"]')].map((m) => m.getAttribute('content') || '') }));
+      for (const f of metaFindings('th', meta)) broken.push(`${p.route}: ${f}`);
       if (hits.length) broken.push(`${p.route}: hydration warning in Thai: ${hits[0]}`);
       if (p.shell) await page.locator('[data-profile-menu] button[aria-expanded]').click();
       // The signed-in page switches in the profile menu, the manual with its own language buttons: one store.

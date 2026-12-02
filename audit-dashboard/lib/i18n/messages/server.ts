@@ -9,11 +9,11 @@ export const server = {
   // backend/src/services/retention.js IDENTITY_TARGETS, by `table`
   retentionTarget: {
     oauth_identities: {
-      th: 'คลังข้อมูลระบุตัวตนในองค์กร: ชื่อจริง อีเมล และรหัสผู้ให้บริการที่เข้ารหัสไว้ เมื่อปิดการศึกษาแล้ว ชุดข้อมูลวิจัยไม่ต้องใช้ข้อมูลนี้อีก',
+      th: 'คลังข้อมูลระบุตัวตนในองค์กร: ชื่อจริง อีเมล และรหัสผู้ให้บริการ ซึ่งเข้ารหัสไว้ทั้งหมด เมื่อปิดการศึกษาแล้ว ชุดข้อมูลวิจัยไม่ต้องใช้ข้อมูลนี้อีก',
       en: 'The on-prem identity vault: encrypted real name, email, and provider id. Nothing in the research dataset needs it once the study is closed.',
     },
     identity_verifications: {
-      th: 'เลขประจำตัวประชาชน (เข้ารหัสพร้อมดัชนีแบบปกปิด) และเลขใบอนุญาต เป็นตัวเชื่อมโยงที่แข็งแรงที่สุดที่มีอยู่ เอกสารชี้แจง CREC082 ข้อ 4 จึงเก็บแยกจากข้อมูลวิจัย เพื่อให้ลบออกได้โดยลำพัง',
+      th: 'เลขประจำตัวประชาชน (เข้ารหัสพร้อมดัชนีแบบปกปิด) และเลขใบอนุญาต เป็นตัวเชื่อมโยงที่ระบุตัวตนได้ชัดที่สุด ข้อ 4 ของหนังสือแสดงเจตนายินยอม (ICF) CREC082 จึงกำหนดให้เก็บแยกจากข้อมูลวิจัย เพื่อให้ลบแยกได้',
       en: 'National ID (encrypted, with a blind index) and licence number. The strongest link that exists; CREC082 ICF §4 keeps it separate from the research data so that it can be removed on its own.',
     },
     ple_pii_map: {
@@ -136,10 +136,68 @@ export const server = {
       en: 'local-only mode: app_settings has not been readable since start, so every purpose refuses',
     },
     unknownProvider: { th: 'ไม่รู้จักผู้ให้บริการ "{provider}"', en: 'unknown provider "{provider}"' },
+    // rimpl/src/services/ai.js probeProvider(): why a provider is not fit (the embedding probe's `reason`)
+    notKnownProvider: { th: '"{provider}" ไม่ใช่ผู้ให้บริการที่ระบบรู้จัก', en: '"{provider}" is not a known provider' },
+    notKnownEmbedProvider: { th: '"{provider}" ไม่ใช่ผู้ให้บริการ embedding ที่ระบบรู้จัก', en: '"{provider}" is not a known embedding provider' },
+    localOnlyProbe: {
+      th: 'โหมด local-only (CLICS_LOCAL_ONLY) ปฏิเสธ "{provider}" ให้บริการได้เฉพาะโมเดลภายในองค์กร',
+      en: 'local-only mode (CLICS_LOCAL_ONLY) refuses "{provider}": only the on-prem models may serve',
+    },
+    notReady: { th: 'ผู้ให้บริการรายงานว่ายังไม่พร้อม', en: 'provider reported not ready' },
+    cannotEmbed: { th: 'ผู้ให้บริการ "{provider}" สร้าง embedding ไม่ได้', en: 'provider "{provider}" cannot embed' },
+    dimMismatch: {
+      th: 'ผู้ให้บริการ "{provider}" ส่งเวกเตอร์ {got} มิติ แต่คลังเอกสารใช้ {want} มิติ ต้องสร้าง embedding ของคลังเอกสารใหม่ก่อนสลับ หรือตั้งค่า RAG_EMBED_DIM',
+      en: 'provider "{provider}" returns {got} dimensions; the document corpus is {want}. Re-embed the corpus before switching, or set RAG_EMBED_DIM.',
+    },
+    // rimpl/src/services/manifest.js health() and routes/health.js: the parts of the `manifest` warning
+    manifestMissing: { th: 'model manifest: บิลด์นี้ไม่มีไฟล์ rimpl/src/model-manifest.json', en: 'model manifest: rimpl/src/model-manifest.json is missing from this build' },
+    manifestInvalid: { th: 'model manifest: ไฟล์ rimpl/src/model-manifest.json ไม่ถูกต้อง', en: 'model manifest: rimpl/src/model-manifest.json is invalid' },
+    manifestNoCode: { th: 'model manifest: บิลด์นี้คำนวณ manifest ของตัวเองไม่ได้', en: 'model manifest: this build could not compute its own manifest' },
+    manifestStale: {
+      th: 'model manifest: manifest ที่ commit ไว้ไม่ตรงกับที่โค้ดของบิลด์นี้สร้าง ให้สร้างใหม่ด้วย node scripts/manifest/build.mjs',
+      en: 'model manifest: the committed manifest is not what the code of this build generates. Regenerate it with node scripts/manifest/build.mjs',
+    },
+    manifestDrift: {
+      th: 'model manifest: ค่าที่ใช้งานจริง {n} รายการต่างจาก manifest (เป้าหมายที่ประกาศไว้หรือค่าเริ่มต้นในโค้ด) ดูรายการที่ manifest.drift',
+      en: 'model manifest: {n} live value(s) differ from the manifest (declared target or code defaults). See manifest.drift',
+    },
+    manifestNotEvaluated: { th: 'model manifest: ตรวจสอบไม่ได้', en: 'model manifest: could not be evaluated' },
+    timeoutAfter: { th: 'หมดเวลารอหลังจาก {ms} มิลลิวินาที', en: 'timed out after {ms} ms' },
+    // rimpl/src/services/providers/*.js ready() and embed(): what each provider says when it cannot serve
+    envNotSet: { th: 'ยังไม่ได้ตั้งค่า {name}', en: '{name} is not set' },
+    openaiKeyNotSet: { th: 'ยังไม่ได้ตั้งค่า OPENAI_API_KEY (การค้นคืนเอกสาร RAG จึงปิดอยู่)', en: 'OPENAI_API_KEY is not set (RAG retrieval is disabled)' },
+    noModels: { th: '/models ตอบ 200 แต่ไม่แสดงรายการโมเดลใดเลย', en: '/models returned 200 but listed no models' },
+    modelNotServed: { th: 'เซิร์ฟเวอร์ไม่ได้ให้บริการโมเดล "{model}" (ที่มีให้ใช้: {available})', en: 'model "{model}" is not served (available: {available})' },
+    contextTooSmall: {
+      th: 'context ที่เซิร์ฟเวอร์ให้บริการคือ {ctx} ซึ่งต่ำกว่าขั้นต่ำที่ต้องใช้ {min} จึงประเมิน transcript ของ PLE ที่นับเครดิตได้ (C3 >= 10,000 tokens) ที่ขนาดนี้ไม่ได้',
+      en: 'served context {ctx} is below the required minimum {min}, so a creditable PLE transcript (C3 >= 10,000 tokens) cannot be evaluated at this size',
+    },
+    anthropicClient: { th: 'สร้าง Anthropic client ไม่ได้', en: 'the Anthropic client cannot be constructed' },
+    keyRejected: { th: 'API key ถูกปฏิเสธ (401)', en: 'API key rejected (401)' },
+    keyForbidden: { th: 'API key ไม่มีสิทธิ์ใช้งาน (403)', en: 'API key forbidden (403)' },
+    paymentRequired: { th: 'ต้องชำระเงินก่อนใช้งาน (402)', en: 'payment required (402)' },
+    cannotPay: { th: 'บัญชีนี้ชำระค่าคำขอไม่ได้ (400)', en: 'the account cannot pay for requests (400)' },
+    embeddingFailed: { th: 'สร้าง embedding ไม่สำเร็จ (HTTP {status})', en: 'embedding failed (HTTP {status})' },
+    embedNoVector: { th: 'คำตอบของ embedding ไม่มีเวกเตอร์', en: 'the embedding response carried no vector' },
+    providerNoVector: { th: 'คำตอบ embedding ของ "{provider}" ไม่มีเวกเตอร์', en: 'the embeddings response of "{provider}" carried no vector' },
+    embedEnvNotSet: {
+      th: 'ยังไม่ได้ตั้งค่า {name} (ผู้ให้บริการ embedding "{provider}" ต้องใช้ค่านี้)',
+      en: '{name} is not set (the embed provider "{provider}" requires it)',
+    },
+    embedModelNotSet: {
+      th: 'ยังไม่ได้ตั้งค่า {name} (ผู้ให้บริการ embedding "{provider}" ต้องใช้ค่านี้ โมเดลแชตมักไม่ใช่โมเดล embedding)',
+      en: '{name} is not set (the embed provider "{provider}" requires it; the chat model is usually not an embedding model)',
+    },
+    httpStatus: { th: '{label} ตอบกลับด้วย HTTP {status} {statusText}', en: '{label} answered HTTP {status} {statusText}' },
+    // backend/src/services/rimpl-client.js probeRimplProvider() and lib/db-helpers.js publicDbMessage()
+    probeReturned: { th: 'การตรวจสอบผู้ให้บริการของ RIMPL ตอบกลับด้วย HTTP {status}', en: 'the RIMPL provider probe returned HTTP {status}' },
+    internalError: { th: 'เกิดข้อผิดพลาดภายในเซิร์ฟเวอร์', en: 'Internal server error' },
   },
   // What a page shows for a sentence this file does not hold: never the sentence as sent.
   fallback: {
     retention: { th: 'ยังไม่มีคำอธิบายสำหรับตารางนี้', en: 'No explanation is recorded for this table yet.' },
     sentence: { th: 'เซิร์ฟเวอร์ส่งคำอธิบายที่หน้านี้ยังไม่มีคำแปล', en: 'The server sent an explanation this page has no wording for yet.' },
+    // The label in front of an exception's own text (a library's or a provider's), which is shown as sent.
+    diagnostic: { th: 'ข้อผิดพลาดที่ระบบรายงาน:', en: 'Error reported by the system:' },
   },
 } as const satisfies MsgGroup;

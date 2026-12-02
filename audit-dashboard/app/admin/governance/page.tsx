@@ -132,7 +132,7 @@ export default function GovernancePage() {
             <h3 className="mt-5 text-base font-medium">{t(m.whatCleared)}</h3>
             <ul className="mt-1.5 space-y-1.5">
               {plan.targets.map(tg => (
-                <li key={tg.table} className="text-xs">
+                <li key={tg.table} className="text-sm">
                   <span className="font-mono">{tg.table}</span>{' '}
                   <span className={tg.action === 'delete' ? 'text-danger' : 'text-muted-foreground'}>
                     {tg.action === 'delete' ? t(m.actionDelete) : t(m.actionClear, { columns: tg.columns?.join(', ') ?? '' })}
@@ -147,7 +147,7 @@ export default function GovernancePage() {
             <h3 className="mt-4 flex items-center gap-1.5 text-base font-medium"><Lock className="size-3.5" /> {t(m.excluded)}</h3>
             <ul className="mt-1.5 space-y-1">
               {plan.excluded.map(e => (
-                <li key={e.table} className="text-xs">
+                <li key={e.table} className="text-sm">
                   <span className="font-mono">{e.table}</span>
                   <p className="text-muted-foreground">{line(retentionReason('excluded', e.table))}</p>
                 </li>

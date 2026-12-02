@@ -416,3 +416,64 @@ test('#559 English scan: unmarked Thai in an option fails, chosen or not, in a c
   // Stored values in a marked select are content, and a select that is not drawn is not read.
   assert.deepEqual(await scanOf('en', '<select data-content><option>อายุรศาสตร์</option></select><select><option>All</option><option data-content>ผศ. วิชัย</option></select><select hidden><option>แพทย์</option></select>'), []);
 });
+
+// Master's DomainScorer note: the Thai half names Latin terms (transcript, reflection, PLE), and the English
+// half follows in a child. Thai is whatever holds Thai script, so this is a stacked pair like the pure-Thai one.
+test('#559 Thai scan: a Thai half that names Latin terms, then English in a child, is a stacked pair', async () => {
+  const stacked = await scanOf('th', '<p>ให้คะแนนเฉพาะหลักฐานใน transcript/reflection ของ PLE นี้<span class="mt-1 block">Score only the evidence in THIS PLE\'s transcript and reflection.</span></p>');
+  assert.equal(stacked.length, 1, JSON.stringify(stacked));
+  assert.match(stacked[0], /ของ PLE นี้.*<span> Score only/);
+  // The same split over text nodes: `{th} · {en}` with Latin terms in the Thai half.
+  const split = () => { document.querySelector('#anchor').append('ให้คะแนนจาก transcript', ' · ', 'Score from the transcript'); };
+  assert.equal((await scanOf('th', '<p id="anchor"></p>', split)).length, 1);
+  // One language: the Thai sentence alone, and Thai that goes on to name a value after a space or a colon.
+  assert.deepEqual(await scanOf('th', '<p>ให้คะแนนเฉพาะหลักฐานใน transcript/reflection ของ PLE นี้</p><p>โมเดล local ที่ใช้: <span>qwen-2.5-72b</span></p><p>ข้อผิดพลาดที่ระบบรายงาน: <span>connect ECONNREFUSED</span></p>'), []);
+});
+
+// ---- #559: the tab title and the description follow the language from the first paint ----
+// checks/dashboard-language.mjs metaFindings, on what the gate recorded at 245d39d3 and on a correct page.
+test('#559 tab title: a Thai title before scripts run, or a second description, fails an English reader', async () => {
+  const { metaFindings } = await import('./checks/dashboard-language.mjs');
+  const EN = { titles: ['CLICS Audit Dashboard'], descriptions: ['CLICS — Case-based Learning Intelligence Credit System'] };
+  const TH = { titles: ['CLICS แดชบอร์ดตรวจประเมิน'], descriptions: ['CLICS — ระบบเครดิตการเรียนรู้จากกรณีศึกษาด้วย AI'] };
+  assert.deepEqual(metaFindings('en', EN), []);
+  assert.deepEqual(metaFindings('th', TH), []);
+  // 245d39d3: the HTML's Thai title showed until hydration, and React put it back once more.
+  const flashed = metaFindings('en', { ...EN, titles: [...TH.titles, ...EN.titles, ...TH.titles, ...EN.titles] });
+  assert.equal(flashed.length, 1, JSON.stringify(flashed));
+  assert.match(flashed[0], /the tab title was "CLICS แดชบอร์ดตรวจประเมิน" while loading in English/);
+  // 245d39d3: an English cold load left the rewritten description and a second, Thai one.
+  const twice = metaFindings('en', { ...EN, descriptions: [...EN.descriptions, ...TH.descriptions] });
+  assert.equal(twice.length, 1, JSON.stringify(twice));
+  assert.match(twice[0], /2 meta\[name=description\] tags, not one/);
+  assert.match(metaFindings('en', { ...EN, descriptions: TH.descriptions })[0], /the description is not in English/);
+  assert.match(metaFindings('th', EN)[0], /while loading in Thai/);
+  assert.match(metaFindings('en', { titles: [], descriptions: [] })[0], /no title/);
+});
+
+// ---- #559: the content marker is never on text the server wrote ----
+test('#559 content marker: a server-written sentence inside data-content is reported; stored content is not', async () => {
+  const { markedServerText, serverWritten } = await import('./checks/dashboard-language.mjs');
+  const { FIXTURES } = await import('./fixtures/dashboard.mjs');
+  const sentences = serverWritten(FIXTURES);
+  const DIM = 'provider "local" returns 1024 dimensions; the document corpus is 1536. Re-embed the corpus before switching, or set RAG_EMBED_DIM.';
+  // The fixtures carry rimpl's and the backend's own sentences; a stored note is not one of them.
+  for (const s of [DIM, 'connect ECONNREFUSED 10.0.0.5:8000', 'Invite rows carrying the invitee email address.']) assert.ok(sentences.includes(s), s);
+  assert.ok(!sentences.some((s) => s.includes('แจ้งผู้ดูแลเครือข่ายแล้ว')));
+  const read = async (html) => {
+    const page = await browser.newPage();
+    try {
+      await page.setContent(`<!doctype html><body>${html}</body>`);
+      return await page.evaluate(markedServerText, sentences);
+    } finally {
+      await page.close();
+    }
+  };
+  // 245d39d3 /admin/ai-readiness: the sentence drawn as sent, in a marked element.
+  const marked = await read(`<p class="mt-2 text-sm" data-content>${DIM}</p>`);
+  assert.equal(marked.length, 1, JSON.stringify(marked));
+  assert.match(marked[0], /provider "local" returns 1024 dimensions/);
+  assert.equal((await read('<p data-content><span>connect ECONNREFUSED 10.0.0.5:8000</span></p>')).length, 1);
+  // The same text unmarked, and stored content that is marked.
+  assert.deepEqual(await read(`<p>${DIM}</p><p><span data-server-detail>connect ECONNREFUSED 10.0.0.5:8000</span></p><span data-content>นพ. สมชาย ใจดี</span><span data-content>local</span>`), []);
+});

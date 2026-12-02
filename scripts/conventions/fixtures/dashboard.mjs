@@ -177,6 +177,13 @@ const AI_READINESS = {
     chat_failover: { status: 'warn', warning: 'CHAT_FAILOVER_PROVIDER="anthropic" is refused by local-only mode: chat never fails over to it' },
     embed_routing: { status: 'down', error: '"local-tutor" cannot serve "embed" — it serves only chat, discuss' },
     openai_provider: { status: 'down', error: 'unknown provider "openai-compat"' },
+    // rimpl/src/services/manifest.js health(), the providers' ready(), and one exception's own text: the page
+    // words the first three from the dictionary and shows the last as sent, behind its label, never marked as
+    // stored content (audit-dashboard/__tests__/server-sentences.test.tsx collects every such sentence).
+    manifest: { status: 'warn', warning: 'model manifest: 3 live value(s) differ from the manifest (declared target or code defaults) — see manifest.drift' },
+    openai_embeddings: { status: 'down', error: 'OPENAI_API_KEY not set (RAG retrieval disabled)' },
+    anthropic_serving: { status: 'down', error: 'API key rejected (401) — 401 {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}' },
+    local_tutor_ai: { status: 'down', error: 'connect ECONNREFUSED 10.0.0.5:8000' },
   },
   models: { chat: { provider: 'anthropic', model: 'claude-sonnet-4-5' }, evaluate: { provider: 'local', model: 'qwen-2.5-72b' },
     criteria: { provider: 'anthropic', model: 'claude-haiku-4-5' }, discuss: { provider: 'anthropic', model: 'claude-sonnet-4-5' }, embed: { provider: 'openai', model: 'text-embedding-3-small' } },

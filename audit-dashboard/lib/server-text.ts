@@ -5,24 +5,45 @@
 // with t(), so it follows a language switch like any other label.
 //
 // Fail closed: a sentence this file does not know is not shown. The reader gets a line that says the page has
-// no wording for it, in their language. A diagnostic (an exception's own text) is the one exception, and only
-// where it holds no Thai on an English page: see readinessDetail.
+// no wording for it, in their language. The one exception is the readiness page's diagnostics (an exception's
+// own text, from a library or a provider): see readinessDetail. __tests__/server-sentences.test.tsx collects
+// every sentence rimpl and the backend write into those fields and fails when one has no rule here.
 import { server } from './i18n/messages/server';
 import { hasThai } from './i18n/thai';
+import { localizeServerMessage } from './server-message';
 import type { Vars } from './i18n/format';
 import type { Lang, Msg } from './i18n/types';
 
-/** One line to draw: `t(line.msg, line.vars)`. */
-export interface ServerLine { msg: Msg; vars?: Vars }
+/**
+ * One line to draw: `t(line.msg, line.vars)`. `detail` is an exception's own text, shown as sent after the line
+ * (which is then the label for it), in its own element and never marked as stored content.
+ */
+export interface ServerLine { msg: Msg; vars?: Vars; detail?: string }
 
 // How a sentence is recognised: `is` is the whole sentence; `re` matches a sentence the server builds around
 // values, whose groups are named, in order, by `names`. `from` is the piece of source text the sentence is
-// built from, which __tests__/server-text.test.ts looks for in `file`.
-interface Rule { is?: string; re?: RegExp; names?: readonly string[]; msg: Msg; from: string }
+// built from, which __tests__/server-text.test.tsx looks for in `file`. `detail` marks the group after the named
+// ones as an exception's own text, carried inside the server's sentence: it is shown as sent, behind a label.
+interface Rule { is?: string; re?: RegExp; names?: readonly string[]; detail?: true; msg: Msg; from: string }
 export interface RuleSet { file: string; rules: readonly Rule[] }
 
 const ICC_JS = 'backend/src/services/icc.js';
 const SUPERADMIN_JS = 'backend/src/routes/superadmin.js';
+const AI_JS = 'rimpl/src/services/ai.js';
+const MANIFEST_JS = 'rimpl/src/services/manifest.js';
+const HEALTH_JS = 'rimpl/src/routes/health.js';
+const LOCAL_JS = 'rimpl/src/services/providers/local-factory.js';
+const ANTHROPIC_JS = 'rimpl/src/services/providers/anthropic.js';
+const OPENAI_EMBED_JS = 'rimpl/src/services/providers/openai-embed.js';
+
+// rimpl's `manifest` warning is one string: this prefix, then one or more of the manifestParts sentences joined
+// by `sep` (services/manifest.js health(), routes/health.js).
+export const MANIFEST_WARNING = {
+  file: MANIFEST_JS,
+  prefix: 'model manifest: ',
+  sep: '; ',
+  from: "warning: `model manifest: ${reasons.join('; ')}`",
+} as const;
 
 export const SERVER_SENTENCES = {
   icc: [
@@ -92,10 +113,13 @@ export const SERVER_SENTENCES = {
       ],
     },
   ],
+  // Every sentence that reaches /admin/ai-readiness: a check's `warning` or `error`, the embedding probe's
+  // `reason`, the request's own `error` and the lock verdict's `error`.
   readiness: [
     {
-      file: 'rimpl/src/services/ai.js',
+      file: AI_JS,
       rules: [
+        // readiness(): the findings and refusals it words itself.
         { re: /^CHAT_FAILOVER_PROVIDER="([^"]*)" is refused by local-only mode: chat never fails over to it$/, names: ['provider'], msg: server.readiness.failoverRefused, from: 'warning: `CHAT_FAILOVER_PROVIDER="${failover}" is refused by local-only mode: chat never fails over to it`' },
         { re: /^local-only mode refuses "([^"]*)" for embed: retrieval is skipped on every turn$/, names: ['provider'], msg: server.readiness.embedRefused, from: 'warning: `local-only mode refuses "${embedProviderName()}" for embed: retrieval is skipped on every turn`' },
         {
@@ -107,6 +131,114 @@ export const SERVER_SENTENCES = {
         { re: /^local-only mode refuses "([^"]*)" for "([^"]*)"$/, names: ['provider', 'purpose'], msg: server.readiness.localOnlyRefuses, from: 'error: `local-only mode refuses "${name}" for "${purpose}"`' },
         { is: 'local-only mode: app_settings has not been readable since start, so every purpose refuses', msg: server.readiness.settingsCold, from: "error: 'local-only mode: app_settings has not been readable since start, so every purpose refuses'" },
         { re: /^unknown provider "([^"]*)"$/, names: ['provider'], msg: server.readiness.unknownProvider, from: 'error: `unknown provider "${name}"`' },
+        // probeProvider(): the verdict's `reason` (the embedding probe on this page).
+        { re: /^"([^"]*)" is not a known provider$/, names: ['provider'], msg: server.readiness.notKnownProvider, from: "reason: `\"${name}\" is not a known ${purpose === EMBED_PURPOSE ? 'embedding ' : ''}provider`" },
+        { re: /^"([^"]*)" is not a known embedding provider$/, names: ['provider'], msg: server.readiness.notKnownEmbedProvider, from: "reason: `\"${name}\" is not a known ${purpose === EMBED_PURPOSE ? 'embedding ' : ''}provider`" },
+        { re: /^local-only mode \(CLICS_LOCAL_ONLY\) refuses "([^"]*)": only the on-prem models may serve$/, names: ['provider'], msg: server.readiness.localOnlyProbe, from: 'reason: `local-only mode (CLICS_LOCAL_ONLY) refuses "${name}": only the on-prem models may serve`' },
+        { is: 'provider reported not ready', msg: server.readiness.notReady, from: "reason: c?.error || 'provider reported not ready'" },
+        { re: /^provider "([^"]*)" cannot embed$/, names: ['provider'], msg: server.readiness.cannotEmbed, from: 'reason: `provider "${name}" cannot embed`' },
+        {
+          re: /^provider "([^"]*)" returns (\S+) dimensions; the document corpus is (\S+)\. Re-embed the corpus before switching, or set RAG_EMBED_DIM\.$/,
+          names: ['provider', 'got', 'want'],
+          msg: server.readiness.dimMismatch,
+          from: 'reason: `provider "${name}" returns ${got} dimensions; the document corpus is ${want}. Re-embed the corpus before switching, or set RAG_EMBED_DIM.`',
+        },
+      ],
+    },
+    {
+      file: HEALTH_JS,
+      rules: [
+        { re: /^timeout after (\d+)ms$/, names: ['ms'], msg: server.readiness.timeoutAfter, from: 'new Error(`timeout after ${ms}ms`)' },
+      ],
+    },
+    {
+      file: ANTHROPIC_JS,
+      rules: [
+        { is: 'Anthropic client not constructible', msg: server.readiness.anthropicClient, from: "error: keyPresent ? 'Anthropic client not constructible' : 'ANTHROPIC_API_KEY not set'" },
+        // servingCheck(): `${reason} — ${lastError.message}`, the reason one of cannotServe()'s four.
+        { re: /^API key rejected \(401\) — ([\s\S]*)$/, detail: true, msg: server.readiness.keyRejected, from: "return 'API key rejected (401)'" },
+        { re: /^API key forbidden \(403\) — ([\s\S]*)$/, detail: true, msg: server.readiness.keyForbidden, from: "return 'API key forbidden (403)'" },
+        { re: /^payment required \(402\) — ([\s\S]*)$/, detail: true, msg: server.readiness.paymentRequired, from: "return 'payment required (402)'" },
+        { re: /^account cannot pay for requests \(400\) — ([\s\S]*)$/, detail: true, msg: server.readiness.cannotPay, from: "return 'account cannot pay for requests (400)'" },
+      ],
+    },
+    {
+      file: OPENAI_EMBED_JS,
+      rules: [
+        { is: 'OPENAI_API_KEY not set (RAG retrieval disabled)', msg: server.readiness.openaiKeyNotSet, from: "error: 'OPENAI_API_KEY not set (RAG retrieval disabled)'" },
+        { re: /^Embedding failed \((\d+)\)$/, names: ['status'], msg: server.readiness.embeddingFailed, from: '`Embedding failed (${res.status})`' },
+        { is: 'Embedding response carried no vector', msg: server.readiness.embedNoVector, from: "new Error('Embedding response carried no vector')" },
+      ],
+    },
+    {
+      file: LOCAL_JS,
+      rules: [
+        // Also the cloud providers' `<NAME>_API_KEY not set`.
+        { re: /^([A-Z0-9][A-Z0-9_]*) not set$/, names: ['name'], msg: server.readiness.envNotSet, from: 'error: !baseUrl ? `${envPrefix}BASE_URL not set` : `${envPrefix}MODEL not set`' },
+        { is: '/models returned 200 but enumerated no models', msg: server.readiness.noModels, from: "error: '/models returned 200 but enumerated no models'" },
+        { re: /^model "([^"]*)" not served \(available: ([\s\S]*)\)$/, names: ['model', 'available'], msg: server.readiness.modelNotServed, from: "error: `model \"${model}\" not served (available: ${served.slice(0, 5).join(', ')})`" },
+        {
+          re: /^served context (\S+) is below the required minimum (\S+) — a creditable PLE transcript \(C3 >= 10,000 tokens\) cannot be evaluated at this size$/,
+          names: ['ctx', 'min'],
+          msg: server.readiness.contextTooSmall,
+          from: 'error: `served context ${ctx} is below the required minimum ${minContext} — a creditable PLE transcript (C3 >= 10,000 tokens) cannot be evaluated at this size`',
+        },
+        { re: /^([A-Z0-9][A-Z0-9_]*) is not set \(embed provider "([^"]*)" requires it\)$/, names: ['name', 'provider'], msg: server.readiness.embedEnvNotSet, from: 'new Error(`${envPrefix}BASE_URL is not set (embed provider "${name}" requires it)`)' },
+        {
+          re: /^([A-Z0-9][A-Z0-9_]*) is not set \(embed provider "([^"]*)" requires it — the chat model is usually not an embedding model\)$/,
+          names: ['name', 'provider'],
+          msg: server.readiness.embedModelNotSet,
+          from: 'new Error(`${envPrefix}EMBED_MODEL is not set (embed provider "${name}" requires it — the chat model is usually not an embedding model)`)',
+        },
+        { re: /^(\S+) embeddings response carried no vector$/, names: ['provider'], msg: server.readiness.providerNoVector, from: 'new Error(`${name} embeddings response carried no vector`)' },
+        // httpJson(): the server answered with an error status; what follows the colon is its own body.
+        {
+          re: /^(local(?: [a-z]+)? AI) (\d+) ([^:]*): ([\s\S]*)$/,
+          names: ['label', 'status', 'statusText'],
+          detail: true,
+          msg: server.readiness.httpStatus,
+          from: 'new Error(`${label} ${res.status} ${res.statusText}: ${detail.slice(0, 300)}`)',
+        },
+      ],
+    },
+    {
+      file: 'backend/src/services/rimpl-client.js',
+      rules: [
+        { re: /^RIMPL provider probe returned (\d+)$/, names: ['status'], msg: server.readiness.probeReturned, from: 'new Error(`RIMPL provider probe returned ${res.status}`)' },
+      ],
+    },
+    {
+      file: 'backend/src/lib/db-helpers.js',
+      rules: [
+        { is: 'Internal server error', msg: server.readiness.internalError, from: "return IS_PROD ? 'Internal server error' : msg;" },
+      ],
+    },
+  ],
+  // The sentences inside rimpl's `manifest` warning, after MANIFEST_WARNING.prefix.
+  manifestParts: [
+    {
+      file: MANIFEST_JS,
+      rules: [
+        { is: 'rimpl/src/model-manifest.json is missing from this build', msg: server.readiness.manifestMissing, from: "reasons.push('rimpl/src/model-manifest.json is missing from this build')" },
+        { re: /^rimpl\/src\/model-manifest\.json is invalid \(([\s\S]*)\)$/, detail: true, msg: server.readiness.manifestInvalid, from: 'reasons.push(`rimpl/src/model-manifest.json is invalid (${loaded.error})`)' },
+        { re: /^this build could not compute its own manifest \(([\s\S]*)\)$/, detail: true, msg: server.readiness.manifestNoCode, from: 'reasons.push(`this build could not compute its own manifest (${codeError})`)' },
+        {
+          is: "the committed manifest is not what this build's code generates — regenerate it (node scripts/manifest/build.mjs)",
+          msg: server.readiness.manifestStale,
+          from: "reasons.push('the committed manifest is not what this build\\'s code generates — regenerate it (node scripts/manifest/build.mjs)')",
+        },
+        {
+          re: /^(\d+) live value\(s\) differ from the manifest \(declared target or code defaults\) — see manifest\.drift$/,
+          names: ['n'],
+          msg: server.readiness.manifestDrift,
+          from: 'reasons.push(`${r.drift.length} live value(s) differ from the manifest (declared target or code defaults) — see manifest.drift`)',
+        },
+      ],
+    },
+    {
+      file: HEALTH_JS,
+      rules: [
+        { re: /^could not be evaluated \(([\s\S]*)\)$/, detail: true, msg: server.readiness.manifestNotEvaluated, from: 'warning: `model manifest: could not be evaluated (${e?.message || e})`' },
       ],
     },
   ],
@@ -116,13 +248,18 @@ function find(raw: string | null | undefined, sets: readonly RuleSet[]): ServerL
   const s = (raw ?? '').trim();
   if (!s) return null;
   for (const set of sets) {
-    for (const rule of set.rules) {
+    for (const rule of set.rules as readonly Rule[]) {
       if (rule.is !== undefined) {
         if (rule.is === s) return { msg: rule.msg };
         continue;
       }
       const hit = rule.re?.exec(s);
-      if (hit) return { msg: rule.msg, vars: Object.fromEntries((rule.names ?? []).map((name, i) => [name, hit[i + 1]])) };
+      if (!hit) continue;
+      const names = rule.names ?? [];
+      const line: ServerLine = { msg: rule.msg };
+      if (names.length) line.vars = Object.fromEntries(names.map((name, i) => [name, hit[i + 1]]));
+      if (rule.detail) line.detail = hit[names.length + 1];
+      return line;
     }
   }
   return null;
@@ -148,16 +285,41 @@ export function retentionReason(kind: 'target' | 'excluded', table: string): Ser
   return { msg: Object.hasOwn(group, table) ? group[table] : server.fallback.retention };
 }
 
+// The sentences of a `manifest` warning, in order. Each part is tried alone first, then with the parts after
+// it: an exception's text inside one part may hold the separator. Null when a part is not one rimpl words.
+function manifestLines(rest: string): ServerLine[] | null {
+  const parts = rest.split(MANIFEST_WARNING.sep);
+  const lines: ServerLine[] = [];
+  for (let i = 0; i < parts.length;) {
+    let hit: ServerLine | null = null;
+    let end = i;
+    while (!hit && end < parts.length) hit = find(parts.slice(i, ++end).join(MANIFEST_WARNING.sep), SERVER_SENTENCES.manifestParts);
+    if (!hit) return null;
+    lines.push(hit);
+    i = end;
+  }
+  return lines;
+}
+
 /**
- * A readiness check's `warning` or `error` (rimpl services/ai.js). A sentence rimpl words itself is a
- * dictionary line. Anything else is a diagnostic (a provider's own exception text): `raw` carries it, to be
- * shown as sent inside a data-content element, unless it holds Thai on an English page, where the reader gets
- * the fallback line instead.
+ * What the readiness page draws for a check's `warning` or `error`, the embedding probe's `reason`, or the
+ * request's own `error`: one line per sentence. A sentence rimpl or the backend words is a dictionary line.
+ *
+ * An exception's own text (a library's or a provider's) is the one thing shown as sent. It rides on `detail`
+ * of the diagnostic label's line, after the sentence that carried it ("API key rejected (401)") when there is
+ * one. A stacked "Thai / English" message is cut to the reader's half first, and text that would still put
+ * Thai on an English page is replaced by the fallback line.
  */
-export function readinessDetail(raw: string | null | undefined, lang: Lang): ServerLine | { raw: string } | null {
+export function readinessDetail(raw: string | null | undefined, lang: Lang): ServerLine[] | null {
   const s = (raw ?? '').trim();
   if (!s) return null;
-  const line = find(s, SERVER_SENTENCES.readiness);
-  if (line) return line;
-  return lang === 'en' && hasThai(s) ? UNKNOWN : { raw: s };
+  const one = find(s, SERVER_SENTENCES.readiness);
+  const found = one ? [one] : s.startsWith(MANIFEST_WARNING.prefix) ? manifestLines(s.slice(MANIFEST_WARNING.prefix.length)) : null;
+  const lines: ServerLine[] = [];
+  for (const line of found ?? [{ msg: server.fallback.diagnostic, detail: s }]) {
+    if (line.msg !== server.fallback.diagnostic) lines.push(line.vars ? { msg: line.msg, vars: line.vars } : { msg: line.msg });
+    const detail = line.detail === undefined ? '' : localizeServerMessage(line.detail, lang).trim();
+    if (detail) lines.push(lang === 'en' && hasThai(detail) ? UNKNOWN : { msg: server.fallback.diagnostic, detail });
+  }
+  return lines;
 }

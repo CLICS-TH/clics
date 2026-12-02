@@ -70,7 +70,7 @@ describe('lookups', () => {
     expect(verdictWhy('the interval spans 0.75 — more pairs are needed to decide')).toEqual({ msg: server.verdict.spans, vars: { threshold: '0.75' } });
     expect(interAuditorNote(SERVER_SENTENCES.interAuditorNote[0].rules[0].is)).toEqual({ msg: server.icc.interAuditorNote });
     expect(readinessDetail('"local" cannot serve "embed" — it serves only chat, evaluate', 'th'))
-      .toEqual({ msg: server.readiness.cannotServe, vars: { provider: 'local', purpose: 'embed', serves: 'chat, evaluate' } });
+      .toEqual([{ msg: server.readiness.cannotServe, vars: { provider: 'local', purpose: 'embed', serves: 'chat, evaluate' } }]);
   });
 
   it('fails closed: a sentence it does not know is never returned as sent', () => {
@@ -83,13 +83,7 @@ describe('lookups', () => {
     expect(retentionReason('excluded', 'toString')).toEqual({ msg: server.fallback.retention });
   });
 
-  it('a readiness diagnostic is shown as sent, except Thai on an English page', () => {
-    expect(readinessDetail('', 'en')).toBeNull();
-    expect(readinessDetail('connect ECONNREFUSED 10.0.0.5:8000', 'th')).toEqual({ raw: 'connect ECONNREFUSED 10.0.0.5:8000' });
-    expect(readinessDetail('connect ECONNREFUSED 10.0.0.5:8000', 'en')).toEqual({ raw: 'connect ECONNREFUSED 10.0.0.5:8000' });
-    expect(readinessDetail('เชื่อมต่อไม่ได้', 'th')).toEqual({ raw: 'เชื่อมต่อไม่ได้' });
-    expect(readinessDetail('เชื่อมต่อไม่ได้', 'en')).toEqual({ msg: server.fallback.sentence });
-  });
+  // What the readiness page does with text it does not know (an exception's own): server-sentences.test.tsx.
 });
 
 describe('/admin/governance with the backend’s real retention sentences', () => {

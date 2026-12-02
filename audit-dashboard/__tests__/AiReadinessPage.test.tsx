@@ -160,7 +160,9 @@ describe('AI readiness — the rest of the screen', () => {
   it('an {error} envelope from apiFetch shows the banner, not an empty table', async () => {
     wire({ error: 'เครือข่ายขัดข้อง กรุณาลองใหม่ / Network error. Please try again.' });
     render(<AiReadinessPage />);
-    expect(await screen.findByText(/Network error/)).toBeInTheDocument();
+    // A stacked message is cut to the half in the language on screen (lib/server-text.ts readinessDetail).
+    expect(await screen.findByText('เครือข่ายขัดข้อง กรุณาลองใหม่')).toBeInTheDocument();
+    expect(screen.queryByText(/Network error/)).not.toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 

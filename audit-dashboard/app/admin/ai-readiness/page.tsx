@@ -17,7 +17,6 @@ import { DriftKeyList } from '@/components/DriftKeyList';
 import { ai } from '@/lib/i18n/messages/ai';
 import { useT, type T } from '@/lib/i18n/use-t';
 import type { Msg } from '@/lib/i18n/types';
-import { contentProps } from '@/lib/i18n/content';
 import { readinessDetail } from '@/lib/server-text';
 import { AlertTriangle, CheckCircle2, XCircle, HelpCircle, RefreshCw } from 'lucide-react';
 
@@ -85,17 +84,24 @@ function contextState(c: Check, status: Status): 'ok' | 'bad' | 'unknown' | 'non
   return 'unknown';
 }
 
-// A sentence the server sent: a check's warning or error, the embedding probe's reason. One that rimpl words
-// itself is drawn from the dictionary (lib/server-text.ts). Any other is a diagnostic (an exception's own
-// text): shown as sent and marked as content, or replaced by the fallback line where it would put Thai on an
-// English page.
+// What the server sent: a check's warning or error, the embedding probe's reason. Every sentence rimpl or the
+// backend words is drawn from the dictionary (lib/server-text.ts). An exception's own text is shown as sent, in
+// its own element behind the dictionary's label for it. It is interface text, not stored content: it never
+// carries the content marker, so the language scans read it.
 function ServerDetail({ text, className }: { text: string | null | undefined; className: string }) {
   const { t, lang } = useT();
-  const d = readinessDetail(text, lang);
-  if (!d) return null;
-  return 'raw' in d
-    ? <p className={className} {...contentProps(d.raw, lang)}>{d.raw}</p>
-    : <p className={className}>{t(d.msg, d.vars)}</p>;
+  const lines = readinessDetail(text, lang);
+  if (!lines) return null;
+  return (
+    <>
+      {lines.map((line, i) => (
+        <p key={i} className={className}>
+          {t(line.msg, line.vars)}
+          {line.detail !== undefined && <> <span data-server-detail className="font-mono break-words">{line.detail}</span></>}
+        </p>
+      ))}
+    </>
+  );
 }
 
 export default function AiReadinessPage() {
