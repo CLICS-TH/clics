@@ -23,21 +23,18 @@ function show(card) {
   card.style.display = 'block';
 }
 // Copy written here is a pair (js/lang.js), so it follows the language switch while it is on screen. A sentence
-// the server sent is shown as it came, marked as content.
+// the server sent is never shown as it came: serverCopy (js/api.js) holds the line for each known answer.
 const pair = (th, en) => window.clicsLang.pair(th, en);
 function setPair(el, th, en) { el.removeAttribute('data-content'); el.innerHTML = pair(th, en); }
 function showInvalid(th, en) { setPair(document.getElementById('invalidMsg'), th, en); show(invalidCard); }
 function showErr(el, th, en) { setPair(el, th, en); el.style.display = 'block'; }
-function showSentence(el, text) { el.setAttribute('data-content', ''); el.textContent = text; el.style.display = 'block'; }
 function hideErr(el) { el.style.display = 'none'; }
 
-// The server's refusal: its own sentence when it sent one, else the page's line.
+// The server's refusal, as a pair: serverCopy's line for it, else the page's own.
 function showBodyErr(el, body) {
-  if (!body) return showErr(el, 'เกิดข้อผิดพลาด กรุณาลองใหม่', 'Something went wrong. Please try again.');
-  if (typeof body.error === 'string') return showSentence(el, body.error);
-  const first = body.error?.fieldErrors ? Object.values(body.error.fieldErrors).flat()[0] : null;
-  if (first) return showSentence(el, first);
-  showErr(el, 'กรุณาตรวจสอบข้อมูล', 'Please check what you entered.');
+  window.serverCopy.into(el, body, { th: 'เกิดข้อผิดพลาด กรุณาลองใหม่', en: 'Something went wrong. Please try again.' },
+    { validation: { th: 'กรุณาตรวจสอบข้อมูล', en: 'Please check what you entered.' } });
+  el.style.display = 'block';
 }
 
 const ROLES = {
@@ -66,7 +63,7 @@ const ROLES = {
   document.getElementById('inviteMeta').innerHTML =
     `${pair('คุณได้รับเชิญในบทบาท', "You're invited as:")}<br/><strong>${role ? pair(role.th, role.en) : esc(invite.role)}</strong><br/>` +
     `${pair('อีเมล', 'Email')}: <strong data-content>${esc(invite.email)}</strong><br/>` +
-    `${pair('สภาวิชาชีพ', 'Council')}: <strong>${councilName}</strong>`;
+    `${pair('สภาวิชาชีพ', 'Professional council')}: <strong>${councilName}</strong>`;
 
   show(acceptCard);
 })();
@@ -86,8 +83,7 @@ withClient(() => {
   clicsGoogleSignIn(googleBtn, {
     flow: 'invite',
     marker: { kind: 'invite', token },
-    // The message is one string in the reader's language, set again each time it shows (js/google-signin.js).
-    onError: (message) => { acceptErr.removeAttribute('data-content'); acceptErr.textContent = message; acceptErr.style.display = 'block'; },
+    onError: (copy) => showErr(acceptErr, copy.th, copy.en),
   });
   googleBtn.addEventListener('click', () => hideErr(acceptErr));
 });
@@ -162,7 +158,7 @@ function finishAccept(body) {
   document.getElementById('doneMsg').innerHTML =
     '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg> <strong>' + pair('เข้าร่วมเรียบร้อย', "You're in.") + '</strong><br/>' + pair('บัญชีของคุณพร้อมใช้งานแล้ว', 'Your account is ready.');
   if (role === 'physician') {
-    cta.innerHTML = pair('ไปที่แดชบอร์ด', 'Go to dashboard') + ' →';
+    cta.innerHTML = pair('ไปที่แดชบอร์ด', 'Go to the start screen') + ' →';
     cta.href = '/dashboard';
   } else {
     cta.innerHTML = pair('ไปที่คอนโซล', 'Go to console') + ' →';

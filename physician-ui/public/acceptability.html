@@ -69,16 +69,10 @@
       { v: 5, th: 'เห็นด้วยอย่างยิ่ง',    en: 'Strongly agree' },
     ];
 
-    // The form's one error line: a line written here is a pair; a sentence the server sent shows as it came.
+    // The form's one error line, always a pair. What the server said is never shown as it came: js/api.js
+    // (serverCopy) holds the line for each known answer, and anything else reads as this page's own line.
     function showMsg(th, en) { const m = $('formMsg'); m.removeAttribute('data-content'); m.innerHTML = L(th, en); m.style.display = ''; }
-    function showSentence(text) { const m = $('formMsg'); m.setAttribute('data-content', ''); m.textContent = text; m.style.display = ''; }
-    // A refused request: the server's sentence as it came; api.js's own line for a dropped request, which is
-    // already in the reader's language; the page's line when there is no sentence.
-    function showRefusal(res, th, en) {
-      if (typeof res.error !== 'string') { showMsg(th, en); return; }
-      showSentence(res.error);
-      if (res.code === 'network_error' || res.code === 'bad_response') $('formMsg').removeAttribute('data-content');
-    }
+    function showRefusal(res, th, en) { const m = $('formMsg'); window.serverCopy.into(m, res, { th, en }, { own: { no_completed_ple: { th: 'แบบสอบถามนี้จะเปิดให้ตอบหลังจากท่านทำ Learning Episode เสร็จอย่างน้อยหนึ่งครั้ง', en: 'This opens once you have completed at least one PLE.' } } }); m.style.display = ''; }
 
     function render(d) {
       // The item wording comes from the server so the portal never holds a second copy that could
@@ -145,7 +139,7 @@
       }
       if (!d.eligible) {
         content.innerHTML =
-          `<p class="sub" style="margin:0">${L('แบบสอบถามนี้จะเปิดให้ตอบหลังจากท่านทำ Learning Episode เสร็จอย่างน้อยหนึ่งครั้ง', 'This opens once you have completed at least one learning episode.')}</p>` +
+          `<p class="sub" style="margin:0">${L('แบบสอบถามนี้จะเปิดให้ตอบหลังจากท่านทำ Learning Episode เสร็จอย่างน้อยหนึ่งครั้ง', 'This opens once you have completed at least one PLE.')}</p>` +
           BACK;
         return;
       }

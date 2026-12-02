@@ -13,8 +13,7 @@
        goes there too: the replace below runs after the snippet's /login and wins, and the start screen's own
        guard then sends it to /login. -->
   <script>location.replace('/dashboard');</script>
-  <!-- With scripts off the line below shows for a second, in Thai, before the page leaves. -->
-  <noscript><meta http-equiv="refresh" content="1; url=/dashboard" /></noscript>
+  <noscript><meta http-equiv="refresh" content="0; url=/dashboard" /></noscript>
   <link rel="stylesheet" href="/css/fonts.css" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/css/main.css" />

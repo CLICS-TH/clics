@@ -29,7 +29,7 @@
     <!-- Total and Passed: the two counts the home page's strip showed until the start screen replaced it (#548).
          Always shown, with or without a scored episode. Filled by loadCounts() below. -->
     <div id="lpdpCounts" class="lpdp-counts" role="group" aria-label="จำนวนบทเรียน" data-label-th="จำนวนบทเรียน" data-label-en="Episode counts">
-      <div class="lpdp-count"><p class="lpdp-count-value" id="lpdpTotal">…</p><p class="lpdp-count-label"><span data-lang="th">บทเรียนทั้งหมด</span><span data-lang="en">Total episodes</span></p></div>
+      <div class="lpdp-count"><p class="lpdp-count-value" id="lpdpTotal">…</p><p class="lpdp-count-label"><span data-lang="th">บทเรียนทั้งหมด</span><span data-lang="en">Total</span></p></div>
       <div class="lpdp-count"><p class="lpdp-count-value" id="lpdpPassed">…</p><p class="lpdp-count-label"><span data-lang="th">ผ่านแล้ว</span><span data-lang="en">Passed</span></p></div>
       <p class="lpdp-count-note" id="lpdpCountsNote" role="status" hidden><span data-lang="th">โหลดจำนวนบทเรียนไม่สำเร็จ กรุณารีเฟรช</span><span data-lang="en">Could not load the counts. Please refresh.</span></p>
     </div>
@@ -85,11 +85,11 @@
       const prev = data.length > 1 ? data[data.length - 2].composite_score : null;
       const delta = prev != null ? Math.round(latest - prev) : null;
       let trend;
-      if (delta == null) trend = `<span class="lpdp-trend">${L('Professional Learning Episode แรกของคุณ', 'Your first episode')}</span>`;
+      if (delta == null) trend = `<span class="lpdp-trend">${L('Professional Learning Episode แรกของคุณ', 'Your first PLE')}</span>`;
       else if (delta >= 0) trend = `<span class="lpdp-trend is-up">▲ +${delta} <span style="opacity:.75">${L('จากครั้งก่อน', 'vs last time')}</span></span>`;
       else trend = `<span class="lpdp-trend is-down">▼ ${delta} <span style="opacity:.75">${L('จากครั้งก่อน', 'vs last time')}</span></span>`;
       host.innerHTML = `
-        <div><p class="lpdp-latest">${latest}</p><p class="lpdp-latest-cap">${L(`คะแนนล่าสุด · ${data.length} Professional Learning Episodes`, `Latest score · ${data.length} episode${data.length > 1 ? 's' : ''}`)}</p></div>
+        <div><p class="lpdp-latest">${latest}</p><p class="lpdp-latest-cap">${L(`คะแนนล่าสุด · ${data.length} PLE`, `Latest score · ${data.length} PLE${data.length > 1 ? 's' : ''}`)}</p></div>
         <div>${trend}</div>`;
       host.style.display = 'flex';
     }

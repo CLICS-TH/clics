@@ -45,8 +45,7 @@
     collapsed: stored(COLLAPSED_KEY) === '1',
     editing: null,       // { kind: 'ple' | 'folder', id } while a name is edited in place
     folderForm: false,
-    notice: null,        // the last failed folder or entry change: { th, en }, the page's own line, or
-                         // { text, ours }, a sentence that came with the answer
+    notice: null,        // the last failed folder or entry change, as one line of copy: { th, en }
   };
 
   // ---- small DOM helpers ----
@@ -177,12 +176,9 @@
   function collapsedFolders() {
     try { return new Set(JSON.parse(stored(FOLDERS_KEY) || '[]')); } catch (e) { return new Set(); }
   }
-  // What a refused change says: the sentence that came with the answer, else this file's own line. A sentence
-  // js/api.js wrote for a request with no answer (`ours`) is already in the reader's language.
-  function refusal(res, th, en) {
-    if (res && typeof res.error === 'string' && res.error) return { text: res.error, ours: res.code === 'network_error' || res.code === 'bad_response' };
-    return { th: th, en: en };
-  }
+  // What a refused change says, as one line of copy: the line js/api.js holds for the answer (serverCopy), else
+  // this file's own. The server's sentence is never shown as it came.
+  function refusal(res, th, en) { return window.serverCopy.line(res, { th: th, en: en }, { validation: { th: th, en: en } }); }
   async function load() {
     var got;
     try { got = await Promise.all([api.getFolders(), api.getPlEs()]); } catch (e) { got = []; }
@@ -285,7 +281,7 @@
     }
     if (!state.ples) { historyHost.append(line(bi('กำลังโหลด…', 'Loading…'))); return; }
     if (!state.ples.length && !state.folders.length) {
-      historyHost.append(line(bi('ยังไม่มีประวัติ PLE', 'No episodes yet'), 'shellHistoryEmpty'));
+      historyHost.append(line(bi('ยังไม่มีประวัติ PLE', 'No PLEs yet'), 'shellHistoryEmpty'));
       return;
     }
     var q = state.query.trim().toLowerCase();
@@ -381,8 +377,7 @@
     $('shellNewFolder').setAttribute('aria-expanded', String(state.folderForm));
     var notice = $('shellNotice');
     var said = state.notice;
-    notice.toggleAttribute('data-content', !!said && !said.th && !said.ours);
-    if (said && said.th) notice.innerHTML = bi(said.th, said.en); else notice.textContent = said ? said.text : '';
+    if (said) notice.replaceChildren(window.serverCopy.pair(said)); else notice.textContent = '';
     notice.hidden = !said;
 
     var name = user.full_name_th || user.full_name_en || '';
@@ -714,7 +709,7 @@
     if (!window.CLICS_SUPABASE_CONFIGURED || !window.sbClient || !window.clicsGoogleSignIn) return;
     $('linkGoogleWrap').hidden = false;
     window.clicsGoogleSignIn($('linkGoogleBtn'), { flow: 'link', marker: { kind: 'link' },
-      onError: function (m) { $('linkGoogleMsg').textContent = m; } });
+      onError: function (copy) { $('linkGoogleMsg').replaceChildren(window.serverCopy.pair(copy)); } });
   }
 
   // A physician without the auditor role can ask for it. Asked for once, the first time the menu opens.
@@ -746,7 +741,7 @@
   // The message the Callback page leaves after a Google link, shown on whichever page it returns to.
   try {
     var linked = sessionStorage.getItem('clics_link_msg');
-    if (linked) { sessionStorage.removeItem('clics_link_msg'); window.toast(linked, 'success'); }
+    if (linked) { sessionStorage.removeItem('clics_link_msg'); window.toast(lang.pick('เชื่อมบัญชี Google สำเร็จ', 'Google account linked.'), 'success'); }
   } catch (e) {}
 
   // A switch of language redraws what was picked for the language then: the dated title of an untitled PLE.

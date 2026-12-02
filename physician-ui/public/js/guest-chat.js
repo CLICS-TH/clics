@@ -13,8 +13,9 @@ const remainingEl = document.getElementById('remaining');
 const hintEl = document.getElementById('hint');
 
 // Interface copy written here is a pair (js/lang.js), so it follows the language switch while it is on screen;
-// pick() is for the announcer, which speaks once. What the guest typed and what the AI or the server answered
-// is content: shown as it came and marked data-content.
+// pick() is for the announcer, which speaks once. What the guest typed and what the AI answered is content:
+// shown as it came and marked data-content. A sentence the server sent with a refusal is neither: it is never
+// shown, and its line comes from GUEST_REFUSALS below or from serverCopy (js/api.js).
 const pair = (th, en) => window.clicsLang.pair(th, en);
 const pick = (th, en) => window.clicsLang.pick(th, en);
 function srOnly(th, en) {
@@ -33,7 +34,7 @@ function contentSpan(text) {
 // opts.system marks a CLIENT-generated notice (could not start, server error): not model output, so no AI chip.
 // Neutral .msg-system style and an sr-only "ระบบ:" (System:); announced once through #chatLive (no role=status on
 // the bubble, which would announce it a second time). Same contract as js/ple-chat.js. opts.notice = [th, en]
-// is a notice this page wrote; without it `content` is the server's own sentence.
+// is the notice's line; without it `content` is the AI's reply.
 function renderMessage(role, content, refs, socratic, opts) {
   opts = opts || {};
   const div = document.createElement('div');
@@ -98,14 +99,26 @@ function setRemaining(n) {
   remainingEl.innerHTML = pair(`เหลือ ${n} คำถาม`, n === 1 ? '1 question left' : `${n} questions left`);
 }
 
-// `notice` is [th, en] when this page ends the session, or the server's own sentence.
+// What POST /guest/message refuses with, by its `reason` (backend routes/guest.js).
+const GUEST_REFUSALS = {
+  ended: { th: 'ครบ 2 คำถามแล้ว', en: "You've used both guest questions." },
+  expired: { th: 'เซสชันผู้เยี่ยมชมหมดอายุแล้ว กรุณารีเฟรชเพื่อเริ่มใหม่', en: 'This guest session has expired. Refresh to start a new one.' },
+  global_cap: { th: 'ระบบทดลองใช้งานไม่ว่างขณะนี้ กรุณาลองใหม่ภายหลัง', en: 'The trial is busy right now. Please try again later.' },
+};
+// The line for a refused guest turn, as [th, en].
+function refusalNotice(body) {
+  const line = window.serverCopy.line(body ? { error: body.error, code: body.code || body.reason } : null,
+    { th: 'เกิดข้อผิดพลาด กรุณาลองใหม่', en: 'Something went wrong. Please try again.' }, { own: GUEST_REFUSALS });
+  return [line.th, line.en];
+}
+
+// `notice` is the line that says why, [th, en].
 function endSession(notice) {
   ended = true;
   inputEl.disabled = true;
   sendBtn.disabled = true;
   remainingEl.innerHTML = pair('ครบแล้ว', 'Done');
-  if (Array.isArray(notice)) { hintEl.removeAttribute('data-content'); hintEl.innerHTML = pair(notice[0], notice[1]); }
-  else if (notice) { hintEl.setAttribute('data-content', ''); hintEl.textContent = notice; }
+  if (notice) hintEl.innerHTML = pair(notice[0], notice[1]);
   // A designed "you're out" moment — show what signing up unlocks (the whole point of the trial).
   const cta = document.getElementById('guestCta');
   if (cta && !cta.childElementCount) {
@@ -115,7 +128,7 @@ function endSession(notice) {
         <h2 style="font-family:var(--font-display);font-size:25px;font-weight:600;margin-bottom:4px">${pair('สมัครเพื่อปลดล็อกการเรียนรู้เต็มรูปแบบ', 'Sign up to unlock the full experience')}</h2>
         <div style="display:flex;flex-direction:column;gap:14px;margin:18px 0;">
           <div class="consent-point">${icon('folder', 22)}<div><b>${pair('บันทึกประวัติการเรียนรู้', 'Saved learning history')}</b><p>${pair('เก็บทุก Episode จัดเป็นโฟลเดอร์ กลับมาทบทวนได้', 'Keep every episode, sorted into folders, and come back to it.')}</p></div></div>
-          <div class="consent-point">${icon('shield', 22)}<div><b>${pair('เครดิต CPD/CME', 'CPD/CME credit')}</b><p>${pair('คะแนน PIS-7 ที่นับเป็นหน่วยกิตการศึกษาต่อเนื่อง', 'PIS-7 scores that count toward continuing-education credit.')}</p></div></div>
+          <div class="consent-point">${icon('shield', 22)}<div><b>${pair('เครดิต CPD / CME', 'CPD / CME credit')}</b><p>${pair('คะแนน PIS-7 ที่นับเป็นหน่วยกิตการศึกษาต่อเนื่อง', 'PIS-7 scores that count toward continuing-education credit.')}</p></div></div>
           <div class="consent-point">${icon('checkCircle', 22)}<div><b>${pair('ติดตามความก้าวหน้า', 'Track your progress')}</b><p>${pair('ดูพัฒนาการการให้เหตุผลทางคลินิกของคุณตามเวลา', 'Watch your clinical reasoning improve over time.')}</p></div></div>
         </div>
         <a href="/login" class="btn btn-primary btn-lg" style="width:100%">${pair('สมัครด้วย Google', 'Sign up with Google')}</a>
@@ -179,10 +192,9 @@ async function send() {
         sendBtn.disabled = false; inputEl.focus();
       }
     } else if (res.status === 403) {
-      endSession(res.body?.error);
+      endSession(refusalNotice(res.body));
     } else {
-      if (res.body?.error) renderMessage('assistant', res.body.error, null, null, { system: true });
-      else renderMessage('assistant', '', null, null, { system: true, notice: ['เกิดข้อผิดพลาด กรุณาลองใหม่', 'Something went wrong. Please try again.'] });
+      renderMessage('assistant', '', null, null, { system: true, notice: refusalNotice(res.body) });
       setRemaining(promptsRemaining); // unchanged display
       history.pop();                  // the turn failed — drop it so a retry doesn't duplicate the turn
       bubble.remove();                // ...and its bubble, so the re-send shows the question once (nothing is stored here)

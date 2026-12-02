@@ -133,19 +133,21 @@ export default {
       if (new URL(page.url()).pathname !== '/dashboard') fail(`${r.code}: the page left the start screen`);
     }
     // A validation refusal (zod), an unknown code with a sentence, and one with nothing readable.
+    // Each shows the Portal's own line, exactly, in the page's language: never the server's sentence or field names.
+    const is = (line) => ({ test: (said) => said === line[lang], source: line[lang] });
     const odd = [
-      [{ status: 400, body: { error: { formErrors: [], fieldErrors: { chief_complaint: ['String must contain at most 500 character(s)'] } } } }, /chief_complaint.*at most 500/],
-      [{ status: 403, body: { error: 'Folder not found' } }, /^Folder not found$/],
-      [{ status: 418, body: { code: 'teapot', error: 'A new refusal the page does not know.' } }, /^A new refusal the page does not know\.$/],
-      [{ status: 500, body: { oops: true } }, { test: (said) => said === COPY.generic[lang] }],
+      [{ status: 400, body: { error: { formErrors: [], fieldErrors: { chief_complaint: ['String must contain at most 500 character(s)'] } } } }, is({ th: 'ข้อมูลที่ส่งไม่ผ่านการตรวจสอบ', en: 'The request was not accepted.' })],
+      [{ status: 403, body: { error: 'Folder not found' } }, is({ th: 'ไม่พบโฟลเดอร์นี้', en: 'That folder was not found.' })],
+      [{ status: 418, body: { code: 'teapot', error: 'A new refusal the page does not know.' } }, is(COPY.generic)],
+      [{ status: 500, body: { error: 'ระบบขัดข้องภายใน' } }, is(COPY.generic)],
+      [{ status: 500, body: { oops: true } }, is(COPY.generic)],
     ];
     for (const [a, want] of odd) {
       answer = a;
       await page.fill('#complaint', 'ผู้ป่วยหญิง ไข้ 3 วัน');
       await sendAndWait(page, posted);
       const said = await errorText(page);
-      if (!want.test(said)) fail(`status ${a.status}: shown "${said}", expected ${want.source || COPY.generic[lang]}`);
-      lines.set(said, String(a.status));
+      if (!want.test(said)) fail(`status ${a.status}: shown "${said}", expected "${want.source}"`);
     }
     for (const said of lines.keys()) if (/\[object Object\]|undefined/.test(said)) fail(`a refusal reads "${said}"`);
     // Desktop: Shift+Enter adds a line, Enter sends the same body master sent, and the chat opens.
@@ -375,9 +377,10 @@ export default {
     const none = await counts(first, 'with no scored episode');
     if (!none.shown || none.total !== '5' || none.passed !== '2') fail(`with five PLEs, two passed and none scored, /lpdp shows Total ${none.total} and Passed ${none.passed} (shown: ${none.shown})`);
     if (none.note || !none.empty || none.summary) fail(`with no scored episode the page should show the counts and its "no progress yet" notice only: ${JSON.stringify(none)}`);
-    // The two counts are named Total and Passed: in English by those words, in Thai by a Thai label each.
-    if (none.english.length !== 2 || !/^Total\b/.test(none.english[0]) || !/^Passed\b/.test(none.english[1])) fail(`the counts' English labels read ${JSON.stringify(none.english)}, expected Total and Passed`);
-    if (none.labels.length !== 2 || (none.lang === 'en' ? !same(none.labels, none.english) : none.labels.some((l) => !/^[฀-๿]/.test(l) || /[A-Za-z]{4}/.test(l)))) fail(`the count labels read ${JSON.stringify(none.labels)} in ${none.lang}, expected one label each in the page's language`);
+    // The two counts are named exactly as master named them: Total and Passed in English, their Thai labels in Thai.
+    const COUNT_LABELS = { th: ['บทเรียนทั้งหมด', 'ผ่านแล้ว'], en: ['Total', 'Passed'] };
+    if (!same(none.english, COUNT_LABELS.en)) fail(`the counts' English labels read ${JSON.stringify(none.english)}, expected ${JSON.stringify(COUNT_LABELS.en)}`);
+    if (!same(none.labels, COUNT_LABELS[none.lang])) fail(`the count labels read ${JSON.stringify(none.labels)} in ${none.lang}, expected ${JSON.stringify(COUNT_LABELS[none.lang])}`);
     // Scored episodes: the same two numbers, above the latest score.
     api({ snapshots: [{ composite_score: 58, snapshot_at: '2026-11-02T03:00:00Z' }, { composite_score: 71, snapshot_at: '2026-11-09T03:00:00Z' }] });
     const scored = await counts(await openSignedIn(portal, '/lpdp'), 'with scored episodes');

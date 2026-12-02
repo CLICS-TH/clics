@@ -50,6 +50,7 @@ const COPY = {
   busy: { th: 'ระบบ AI กำลังทำงานหนัก', en: 'AI is busy' },
   refining: { th: 'กำลังปรับคำตอบ', en: 'Refining' },
   thinking: { th: 'กำลังคิด…', en: 'Thinking…' },
+  retry: { th: 'ลองใหม่', en: 'Retry' },
 };
 const T = (c) => c[LANG];
 // The line is on screen in the page's language and the other language's is not.
@@ -204,6 +205,10 @@ await scenario(browser, base, 'D: 502 rimpl_unavailable -> ordinary failure, no 
   await sendText(page, text);
   await page.waitForSelector(RETRY, { timeout: 5000 });
   check(store.gets <= 1, `no settle polling (gets=${store.gets})`);
+  // Retry is found by its class; its name is the page's language alone, and what the server wrote is not shown.
+  const retryNames = await page.locator(RETRY).evaluateAll((bs) => bs.map((b) => b.innerText.trim()));
+  check(JSON.stringify(retryNames) === JSON.stringify([T(COPY.retry)]), `Retry is named ${JSON.stringify(retryNames)}, expected ["${T(COPY.retry)}"]`);
+  check(!(await page.locator('#messages').innerText()).includes('RIMPL unavailable'), 'the server\'s own sentence is not on screen');
   check(await page.inputValue('#input') === text, 'text restored');
 });
 

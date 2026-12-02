@@ -82,13 +82,9 @@ function openConsent() {
       showError(null);
       ov.close();
     } else {
-      // The server's own sentence is shown as it came; the page's line is a pair. A line js/api.js wrote for a
-      // request with no answer is already in the reader's language.
+      // A pair: the line js/api.js holds for the answer, else this page's own.
       const e = ov.querySelector('#consentErr');
-      const sentence = typeof r?.error === 'string' && r.error;
-      const ours = r?.code === 'network_error' || r?.code === 'bad_response';
-      e.toggleAttribute('data-content', !!sentence && !ours);
-      if (sentence) e.textContent = sentence; else e.innerHTML = bi('บันทึกไม่สำเร็จ ลองใหม่', 'Could not save. Please try again.');
+      window.serverCopy.into(e, r, { th: 'บันทึกไม่สำเร็จ ลองใหม่', en: 'Could not save. Please try again.' });
       e.style.display = 'block';
       btn.disabled = false; btn.innerHTML = consentLabel;
     }
@@ -130,8 +126,9 @@ document.querySelectorAll('.start-chip').forEach((chip) => {
 });
 
 // ---- Refusals: one entry per code POST /ples can answer with (backend routes/ples.js, middleware/auth.js).
-// The server's sentences are English and written for an API client, so each code has its own line here, in
-// both languages, and the ones a physician can act on carry the way to act. The codes the chat page can also get share
+// The server's sentences are written for an API client and are never shown: each code has its own line here, in
+// both languages, and the ones a physician can act on carry the way to act. Any other answer reads as
+// serverCopy's line (js/api.js). The codes the chat page can also get share
 // their wording with it (REFUSAL_COPY, js/portal-copy.js); what follows is what each means on this page.
 const REFUSALS = {
   consent_required: {
@@ -160,34 +157,21 @@ const REFUSALS = {
     message: bi(REFUSAL_COPY.deactivated.th, REFUSAL_COPY.deactivated.en),
   },
 };
-const GENERIC = bi('เริ่มบทเรียนไม่สำเร็จ กรุณาลองใหม่', 'Could not start the episode. Please try again.');
+const GENERIC = { th: 'เริ่มบทเรียนไม่สำเร็จ กรุณาลองใหม่', en: 'Could not start the episode. Please try again.' };
+const NOT_ACCEPTED = { th: 'ข้อมูลที่ส่งไม่ผ่านการตรวจสอบ', en: 'The request was not accepted.' };
 
 function showError(html) {
-  errEl.removeAttribute('data-content');
-  errEl.innerHTML = html || '';   // static copy from this file only; a server string goes in as text, marked as content
+  errEl.innerHTML = html || '';   // static copy only: this file's, or a line of js/api.js's table
 }
-function serverText(text) {
-  const span = document.createElement('span');
-  span.setAttribute('data-content', '');
-  span.textContent = text;
-  return span;
-}
-// The code's own line; else the server's sentence; else a validation object's fields as text; else the generic line.
+// The code's own line; else serverCopy's line for the answer; else, for a validation object or a sentence
+// with no line, this page's.
 function refuse(res) {
-  const { entry, sentence, fields } = readRefusal(REFUSALS, res);
+  const { entry } = readRefusal(REFUSALS, res);
   if (entry) {
     showError(entry.message + (entry.href ? ` <a href="${entry.href}">${entry.cta} →</a>` : ''));
     if (entry.action) entry.action();
-  } else if (sentence) {
-    showError('');
-    // A line js/api.js wrote for a request with no answer is the page's own, already in the reader's language.
-    if (res.code === 'network_error' || res.code === 'bad_response') errEl.textContent = sentence;
-    else errEl.append(serverText(sentence));
-  } else if (fields) {
-    showError(bi('ข้อมูลที่ส่งไม่ผ่านการตรวจสอบ', 'The request was not accepted:'));
-    errEl.append(' ', serverText(fields));
   } else {
-    showError(GENERIC);
+    window.serverCopy.into(errEl, res, GENERIC, { validation: NOT_ACCEPTED });
   }
 }
 

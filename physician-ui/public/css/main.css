@@ -381,7 +381,6 @@ html:has(.chat-page) { overflow:hidden; overscroll-behavior:none; }
    a turn not yet accepted that has run long (js/ui.js armSlowNote), or a reply being corrected (ple-chat.js
    liveReply). --muted on the --surface-card bubble. */
 .typing-note { margin-top:6px; font-size:var(--fs-body-th); color:var(--muted); line-height:1.5; }
-.typing-note .bi-en { font-size:.84em; }
 
 /* Tables and code blocks scroll inside a focusable, labelled group (js/ui.js markdownFragment), so a keyboard
    user can reach the overflow. The wrapper scrolls; the table / pre inside it does not. */
@@ -399,7 +398,6 @@ html:has(.chat-page) { overflow:hidden; overscroll-behavior:none; }
    human coral. It is also the speaker label for screen readers, so there is no separate sr-only "AI". 12px =
    9pt, the micro-label floor. The label TEXT is placeholder copy pending owner/ethics sign-off. */
 .ai-chip { display:block; width:fit-content; max-width:100%; margin:0 0 8px; padding:1px 10px; border:1px solid var(--ai-border); border-radius:var(--r-pill); background:var(--ai-bg); color:var(--ai-text); font-family:var(--font-body); font-size:12px; font-weight:600; line-height:1.5; letter-spacing:.3px; }
-.ai-chip .bi-en { font-size:1em; font-weight:500; }
 
 /* A client-generated NOTICE (limit reached, AI busy, error) drawn as an assistant-side bubble but not model output:
    no AI chip, no slate-blue, no coral. Neutral dashed outline (--field-border, 3:1) so it reads as a system line. */
@@ -846,14 +844,10 @@ html[data-view="desktop"] body { min-width: 1040px; }
   40% { opacity: .6;  transform: scale(1.04); }
 }
 
-/* ===== Bilingual label hierarchy (#12a) — Thai primary, English smaller + dimmed =====
-   Replaces the equal-weight "ไทย / English" slash that doubled density and flattened hierarchy.
-   English uses currentColor@opacity so it adapts on cream, on coral buttons, anywhere. */
+/* ===== .bi: the wrapper of the old stacked Thai-over-English label (#12a) =====
+   No Portal page stacks two languages now: copy is a data-lang pair and one half shows (the language rule
+   above, #550). The wrapper stays a plain inline. */
 .bi { display:inline; }
-/* No opacity. It went 0.62 → 0.85 to fix contrast and was still under AA on .btn-primary (4.14:1),
-   in nav (3.80:1) and on the is-pass/is-review status bands (4.36 / 4.22). Size and weight already
-   make English read as secondary; the fade only ever cost contrast. */
-.bi-en { font-size:0.84em; font-weight:400; margin-left:0.4em; white-space:nowrap; }
 
 /* ===== Report-an-AI-reply dialog (js/ple-chat.js openReportDialog) ===== */
 .report-card { max-width:480px; }

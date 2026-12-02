@@ -1,6 +1,21 @@
 // Portal sidebar shell (every signed-in Portal page). Rows: docs/convention-checklist.md, ids portal-shell/*.
-import { json, PORTAL_PAGES } from '../lib/portal.mjs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { json, PORTAL_PAGES, PUBLIC } from '../lib/portal.mjs';
 import { assertControlFloors, assertTextFloor, assertTouchTarget } from '../lib/floors.mjs';
+
+// The stacked-label detector portal-language uses too (its unit controls: scripts/conventions/portal-language.test.mjs).
+const { stackedInText } = await import(pathToFileURL(join(PUBLIC, '..', '..', 'scripts', 'conventions', 'portal-language-detect.mjs')).href);
+
+// A refused rename: #shellNotice says the page's own line, exactly, and nothing of the server's sentence.
+const RENAME_REFUSED = { th: 'เปลี่ยนชื่อไม่สำเร็จ', en: 'Could not rename the conversation' };
+async function refusedLine(page) {
+  const notice = page.locator('#shellNotice');
+  await notice.waitFor();
+  const lang = await page.evaluate(() => (document.documentElement.lang === 'en' ? 'en' : 'th'));
+  const said = (await notice.innerText()).replace(/\s+/g, ' ').trim();
+  if (!said.startsWith(RENAME_REFUSED[lang]) || said.includes('ทดสอบ') || said.includes(RENAME_REFUSED[lang === 'en' ? 'th' : 'en'])) throw new Error(`a refused rename reads "${said}", expected "${RENAME_REFUSED[lang]}" alone`);
+}
 
 export const USER = { id: 'u-conv', role: 'physician', full_name_th: 'แพทย์ ทดสอบ', full_name_en: 'Test Physician', consented_at: '2026-11-01T00:00:00Z', can_audit: false };
 
@@ -109,15 +124,16 @@ const COPY = {
 // every pair that is on screen shows the half in the page's language and not the other, the shown half is at
 // the text floors (Thai 15.36px, any text 12px), no stacked gloss (.bi-en) is rendered, and no string outside
 // stored data (data-content) and protected lines (data-protected) is in the other language: Thai script on an
-// English page, or Thai followed by " / English" on a Thai one. A locator that shows no pair throws.
+// English page, or a Thai label with its English after it on a Thai one (portal-language-detect.mjs). A locator
+// that shows no pair throws.
 export async function assertOneLanguage(locator, what) {
   const got = await locator.evaluateAll((roots) => {
     const lang = document.documentElement.lang === 'en' ? 'en' : 'th';
     const THAI = /[\u0E00-\u0E7F]/;
-    const STACKED = /[\u0E00-\u0E7F][^\n]*? \/ [A-Za-z]{2}/;
     const shown = (n) => n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden';
     const say = (n) => `"${n.textContent.trim().replace(/\s+/g, ' ').slice(0, 40)}"`;
     const bad = [];
+    const thai = [];   // each string shown on a Thai page, for the stacked-label detector
     let seen = 0;
     for (const root of roots) {
       if (!shown(root)) continue;
@@ -137,11 +153,13 @@ export async function assertOneLanguage(locator, what) {
       for (let node; (node = walker.nextNode());) {
         const el = node.parentElement;
         if (!el || !node.textContent.trim() || !shown(el) || el.closest('[data-content], [data-protected], script, style')) continue;
-        if (lang === 'en' ? THAI.test(node.textContent) : STACKED.test(node.textContent)) bad.push(`${say(el)} is not in the page's language (${lang})`);
+        if (lang === 'th') thai.push(node.textContent);
+        else if (THAI.test(node.textContent)) bad.push(`${say(el)} is not in the page's language (${lang})`);
       }
     }
-    return { bad, seen, lang };
+    return { bad, seen, lang, thai };
   });
+  for (const text of got.thai) if (stackedInText(text)) got.bad.push(`"${text.trim().replace(/\s+/g, ' ').slice(0, 40)}" is not in the page's language (th)`);
   if (!got.seen) fail(`one language: ${what} shows no line of copy to measure`);
   if (got.bad.length) fail(`one language: in ${what}, ${got.bad.join('; ')}`);
 }
@@ -455,7 +473,8 @@ export default {
     await menuItem(page, 'rename').click();
     await field.fill('จะถูกปฏิเสธ');
     await field.press('Enter');
-    await page.locator('#shellNotice').getByText('ทดสอบ: บันทึกไม่ได้').waitFor();
+    // The page's own line for it, in the page's language alone: what the server wrote is never shown.
+    await refusedLine(page);
     for (const theme of ['light', 'dark']) {
       await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
       await assertContrast(page, '#shellNotice', 'refused change');
@@ -531,7 +550,7 @@ export default {
     await menuItem(phone, 'rename').click();
     await phone.locator('#shellHistory input[data-edit]').fill('จะถูกปฏิเสธ');
     await phone.keyboard.press('Enter');
-    await phone.locator('#shellNotice').getByText('ทดสอบ: บันทึกไม่ได้').waitFor();
+    await refusedLine(phone);
     await assertTextFloor(phone.locator('#shellNotice'));
     refuse = false;
     await openEntryMenu(phone, 'p-open');

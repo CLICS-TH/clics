@@ -120,6 +120,7 @@ const COPY = {
   thinking: { th: 'กำลังคิด…', en: 'Thinking…' },
   caseLabel: { th: 'อาการสำคัญ', en: 'Chief complaint' },
   generic: { th: 'เกิดข้อผิดพลาด กรุณาลองใหม่', en: 'Something went wrong' },
+  retry: { th: 'ลองใหม่', en: 'Retry' },
 };
 // One language at a time: in `root`, each half of a copy pair that shows is the page's language, at least one
 // does, and no stacked English gloss (.bi-en) is left. Before #550 this was the gap between a Thai label and its gloss.
@@ -220,15 +221,17 @@ const REFUSALS = [
   { code: 'turn_pending', status: 202, extra: { pending: true, retry_after_s: 3 }, own: { th: 'กำลังตรวจว่าข้อความของคุณถูกบันทึกหรือไม่', en: 'Checking whether your message was saved' }, settles: true },
   { code: 'turn_incomplete', status: 409, own: { th: 'กำลังตรวจว่าข้อความของคุณถูกบันทึกหรือไม่', en: 'Checking whether your message was saved' }, settles: true },
 ];
-// Refusals with no entry on the page: an unknown code and the route's code-less answers show the server's own
-// sentence; a validation object shows its fields as text; only an answer with nothing readable shows the generic line.
+// Refusals with no entry on the page: an unknown code, the route's code-less answers and an answer with nothing
+// readable show the page's generic line; a validation object shows the page's "not accepted" line. What the
+// server wrote (its sentence, its field names) is never on screen.
+const GENERIC_LINE = { th: /^เกิดข้อผิดพลาด กรุณาลองใหม่$/, en: /^Something went wrong\. Please try again\.$/ };
 const UNLISTED = [
-  { status: 418, body: { code: 'teapot', error: 'A new refusal the page does not know.' }, want: /^A new refusal the page does not know\.$/ },
-  { status: 400, body: { error: 'PLE not active' }, want: /^PLE not active$/ },
-  { status: 500, body: { error: 'Failed to save the message. Please try again.' }, want: /^Failed to save the message\. Please try again\.$/ },
+  { status: 418, body: { code: 'teapot', error: 'A new refusal the page does not know.' }, want: GENERIC_LINE },
+  { status: 400, body: { error: 'PLE not active' }, want: GENERIC_LINE },
+  { status: 500, body: { error: 'บันทึกข้อความไม่สำเร็จ ลองอีกครั้ง' }, want: GENERIC_LINE },
   { status: 400, body: { error: { formErrors: [], fieldErrors: { message: ['String must contain at most 4000 character(s)'] } } },
-    want: { th: /^ข้อความที่ส่งไม่ผ่านการตรวจสอบ: message: String must contain at most 4000 character\(s\)$/, en: /^The message was not accepted: message: String must contain at most 4000 character\(s\)$/ } },
-  { status: 500, body: { oops: true }, want: { th: /^เกิดข้อผิดพลาด กรุณาลองใหม่$/, en: /^Something went wrong\. Please try again\.$/ } },
+    want: { th: /^ข้อความที่ส่งไม่ผ่านการตรวจสอบ กรุณาลองใหม่$/, en: /^The message was not accepted\. Please try again\.$/ } },
+  { status: 500, body: { oops: true }, want: GENERIC_LINE },
 ];
 // The notice's own text (.msg-notice): not its speaker label, its Retry or its clock.
 const noticeText = async (page) => ((await page.locator('#messages .msg-system .msg-notice').last().innerText()).replace(/\s+/g, ' ').trim());
@@ -559,10 +562,14 @@ export default {
       const how = `${JSON.stringify(u.body)} (${streamed ? 'streamed done event' : `HTTP ${u.status}`})`;
       const { page: p } = await refuse(portal, u, streamed);
       const text = await noticeText(p);
-      const want = u.want[lang] || u.want;
+      const want = u.want[lang];
       if (!want.test(text)) fail(`${how}: shown "${text}", expected ${want}`);
-      if (/\[object Object\]|undefined/.test(text)) fail(`${how}: reads "${text}"`);
-      if (await p.locator(RETRY).count() !== 1) fail(`${how}: no Retry`);
+      const sent = typeof u.body.error === 'string' ? u.body.error : 'String must contain';
+      if ((await p.locator('#messages').innerText()).includes(sent)) fail(`${how}: what the server wrote is on screen`);
+      if (await p.locator('#messages .msg-system [data-content]').count()) fail(`${how}: the notice is marked data-content (stored data only)`);
+      // Retry is found by its class, and named in the page's language alone.
+      const retry = await p.locator(RETRY).evaluateAll((bs) => bs.map((b) => b.innerText.trim()));
+      if (!same(retry, [COPY.retry[lang]])) fail(`${how}: Retry control(s) ${JSON.stringify(retry)}, expected ["${COPY.retry[lang]}"]`);
     }
     // The controls a refusal adds, at phone width: the consent link and Retry, floors and contrast.
     const consent = REFUSALS[0];

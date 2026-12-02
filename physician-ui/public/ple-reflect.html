@@ -49,16 +49,10 @@
     // marked with the line's id.
     const line = (id, th, en) => `<span data-lang="th" data-protected="${id}">${th}</span><span data-lang="en" data-protected="${id}">${en}</span>`;
     const NOT_FOUND = `<p class="sub" style="margin:0">${L('ไม่พบ session', 'Session not found.')}</p>`;
-    // The form's one error line: a line written here is a pair; a sentence the server sent shows as it came.
+    // The form's one error line, always a pair. What the server said is never shown as it came: js/api.js
+    // (serverCopy) holds the line for each known answer, and anything else reads as this page's own line.
     function showMsg(th, en) { const m = $('formMsg'); m.removeAttribute('data-content'); m.innerHTML = L(th, en); m.style.display = ''; }
-    function showSentence(text) { const m = $('formMsg'); m.setAttribute('data-content', ''); m.textContent = text; m.style.display = ''; }
-    // A refused request: the server's sentence as it came; api.js's own line for a dropped request, which is
-    // already in the reader's language; the page's line when there is no sentence.
-    function showRefusal(res, th, en) {
-      if (typeof res.error !== 'string') { showMsg(th, en); return; }
-      showSentence(res.error);
-      if (res.code === 'network_error' || res.code === 'bad_response') $('formMsg').removeAttribute('data-content');
-    }
+    function showRefusal(res, th, en) { const m = $('formMsg'); window.serverCopy.into(m, res, { th, en }, { own: { not_awaiting_reflection: { th: 'เซสชันนี้ไม่ได้รอการสะท้อนการเรียนรู้แล้ว', en: 'This session is no longer waiting for a reflection.' } } }); m.style.display = ''; }
 
     // The protocol's own three prompts (PLE Instruction Sheet §3): "จบด้วย reflection ว่าเรียนรู้อะไร
     // ความไม่แน่นอนอะไร และจะตรวจสอบ/นำไปใช้อย่างไร".

@@ -153,23 +153,25 @@
   <script type="module" src="/js/supabase-client.js"></script>
   <script src="/js/boot.js" defer></script>
   <script>
-    // The page's one error line. A line written here is a pair, so it follows the language switch; a sentence
-    // the server or Google sent is shown as it came, marked as content.
+    // The page's one error line: always a pair, so it follows the language switch. What the server or Google
+    // said is never shown as it came: js/api.js (serverCopy) holds the line for each known answer.
     var errEl = document.getElementById('error');
     function half(lang, text) { var s = document.createElement('span'); s.setAttribute('data-lang', lang); s.textContent = text; return s; }
     function setPair(el, th, en) { el.removeAttribute('data-content'); el.replaceChildren(half('th', th), half('en', en)); }
     function showError(th, en) { setPair(errEl, th, en); errEl.style.display = 'block'; }
-    function showSentence(text) { errEl.setAttribute('data-content', ''); errEl.textContent = text; errEl.style.display = 'block'; }
 
-    // Surface why the user was just signed out (written by auth.js / api.js before redirecting, in the language
-    // the reader had then).
+    // Why the reader was just signed out, by the name js/auth.js or js/api.js left before redirecting.
+    var AUTH_NOTICES = {
+      expired: ['เซสชันหมดอายุ — กรุณาเข้าสู่ระบบอีกครั้ง', 'Session expired — please sign in again.'],
+      signin: ['กรุณาเข้าสู่ระบบ', 'Please sign in.'],
+      incomplete: ['เซสชันไม่สมบูรณ์ — กรุณาเข้าสู่ระบบอีกครั้ง', 'Session was incomplete — please sign in again.'],
+    };
     try {
       var authMsg = sessionStorage.getItem('clics_auth_msg');
       if (authMsg) {
         sessionStorage.removeItem('clics_auth_msg');
-        errEl.removeAttribute('data-content');
-        errEl.textContent = authMsg;
-        errEl.style.display = 'block';
+        var notice = AUTH_NOTICES[authMsg] || AUTH_NOTICES.expired;
+        showError(notice[0], notice[1]);
       }
     } catch (e) {}
 
@@ -181,11 +183,7 @@
         clicsGoogleSignIn(document.getElementById('googleBtn'), {
           flow: 'login',
           marker: { kind: 'signup' },
-          onError: (message) => {
-            errEl.removeAttribute('data-content');
-            errEl.textContent = message;
-            errEl.style.display = 'block';
-          },
+          onError: (copy) => showError(copy.th, copy.en),
         });
       }
       if (typeof window.CLICS_SUPABASE_CONFIGURED === 'boolean') setup();
@@ -213,23 +211,13 @@
         if (data.user.role === 'physician') window.location.replace('/dashboard');
         else window.location.replace((window.CLICS_DASHBOARD_URL || '/audit') + '/login');
       } else {
-        // data.error may be a zod flatten OBJECT (invalid email / short password): pull a readable sentence out
-        // of it, and fall back to the page's own line.
-        const sentence = errText(data?.error);
-        if (data?.code === 'network_error' || data?.code === 'bad_response') { errEl.removeAttribute('data-content'); errEl.textContent = sentence; errEl.style.display = 'block'; }
-        else if (sentence) showSentence(sentence);
-        else showError('อีเมลหรือรหัสผ่านไม่ถูกต้อง', 'Invalid email or password.');
+        // The line for what the server answered (js/api.js serverCopy); a refusal it has no line for, and a
+        // malformed email or short password (a validation object), read as the page's own line.
+        const WRONG = { th: 'อีเมลหรือรหัสผ่านไม่ถูกต้อง', en: 'Invalid email or password.' };
+        window.serverCopy.into(errEl, data, WRONG, { validation: WRONG, own: { pending: { th: 'บัญชีของคุณอยู่ระหว่างรอการอนุมัติ', en: 'Your account is waiting for approval.' } } });
+        errEl.style.display = 'block';
       }
     });
-    // A zod flatten ({fieldErrors, formErrors}) or a string, as one sentence; null when there is none.
-    function errText(e) {
-      if (typeof e === 'string') return e;
-      if (e && typeof e === 'object') {
-        const first = Object.values(e.fieldErrors || {}).flat()[0] || (e.formErrors || [])[0];
-        if (first) return first;
-      }
-      return null;
-    }
   </script>
 </body>
 </html>

@@ -22,11 +22,11 @@
     <header class="page-intro">
       <p class="eyebrow"><span data-lang="th">ค่าตอบแทน</span><span data-lang="en">Compensation</span></p>
       <h1><span data-lang="th">ข้อมูลการรับเงิน</span><span data-lang="en">Payment details</span></h1>
-      <p class="sub"><span data-lang="th">กรอกบัญชีธนาคารหรือพร้อมเพย์ เพื่อรับค่าตอบแทนสำหรับแต่ละ Professional Learning Episode ที่ทำสำเร็จ</span><span data-lang="en">Add a bank account or PromptPay to receive compensation for each completed episode.</span></p>
+      <p class="sub"><span data-lang="th">กรอกบัญชีธนาคารหรือพร้อมเพย์ เพื่อรับค่าตอบแทนสำหรับแต่ละ Professional Learning Episode ที่ทำสำเร็จ</span><span data-lang="en">Add a bank account or PromptPay to receive compensation for each completed PLE.</span></p>
     </header>
 
     <div class="card">
-      <p id="rateNote" class="sub" style="margin-top:0"><span data-lang="th">ค่าตอบแทนจ่ายตามจำนวน Professional Learning Episode ที่ทำสำเร็จ</span><span data-lang="en">The study team pays per completed episode.</span></p>
+      <p id="rateNote" class="sub" style="margin-top:0"><span data-lang="th">ค่าตอบแทนจ่ายตามจำนวน Professional Learning Episode ที่ทำสำเร็จ</span><span data-lang="en">The study team pays per completed PLE.</span></p>
       <form id="payForm" novalidate>
         <label for="account_name"><span data-lang="th">ชื่อบัญชี</span><span data-lang="en">Account name</span></label>
         <input type="text" id="account_name" autocomplete="name" required />
@@ -63,16 +63,10 @@
     const $ = (id) => document.getElementById(id);
     const msg = $('formMsg'), saved = $('savedNote');
     const L = clicsLang.pair;
-    // The form's one error line: a line written here is a pair; a sentence the server sent shows as it came.
+    // The form's one error line, always a pair. What the server said is never shown as it came: js/api.js
+    // (serverCopy) holds the line for each known answer, and anything else reads as this page's own line.
     function showMsg(th, en) { msg.removeAttribute('data-content'); msg.innerHTML = L(th, en); msg.style.display = 'block'; }
-    function showSentence(text) { msg.setAttribute('data-content', ''); msg.textContent = text; msg.style.display = 'block'; }
-    // A refused request: the server's sentence as it came; api.js's own line for a dropped request, which is
-    // already in the reader's language; the page's line when there is no sentence.
-    function showRefusal(res, th, en) {
-      if (typeof res.error !== 'string') { showMsg(th, en); return; }
-      showSentence(res.error);
-      if (res.code === 'network_error' || res.code === 'bad_response') msg.removeAttribute('data-content');
-    }
+    function showRefusal(res, th, en) { window.serverCopy.into(msg, res, { th, en }, {}); msg.style.display = 'block'; }
 
     // Compensation is physician-only — bounce other roles (the backend also enforces this).
     api.me().then(r => { const role = r && r.user && r.user.role; if (role && role !== 'physician') location.replace('/dashboard'); }).catch(() => {});

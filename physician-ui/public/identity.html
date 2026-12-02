@@ -22,7 +22,7 @@
     <header class="page-intro">
       <p class="eyebrow"><span data-lang="th">ยืนยันตัวตน</span><span data-lang="en">Identity</span></p>
       <h1><span data-lang="th">ยืนยันตัวตนวิชาชีพ</span><span data-lang="en">Verify your identity</span></h1>
-      <p class="sub"><span data-lang="th">ตามโปรโตคอลการวิจัย ต้องยืนยันตัวตนก่อนเริ่ม Learning Episode แรก โดยใช้เลขประจำตัวประชาชนร่วมกับเลขที่ใบอนุญาตประกอบวิชาชีพเวชกรรม</span><span data-lang="en">The research protocol requires identity verification before your first learning episode, using your national ID together with your medical licence number.</span></p>
+      <p class="sub"><span data-lang="th">ตามโปรโตคอลการวิจัย ต้องยืนยันตัวตนก่อนเริ่ม Learning Episode แรก โดยใช้เลขประจำตัวประชาชนร่วมกับเลขที่ใบอนุญาตประกอบวิชาชีพเวชกรรม</span><span data-lang="en">The research protocol requires identity verification before your first PLE, using your national ID together with your medical licence number.</span></p>
     </header>
 
     <div class="card" id="statusCard" style="display:none"></div>
@@ -58,16 +58,10 @@
     const msg = $('formMsg');
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
     const L = clicsLang.pair;
-    // The form's one error line: a line written here is a pair; a sentence the server sent shows as it came.
+    // The form's one error line, always a pair. What the server said is never shown as it came: js/api.js
+    // (serverCopy) holds the line for each known answer, and anything else reads as this page's own line.
     function showMsg(th, en) { msg.removeAttribute('data-content'); msg.innerHTML = L(th, en); msg.style.display = ''; }
-    function showSentence(text) { msg.setAttribute('data-content', ''); msg.textContent = text; msg.style.display = ''; }
-    // A refused request: the server's sentence as it came; api.js's own line for a dropped request, which is
-    // already in the reader's language; the page's line when there is no sentence.
-    function showRefusal(res, th, en) {
-      if (typeof res.error !== 'string') { showMsg(th, en); return; }
-      showSentence(res.error);
-      if (res.code === 'network_error' || res.code === 'bad_response') msg.removeAttribute('data-content');
-    }
+    function showRefusal(res, th, en) { window.serverCopy.into(msg, res, { th, en }, { own: { invalid_input: { th: 'กรุณากรอกเลขประจำตัวประชาชนและเลขที่ใบอนุญาต', en: 'Enter your national ID number and your licence number.' } } }); msg.style.display = ''; }
 
     // Identity verification is physician-only; the backend enforces it too.
     api.me().then(r => { const role = r && r.user && r.user.role; if (role && role !== 'physician') location.replace('/dashboard'); }).catch(() => {});

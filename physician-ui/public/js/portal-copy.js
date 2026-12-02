@@ -5,7 +5,7 @@
   'use strict';
 
   // One line of copy in both languages, as the pair js/lang.js shows one half of. The result is HTML: for
-  // static copy written in a script only, never for a title, a complaint or a sentence the server sent.
+  // static copy written in a script only, never for a title or a complaint (stored data).
   function bi(th, en) { return window.clicsLang.pair(th, en); }
 
   // The refusals both POST /ples and POST /ples/:id/message can answer with (backend middleware/auth.js and
@@ -18,26 +18,11 @@
     deactivated: { th: 'บัญชีนี้ถูกปิดการใช้งาน — ติดต่อผู้ดูแลระบบ', en: 'This account has been deactivated — contact an administrator.' },
   };
 
-  // A 400 carries zod's { formErrors, fieldErrors }: read it out as a sentence, never as "[object Object]".
-  function validationText(err) {
-    var parts = [].concat((err && err.formErrors) || []);
-    var fields = (err && err.fieldErrors) || {};
-    Object.keys(fields).forEach(function (field) { parts.push(field + ': ' + [].concat(fields[field]).join(', ')); });
-    return parts.filter(function (p) { return typeof p === 'string' && p; }).join(' · ');
-  }
-
-  // What a refused request holds that a page can show: `entry`, the page's own line for the code (`table` is
-  // the page's refusal table); `sentence`, the server's own sentence; `fields`, a validation object read out
-  // as text. Each is null when the answer lacks it. A page shows the first it has, and its generic line when
-  // it has none.
+  // The page's own entry for a refused request's code (`table` is the page's refusal table), or null. With no
+  // entry the page shows serverCopy's line (js/api.js): the server's own sentence is never shown as it came.
   function readRefusal(table, res) {
     var code = res && typeof res.code === 'string' ? res.code : null;
-    var error = res ? res.error : null;
-    return {
-      entry: code && Object.prototype.hasOwnProperty.call(table, code) ? table[code] : null,
-      sentence: typeof error === 'string' && error.trim() ? error.trim() : null,
-      fields: (error && typeof error === 'object' && validationText(error)) || null,
-    };
+    return { entry: code && Object.prototype.hasOwnProperty.call(table, code) ? table[code] : null };
   }
 
   // ---- js/ui.js in one language.
@@ -83,6 +68,8 @@
     clearTimeout(announceTimer);
     announceTimer = setTimeout(function () { n.textContent = speaker + ': ' + t; }, 120);
   };
+  // A spoken line is in the language it was spoken in: after a switch the announcer holds nothing stale.
+  window.addEventListener('clics:langchange', function () { var n = document.getElementById('chatLive'); if (n) n.textContent = ''; });
   window.aiSpeakerLabel = function () { return lang.pick(window.AI_LABEL.th, window.AI_LABEL.en || window.AI_LABEL.th); };
   // Read each time it is spoken, so it is in the language being read then.
   Object.defineProperty(window, 'SYSTEM_SPEAKER', { configurable: true, get: function () { return lang.pick('ระบบ', 'System'); } });
@@ -115,5 +102,5 @@
     return function () { clearTimeout(t); };
   };
 
-  window.portalCopy = { bi: bi, REFUSAL_COPY: REFUSAL_COPY, validationText: validationText, readRefusal: readRefusal };
+  window.portalCopy = { bi: bi, REFUSAL_COPY: REFUSAL_COPY, readRefusal: readRefusal };
 })();

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th">
+<html lang="th" data-title-th="CLICS — Professional Learning Episode" data-title-en="CLICS — Professional Learning Episode">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -46,7 +46,7 @@
           </div>
         </details>
         <a href="/dashboard" class="btn btn-ghost btn-sm" data-icon="pause" id="pauseBtn" title="กลับไปหน้าเริ่มต้นโดยไม่จบเซสชัน — กลับมาทำต่อได้" data-title-th="กลับไปหน้าเริ่มต้นโดยไม่จบเซสชัน — กลับมาทำต่อได้" data-title-en="Back to the start screen without ending. You can resume later."><span data-lang="th">พักไว้</span><span data-lang="en">Pause</span></a>
-        <button class="btn btn-finish btn-sm" data-icon="check" id="endBtn" title="ส่งให้ประเมินคะแนน — ทำต่อไม่ได้" data-title-th="ส่งให้ประเมินคะแนน — ทำต่อไม่ได้" data-title-en="Submit for scoring. You cannot resume."><span data-lang="th">จบและส่ง</span><span data-lang="en">End</span></button>
+        <button class="btn btn-finish btn-sm" data-icon="check" id="endBtn" title="ส่งให้ประเมินคะแนน — ทำต่อไม่ได้" data-title-th="ส่งให้ประเมินคะแนน — ทำต่อไม่ได้" data-title-en="Submit for scoring. You cannot resume."><span data-lang="th">จบและส่ง</span><span data-lang="en">End and submit</span></button>
       </div>
     </header>
     <div class="chat-container">
@@ -55,7 +55,7 @@
       <div class="chat-messages" id="messages" style="padding:16px" role="log" aria-live="off" aria-label="บทสนทนา" data-label-th="บทสนทนา" data-label-en="Conversation" tabindex="0"></div>
       <!-- The ONE announcer for this chat (js/ui.js announceChat). The log above stays navigable but silent: read live it
            also announced every Copy / Report button inside each new bubble. This node only ever holds speaker + plain text. -->
-      <div id="chatLive" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+      <div id="chatLive" class="sr-only" role="status" aria-live="polite" aria-atomic="true" data-content></div>
       <button class="scroll-bottom" id="scrollBottomBtn" data-icon="arrowDown" aria-label="เลื่อนไปข้อความล่าสุด" data-label-th="เลื่อนไปข้อความล่าสุด" data-label-en="Scroll to latest"></button>
       <div class="composer-wrap">
         <!-- Transcript-length notice — js/ple-chat.js fills it once the server reports transcript.warn -->

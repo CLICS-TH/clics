@@ -16,8 +16,9 @@ let settling = false;        // reading the episode back after a lost connection
 // it. So every line this page writes that stays on screen is a pair: both languages in the document, one shown
 // by CSS. An attribute takes both values (data-label-th/-en and so on) and lang.js writes the current one. `pick`
 // is only for text that is set again each time it shows: a toast, an announcement through #chatLive.
-// Stored content (a message, the title, the chief complaint, a sentence the server sent) is shown as stored,
-// under data-content.
+// Stored content (a message, the title, the chief complaint) is shown as stored, under data-content. A sentence
+// the server sent with a refusal is not content: it is never shown, and its line comes from REFUSALS below or
+// from serverCopy (js/api.js).
 const lang = window.clicsLang;
 const copy = (th, en) => ({ th, en });
 const pick = (c) => lang.pick(c.th, c.en);
@@ -120,8 +121,6 @@ function updateProgress() {
   else ds.textContent = '—';
 }
 // The turn count in the header; its English word follows the number.
-// A spoken line is in the language it was spoken in: after a switch the announcer holds nothing stale.
-window.addEventListener('clics:langchange', () => { const n = document.getElementById('chatLive'); if (n) n.textContent = ''; });
 
 function showTurns() {
   document.getElementById('turns').textContent = turns;
@@ -333,25 +332,13 @@ function fmtClock(d) {
   return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
 }
 
-// A notice's text (.msg-notice). `content` is a line this page wrote, { th, en }: a pair, so it follows the
-// language switch. Or a sentence the server sent, a string: shown as sent, as text, marked data-content. Or
-// { lead: { th, en }, detail }: the page's lead-in and the server's detail after it. Never read as markdown.
+// A notice's text (.msg-notice). `content` is one line of copy, { th, en }: a pair, so it follows the language
+// switch. Never a sentence the server sent, and never read as markdown.
 function noticeBody(content) {
   const el = document.createElement('div');
   el.className = 'msg-notice';
-  if (typeof content === 'string') {
-    el.setAttribute('data-content', '');
-    el.textContent = content;
-    return { el, spoken: content };
-  }
-  const lead = content.lead || content;
-  el.appendChild(pairOf(lead));
-  if (!content.detail) return { el, spoken: pick(lead) };
-  const detail = document.createElement('span');
-  detail.setAttribute('data-content', '');
-  detail.textContent = content.detail;
-  el.appendChild(detail);
-  return { el, spoken: pick(lead) + content.detail };
+  el.appendChild(pairOf(content));
+  return { el, spoken: pick(content) };
 }
 
 // opts.system marks a CLIENT-generated notice (limit reached, AI busy, error): it is not model output, so it
@@ -386,22 +373,20 @@ function renderMessage(role, content, refs, socratic, opts) {
     // Lift any clinical artifacts out of the bubble BEFORE the ❓-strip and markdown render — they become
     // a chip here and open in the side panel. Parsing the raw content means they re-appear on reload too.
     let work = content, artifacts = [];
-    // opts.plain: a sentence the server sent with a refusal. It is shown exactly as sent, as text: never read
-    // as markdown, and never searched for an artifact block.
-    if (window.CLICSArtifacts && !opts.plain) {
+    if (window.CLICSArtifacts) {
       const ex = CLICSArtifacts.extract(content, opts.msgIndex);
       work = ex.cleanContent; artifacts = ex.artifacts;
     }
-    const mainContent = opts.plain ? String(content) : work.replace(/\n❓[^\n]*$/, '').trim();
+    const mainContent = work.replace(/\n❓[^\n]*$/, '').trim();
     // AI output is untrusted HTML once marked.parse runs it. markdownFragment (js/ui.js) sanitises it and
     // hardens it (no remote media, level-3+ headings, focusable table/code scrollers); it returns null when
     // the libs did not load, and then we fail SAFE to plain text, never to unsanitised markup.
-    const mdFrag = opts.plain ? null : markdownFragment(mainContent);
+    const mdFrag = markdownFragment(mainContent);
     if (mdFrag) body.appendChild(mdFrag);
     else {
       body.textContent = mainContent;
       // Not loaded YET is not the same as did not load: redrawn as markdown once the libraries are in.
-      if (!opts.plain && !markdownSettled && body.firstChild) plainReplies.push({ div: body, node: body.firstChild, md: mainContent });
+      if (!markdownSettled && body.firstChild) plainReplies.push({ div: body, node: body.firstChild, md: mainContent });
     }
     spoken = plainTextOf(body);
     addCodeCopyButtons(body);   // after `spoken`: a button's label is not part of the reply
@@ -1019,8 +1004,7 @@ async function settleAndRender(message, key, sentAt) {
 }
 
 // Failed turn: a system notice with Retry (it holds the failed text) and the text back in the box,
-// without clobbering a draft (restoreDraft). `text` is what noticeBody takes: the page's own line, or a
-// sentence from the server, shown as sent.
+// without clobbering a draft (restoreDraft). `text` is what noticeBody takes: one line of copy.
 function renderTurnFailure(message, text) {
   setTurnBubbleState('unconfirmed');
   lastErrorBubble = renderMessage('assistant', text, [], null, { error: true, system: true, announce: true });
@@ -1041,7 +1025,7 @@ function renderTurnFailure(message, text) {
 //   then     what else the refusal changes on the page
 //   settle   not a refusal to show: no answer was given either way, so the page reads the episode back
 //            (settleAndRender, SETTLE_COPY) before it offers anything
-// A code with no entry, and a refusal with no code, shows the server's own sentence (refusalFor).
+// A code with no entry, and a refusal with no code, shows serverCopy's line for it (js/api.js, refusalFor).
 // The codes the start screen can also get share their wording with it (REFUSAL_COPY, js/portal-copy.js); what
 // follows the shared part is what each means on this page.
 const { REFUSAL_COPY, readRefusal } = window.portalCopy;
@@ -1116,14 +1100,14 @@ const REFUSALS = {
   turn_pending: { settle: true },      // 202: another request is still answering this turn
   turn_incomplete: { settle: true },   // 409: the question is stored and its reply is not
 };
-// What to show for a refused turn: the code's own entry; else the server's sentence; else, for a validation
-// object, its fields as text; and only when the answer holds nothing readable, the generic line.
+// What to show for a refused turn: the code's own entry; else serverCopy's line for the answer (js/api.js),
+// which for a validation object or a sentence it has no line for is this page's own.
+const NOT_ACCEPTED = copy('ข้อความที่ส่งไม่ผ่านการตรวจสอบ กรุณาลองใหม่', 'The message was not accepted. Please try again.');
 function refusalFor(res) {
-  const { entry, sentence, fields } = readRefusal(REFUSALS, res);
+  const { entry } = readRefusal(REFUSALS, res);
   if (entry && !entry.settle) return { ...entry, message: typeof entry.message === 'function' ? entry.message(res) : entry.message };
-  if (sentence) return { message: sentence, retry: true };
-  if (fields) return { message: { lead: copy('ข้อความที่ส่งไม่ผ่านการตรวจสอบ: ', 'The message was not accepted: '), detail: fields }, retry: true };
-  return { message: GENERIC_FAILURE, retry: true };
+  const line = window.serverCopy.line(res, GENERIC_FAILURE, { validation: NOT_ACCEPTED });
+  return { message: copy(line.th, line.en), retry: true };
 }
 
 // After a reload: the turn this tab sent may have been stored while the page was gone. If it is in the
@@ -1203,7 +1187,7 @@ async function deliverTurn(message) {
     // (turn_pending = the backend says another request is still working on it: the clock restarts now.)
     await settleAndRender(message, turnKey, res.code === 'turn_pending' ? Date.now() : sentAt);
   } else {
-    // A definite refusal: its own line (REFUSALS), or the server's sentence.
+    // A definite refusal: its own line (REFUSALS), or serverCopy's.
     const refusal = refusalFor(res);
     if (refusal.then) refusal.then(res);
     if (refusal.retry) {
@@ -1395,8 +1379,8 @@ document.getElementById('endBtn').addEventListener('click', async () => {
     window.location.href = `/ple-result?id=${pleId}`;
     return;
   }
-  // res.error is the server's own sentence, shown as sent after the page's lead-in.
-  toast(res && typeof res.error === 'string' ? lang.pick('จบไม่สำเร็จ: ', 'Could not finish: ') + res.error : lang.pick('จบไม่สำเร็จ กรุณาลองใหม่', 'Could not finish. Please try again.'), 'error');
+  // The server's own sentence is never shown: serverCopy's line for the answer, else this page's.
+  toast(pick(window.serverCopy.line(res, copy('จบไม่สำเร็จ กรุณาลองใหม่', 'Could not finish. Please try again.'))), 'error');
   endBtn.disabled = false;
   endBtn.innerHTML = origLabel;
 });

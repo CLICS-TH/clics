@@ -23,18 +23,14 @@ function show(card) {
   card.style.display = 'block';
 }
 // Copy written here is a pair (js/lang.js), so it follows the language switch while it is on screen. A sentence
-// the server sent is shown as it came, marked as content.
+// the server sent is never shown as it came: serverCopy (js/api.js) holds the line for each known answer.
 function setPair(el, th, en) { el.removeAttribute('data-content'); el.innerHTML = window.clicsLang.pair(th, en); }
 function showError(th, en) { setPair(document.getElementById('errorMsg'), th, en); show(errorCard); }
 
-// The server's refusal, written into `el`: its own sentence when it sent one, else the page's line.
+// The server's refusal, written into `el` as a pair: serverCopy's line for it, else the page's own.
 function setBodyErr(el, body) {
-  if (!body) return setPair(el, 'เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่', 'Sign-in failed. Please try again.');
-  const first = typeof body.error === 'string' ? body.error
-    : body.error?.fieldErrors ? Object.values(body.error.fieldErrors).flat()[0] : null;
-  if (!first) return setPair(el, 'เข้าสู่ระบบไม่สำเร็จ', 'Sign-in failed.');
-  el.setAttribute('data-content', '');
-  el.textContent = first;
+  const FAILED = { th: 'เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่', en: 'Sign-in failed. Please try again.' };
+  window.serverCopy.into(el, body, FAILED, { validation: FAILED });
 }
 function showBodyError(body) { setBodyErr(document.getElementById('errorMsg'), body); show(errorCard); }
 
@@ -146,7 +142,7 @@ async function completeLink() {
   // would revoke the session and 401 every later call).
   try { for (const k of Object.keys(localStorage)) if (k.indexOf('sb-') === 0) localStorage.removeItem(k); } catch {}
   if (res && res.ok) {
-    try { sessionStorage.setItem('clics_link_msg', window.clicsLang.pick('เชื่อมบัญชี Google สำเร็จ', 'Google account linked.')); } catch {}
+    try { sessionStorage.setItem('clics_link_msg', '1'); } catch {}
     window.location.replace('/dashboard');
   } else {
     showBodyError(res);

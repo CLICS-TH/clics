@@ -16,9 +16,8 @@ function show(card) {
 }
 
 // Copy written here is a pair (js/lang.js), so it follows the language switch while it is on screen. A sentence
-// Supabase sent is shown as it came, marked as content.
+// Supabase sent is never shown: a refused save reads as this page's own line.
 function setPair(el, th, en) { el.removeAttribute('data-content'); el.innerHTML = window.clicsLang.pair(th, en); }
-function setSentence(el, text) { el.setAttribute('data-content', ''); el.textContent = text; }
 
 function showInvalid(th, en) {
   setPair(document.getElementById('invalidMsg'), th, en);
@@ -87,8 +86,7 @@ saveBtn.addEventListener('click', async () => {
   const { error } = await window.sbClient.auth.updateUser({ password });
   saveBtn.disabled = false; setPair(saveBtn, 'บันทึกรหัสผ่านใหม่', 'Save new password');
   if (error) {
-    if (error.message) setSentence(formErr, error.message);
-    else setPair(formErr, 'ไม่สามารถบันทึกได้ กรุณาลองใหม่', 'Could not save. Please try again.');
+    setPair(formErr, 'ไม่สามารถบันทึกได้ กรุณาลองใหม่', 'Could not save. Please try again.');
     formErr.style.display = 'block';
     return;
   }

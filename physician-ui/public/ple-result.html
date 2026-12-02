@@ -169,7 +169,7 @@
       }
       return `
           <div class="card" style="text-align:center">
-            <div class="status-band is-pass" style="justify-content:center;margin-bottom:14px">${icon('checkCircle', 28)}<span style="min-width:0">${L('ผ่านเกณฑ์แล้ว', 'Learning episode passed')}</span></div>
+            <div class="status-band is-pass" style="justify-content:center;margin-bottom:14px">${icon('checkCircle', 28)}<span style="min-width:0">${L('ผ่านเกณฑ์แล้ว', 'PLE passed')}</span></div>
             <p style="display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;color:var(--muted);margin-top:8px">${line}</p>
           </div>`;
     }
@@ -216,7 +216,7 @@
               <span>${isFail ? L('ไม่มีบทสนทนาให้ประเมิน', 'No conversation to assess') : L('รอตรวจสอบ', 'Under review')}</span>
             </div>
             ${isFail ? '' : `
-            <p style="color:var(--muted);margin-bottom:12px">${L('คุณสมบัติของ Learning Episode:', 'Qualities of a learning episode:')}</p>
+            <p style="color:var(--muted);margin-bottom:12px">${L('คุณสมบัติของ Learning Episode:', 'Qualities of a PLE:')}</p>
             ${qualifying}
             <p style="color:var(--muted);margin:20px 0 10px;font-size:.9rem">${L('ข้อมูลการมีส่วนร่วม (บันทึกไว้ ไม่ใช่เกณฑ์ตัดสิน):', 'Engagement, recorded but not a criterion:')}</p>
             ${engagement}`}

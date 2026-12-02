@@ -57,9 +57,9 @@
   }
 
   // opts: { flow: 'login'|'invite'|'link', marker: object stored for the Callback page,
-  //         onError(message) shows a message on the page }
-  // One string in the reader's language (js/lang.js): each of these is an error line set again when it shows.
-  function pick(th, en) { return window.clicsLang.pick(th, en); }
+  //         onError(copy) shows a line on the page; copy is { th, en }, which the page renders as a pair }
+  // What Google or Supabase said is never shown: each failure has its own line here.
+  function pick(th, en) { return { th: th, en: en }; }
 
   window.clicsGoogleSignIn = function (button, opts) {
     var slot = null;
@@ -77,7 +77,7 @@
       localStorage.setItem('clics_oauth_flow', raw);
       var redirectTo = location.origin + '/auth/callback';
       window.sbClient.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: redirectTo } }).then(function (r) {
-        if (r.error) opts.onError(r.error.message || pick('ไม่สามารถเริ่ม Google ได้', 'Could not start Google sign-in.'));
+        if (r.error) opts.onError(pick('ไม่สามารถเริ่ม Google ได้', 'Could not start Google sign-in.'));
       });
     }
 
