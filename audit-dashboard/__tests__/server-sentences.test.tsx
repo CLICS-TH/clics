@@ -12,6 +12,12 @@
 //   embedding.reason          rimpl services/ai.js probeProvider(), a provider's embed(), or the backend's own
 //                             probe error (services/rimpl-client.js)
 //   error, model_lock.error   an exception's text, or lib/db-helpers.js publicDbMessage()
+//
+// A sentence may carry text inside it: `... is invalid (${loaded.error})`, `API key rejected (401) — ${message}`.
+// What it carries is not traced through the code. Every collected sentence is put into every such slot instead,
+// and none may come out as sent: that covers rimpl/src/lib/manifest.js, whose readManifest() findings and
+// TypeErrors reach the `manifest` warning's parentheses. Only text nobody here worded (a library's, a provider's,
+// the OS's own) is shown as sent.
 import fs from 'fs';
 import path from 'path';
 import * as ts from 'typescript';
@@ -28,12 +34,13 @@ jest.mock('@/lib/api', () => ({ apiFetch: (...a: unknown[]) => apiFetch(...a) })
 const REPO = path.join(__dirname, '..', '..');
 const DASH = path.join(__dirname, '..');
 const PROVIDERS_DIR = 'rimpl/src/services/providers';
+const MANIFEST_LIB = 'rimpl/src/lib/manifest.js';
 
 // ---- where the sentences are written -------------------------------------------------------------------------
 // `fns`: the named functions to read (absent: the whole file). `route`: the handler of `router.get('<route>')`.
 // What is read inside them, by `kinds`:
 //   prop    the value of an `error`, `warning` or `reason` property
-//   error   the argument of `new Error(...)`
+//   error   the argument of `new Error(...)`, `new TypeError(...)` or any other `new <Name>Error(...)`
 //   return  what a `return` statement returns
 type Kind = 'prop' | 'error' | 'return';
 interface Source { file: string; fns?: string[]; route?: string; kinds: Kind[] }
@@ -43,6 +50,9 @@ const providerFiles = fs.readdirSync(path.join(REPO, PROVIDERS_DIR)).filter((f) 
 const SOURCES: Source[] = [
   { file: 'rimpl/src/services/ai.js', fns: ['readiness', 'probeProvider'], kinds: ['prop'] },
   { file: 'rimpl/src/services/manifest.js', fns: ['health'], kinds: ['prop'] },
+  // What health() puts in its parentheses (`${loaded.error}`, `${codeError}`): readManifest()'s `error` values
+  // and every TypeError the file throws.
+  { file: MANIFEST_LIB, kinds: ['prop', 'error'] },
   { file: 'rimpl/src/routes/health.js', kinds: ['prop', 'error'] },
   // Every provider file, so a new provider is read without being listed: each check its ready() reports, and
   // what its embed() and its HTTP helper throw (the embedding probe passes that text on as `reason`).
@@ -183,7 +193,7 @@ function collect(): Sentence[] {
       walk(root, (n) => {
         let texts: Text[] = [];
         if (src.kinds.includes('prop') && ts.isPropertyAssignment(n) && /^(error|warning|reason)$/.test(n.name.getText(sf))) texts = textsOf(n.initializer);
-        if (src.kinds.includes('error') && ts.isNewExpression(n) && n.expression.getText(sf) === 'Error') texts = textsOf(n.arguments?.[0]);
+        if (src.kinds.includes('error') && ts.isNewExpression(n) && /Error$/.test(n.expression.getText(sf))) texts = textsOf(n.arguments?.[0]);
         if (src.kinds.includes('return') && ts.isReturnStatement(n)) texts = textsOf(n.expression);
         for (const t of texts) {
           const at = `${src.file}:${sf.getLineAndCharacterOfPosition(t.getStart(sf)).line + 1}`;
@@ -198,16 +208,33 @@ function collect(): Sentence[] {
 const SENTENCES = collect();
 const fallback = server.fallback as Record<string, unknown>;
 
-// What the page would draw for `text`. Covered: every line is a dictionary sentence, and the first one is not
-// the label that stands in front of text shown as sent.
+// What the page would draw for `text`. Covered: every line is a dictionary sentence, the first one is not the
+// label that stands in front of text shown as sent, and nothing is shown as sent but a run-time value (ANY).
 function linesFor(text: string): { msg?: unknown; detail?: string }[] {
   const out = (serverText.readinessDetail as (raw: string, lang: 'th') => unknown)(text, 'th');
   return Array.isArray(out) ? out : out ? [out] : [];
 }
+const sentAsIs = (text: string): string[] => linesFor(text).flatMap((l) => (l.detail === undefined || l.detail === ANY ? [] : [l.detail]));
 function covered(text: string): boolean {
   const lines = linesFor(text);
-  return lines.length > 0 && lines[0].msg !== undefined && lines[0].msg !== fallback.diagnostic && lines.every((l) => l.msg !== undefined && l.msg !== fallback.sentence);
+  return lines.length > 0 && lines[0].msg !== undefined && lines[0].msg !== fallback.diagnostic
+    && lines.every((l) => l.msg !== undefined && l.msg !== fallback.sentence) && sentAsIs(text).length === 0;
 }
+
+// ---- text a sentence carries inside it ------------------------------------------------------------------------
+// A slot: a run-time value of a sentence that the page shows as sent (`detail`). Found by putting a marker where
+// each ANY stands and looking for it in what the page would draw.
+interface Slot { at: string; text: string; fill: (inner: string) => string }
+const MARKER = 'zq-exception-zq';
+const SLOTS: Slot[] = SENTENCES.flatMap((s) => [...s.text].flatMap((ch, i): Slot[] => {
+  if (ch !== ANY) return [];
+  const fill = (inner: string) => `${s.text.slice(0, i)}${inner}${s.text.slice(i + 1)}`;
+  return linesFor(fill(MARKER)).some((l) => l.detail === MARKER) ? [{ at: s.at, text: s.text, fill }] : [];
+}));
+// What may ride in a slot: every collected sentence. A whole multi-part `manifest` warning is left out, since it
+// is the outermost string of its check and is never carried by another.
+const { MANIFEST_WARNING } = serverText;
+const CARRIED = SENTENCES.filter((s) => !(s.text.startsWith(MANIFEST_WARNING.prefix) && s.text.includes(MANIFEST_WARNING.sep)));
 
 beforeEach(() => {
   apiFetch.mockReset();
@@ -220,7 +247,7 @@ describe('the sentences rimpl and the backend write for /admin/ai-readiness', ()
     expect(providerFiles.length).toBeGreaterThanOrEqual(5);
     const files = new Set(SENTENCES.map((s) => s.at.split(':')[0]));
     for (const file of [
-      'rimpl/src/services/ai.js', 'rimpl/src/services/manifest.js', 'rimpl/src/routes/health.js',
+      'rimpl/src/services/ai.js', 'rimpl/src/services/manifest.js', MANIFEST_LIB, 'rimpl/src/routes/health.js',
       `${PROVIDERS_DIR}/local-factory.js`, `${PROVIDERS_DIR}/anthropic.js`, `${PROVIDERS_DIR}/openai-embed.js`,
       'backend/src/services/rimpl-client.js', 'backend/src/lib/db-helpers.js',
     ]) expect(files).toContain(file);
@@ -243,13 +270,57 @@ describe('the sentences rimpl and the backend write for /admin/ai-readiness', ()
       `local AI ${ANY} ${ANY}: ${ANY}`,
       `RIMPL provider probe returned ${ANY}`,
       'Internal server error',
+      // rimpl/src/lib/manifest.js: readManifest()'s findings and the TypeErrors, whatever constructor throws them.
+      'not JSON',
+      'its sha256 is not the hash of its content',
+      // (`at` is read as its default, the root path `$`.)
+      `$: ${ANY} is not a finite number`,
+      `$: a ${ANY} is not JSON`,
+      'declared: must be an object',
+      `declared: unknown key "${ANY}" (allowed: ${ANY})`,
+      `declared.providers: "${ANY}" is not a purpose (${ANY})`,
+      `declared.providers.${ANY}: "${ANY}" is not a provider (${ANY})`,
+      `declared.providers.${ANY}: "${ANY}" may not serve ${ANY}`,
+      `declared.${ANY}: unknown key "${ANY}" (allowed: ${ANY})`,
+      `$: looks like an address or a key — declared values appear in the drift report on the unauthenticated /health/deep, so it may carry neither`,
     ]) expect(texts).toContain(text);
+    // Every `new <Name>Error(` of that file with text in it is read, not only `new Error(`.
+    const thrown = fs.readFileSync(path.join(REPO, MANIFEST_LIB), 'utf8').split('\n').filter((l) => /new \w*Error\(['`]/.test(l)).length;
+    expect(thrown).toBeGreaterThanOrEqual(9);
+    expect(new Set(SENTENCES.filter((s) => s.at.startsWith(`${MANIFEST_LIB}:`)).map((s) => s.at)).size).toBeGreaterThanOrEqual(thrown + 2);
     // All five manifest findings at once, as rimpl joins them.
     expect(texts.some((t) => t.startsWith('model manifest: rimpl/src/model-manifest.json is missing from this build; ') && t.endsWith('see manifest.drift'))).toBe(true);
   });
 
   it('each have a dictionary entry: none is shown as sent', () => {
     expect(SENTENCES.filter((s) => !covered(s.text)).map((s) => `${s.at}  ${s.text}`)).toEqual([]);
+  });
+
+  it('none is shown as sent inside a sentence that carries it', () => {
+    // The slots this page has today: an SDK's message, a response body, and the `manifest` warning's parentheses.
+    const carriers = new Set(SLOTS.map((s) => s.text));
+    for (const text of [
+      `API key rejected (401) — ${ANY}`,
+      `local AI ${ANY} ${ANY}: ${ANY}`,
+      `model manifest: rimpl/src/model-manifest.json is invalid (${ANY})`,
+      `model manifest: this build could not compute its own manifest (${ANY})`,
+      `model manifest: could not be evaluated (${ANY})`,
+    ]) expect(carriers).toContain(text);
+    expect(CARRIED.length).toBeGreaterThanOrEqual(50);
+    const shown = SLOTS.flatMap((slot) => CARRIED.flatMap((inner) => {
+      const text = slot.fill(inner.text);
+      const sent = sentAsIs(text);
+      const unworded = linesFor(text).some((l) => l.msg === fallback.sentence);
+      return sent.length || unworded ? [`${slot.at} carrying ${inner.at}  ${text}  ->  shown as sent: ${JSON.stringify(sent)}`] : [];
+    }));
+    expect(shown).toEqual([]);
+  });
+
+  it('a sentence that carries nothing (an empty body, an empty message) is still its dictionary line', () => {
+    // Twice: as rimpl writes it (the separator, then nothing) and as a proxy or a log may trim it.
+    const empty = SLOTS.flatMap((slot) => [slot.fill(''), slot.fill('').trim()].flatMap((text) =>
+      (covered(text) && linesFor(text).length === linesFor(slot.text).length - 1 ? [] : [`${slot.at}  ${JSON.stringify(text)}`])));
+    expect(empty).toEqual([]);
   });
 
   it('are worded in both languages, with their values', () => {
@@ -271,6 +342,30 @@ describe('the sentences rimpl and the backend write for /admin/ai-readiness', ()
     expect(readinessDetail(`${MANIFEST_WARNING.prefix}something new; 4 live value(s) differ from the manifest (declared target or code defaults) — see manifest.drift`, 'th'))
       .toEqual([{ msg: server.fallback.diagnostic, detail: `${MANIFEST_WARNING.prefix}something new; 4 live value(s) differ from the manifest (declared target or code defaults) — see manifest.drift` }]);
     expect(fs.readFileSync(path.join(REPO, MANIFEST_WARNING.file), 'utf8')).toContain(MANIFEST_WARNING.from);
+    // What the parentheses hold when rimpl worded it (lib/manifest.js): a dictionary line in either language,
+    // its values kept as values.
+    const invalid = (inner: string) => `${MANIFEST_WARNING.prefix}rimpl/src/model-manifest.json is invalid (${inner})`;
+    for (const lang of ['th', 'en'] as const) {
+      expect(readinessDetail(invalid('its sha256 is not the hash of its content'), lang)).toEqual([{ msg: server.readiness.manifestInvalid }, { msg: server.readiness.manifestShaMismatch }]);
+      expect(readinessDetail(invalid('not JSON'), lang)).toEqual([{ msg: server.readiness.manifestInvalid }, { msg: server.readiness.manifestNotJson }]);
+      expect(readinessDetail(invalid('$.expected.code.decoding.chat.temperature: NaN is not a finite number'), lang))
+        .toEqual([{ msg: server.readiness.manifestInvalid }, { msg: server.readiness.manifestNotFinite, vars: { at: '$.expected.code.decoding.chat.temperature', value: 'NaN' } }]);
+      expect(readinessDetail(`${MANIFEST_WARNING.prefix}this build could not compute its own manifest (declared: unknown key "x" (allowed: notes, target, providers)); 2 live value(s) differ from the manifest (declared target or code defaults) — see manifest.drift`, lang))
+        .toEqual([
+          { msg: server.readiness.manifestNoCode },
+          { msg: server.readiness.declaredUnknownKey, vars: { at: 'declared', key: 'x', allowed: 'notes, target, providers' } },
+          { msg: server.readiness.manifestDrift, vars: { n: '2' } },
+        ]);
+      expect(readinessDetail(`${MANIFEST_WARNING.prefix}could not be evaluated (declared.providers.embed: "local" may not serve embed)`, lang))
+        .toEqual([{ msg: server.readiness.manifestNotEvaluated }, { msg: server.readiness.declaredMayNotServe, vars: { purpose: 'embed', provider: 'local' } }]);
+      // The control: the OS's own text is still shown as sent, behind the label.
+      expect(readinessDetail(invalid("ENOENT: no such file or directory, open 'x'"), lang))
+        .toEqual([{ msg: server.readiness.manifestInvalid }, { msg: server.fallback.diagnostic, detail: "ENOENT: no such file or directory, open 'x'" }]);
+      // Nothing after the separator: the sentence alone.
+      expect(readinessDetail('local AI 502 Bad Gateway: ', lang)).toEqual([{ msg: server.readiness.httpStatus, vars: { label: 'local AI', status: '502', statusText: 'Bad Gateway' } }]);
+      expect(readinessDetail('API key rejected (401) — ', lang)).toEqual([{ msg: server.readiness.keyRejected }]);
+      expect(readinessDetail(invalid(''), lang)).toEqual([{ msg: server.readiness.manifestInvalid }]);
+    }
     for (const m of Object.values(server.readiness)) {
       expect(hasThai(m.th)).toBe(true);
       expect(hasThai(m.en)).toBe(false);

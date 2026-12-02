@@ -1386,7 +1386,7 @@ const SCENARIOS = [
       await page.waitForURL(`${PORTAL}/dashboard`);
       await settle(page);
       await page.evaluate(() => localStorage.setItem('clics_lang', 'en'));
-      await page.click('#logoutBtn');
+      await signOut(page);
       await page.waitForURL(`${PORTAL}/login`);
       await settle(page);
       const lang = await page.evaluate(() => localStorage.getItem('clics_lang'));

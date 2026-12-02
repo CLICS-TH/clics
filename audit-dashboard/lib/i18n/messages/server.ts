@@ -162,6 +162,29 @@ export const server = {
       en: 'model manifest: {n} live value(s) differ from the manifest (declared target or code defaults). See manifest.drift',
     },
     manifestNotEvaluated: { th: 'model manifest: ตรวจสอบไม่ได้', en: 'model manifest: could not be evaluated' },
+    // rimpl/src/lib/manifest.js readManifest() and its TypeErrors: what the parentheses of a `manifest` warning hold
+    manifestNotJson: { th: 'เนื้อหาในไฟล์ไม่ใช่ JSON', en: 'the file is not JSON' },
+    manifestShaMismatch: { th: 'ค่า sha256 ในไฟล์ไม่ตรงกับ hash ของเนื้อหา', en: 'its sha256 is not the hash of its content' },
+    manifestNotFinite: { th: '{at}: {value} ไม่ใช่ตัวเลขที่มีค่าจำกัด', en: '{at}: {value} is not a finite number' },
+    manifestNotJsonType: { th: '{at}: ค่าชนิด {type} เก็บเป็น JSON ไม่ได้', en: '{at}: a {type} is not JSON' },
+    declaredNotObject: { th: 'declared: ต้องเป็น object', en: 'declared: must be an object' },
+    declaredUnknownKey: { th: '{at}: ไม่รู้จัก key "{key}" (ที่ใช้ได้: {allowed})', en: '{at}: unknown key "{key}" (allowed: {allowed})' },
+    declaredNotPurpose: {
+      th: 'declared.providers: "{purpose}" ไม่ใช่ชื่องาน (ที่มี: {purposes})',
+      en: 'declared.providers: "{purpose}" is not a purpose ({purposes})',
+    },
+    declaredNotProvider: {
+      th: 'declared.providers.{purpose}: "{provider}" ไม่ใช่ผู้ให้บริการ (ที่มี: {providers})',
+      en: 'declared.providers.{purpose}: "{provider}" is not a provider ({providers})',
+    },
+    declaredMayNotServe: {
+      th: 'declared.providers.{purpose}: "{provider}" ไม่มีสิทธิ์ให้บริการ {purpose}',
+      en: 'declared.providers.{purpose}: "{provider}" may not serve {purpose}',
+    },
+    declaredUnsafe: {
+      th: '{at}: ค่านี้ดูเหมือนที่อยู่เครือข่ายหรือ key ค่าที่ประกาศไว้จะแสดงในรายงาน drift บน /health/deep ซึ่งเปิดให้ดูโดยไม่ต้องยืนยันตัวตน จึงใส่ทั้งสองอย่างไม่ได้',
+      en: '{at}: looks like an address or a key. Declared values appear in the drift report on the unauthenticated /health/deep, so it may carry neither',
+    },
     timeoutAfter: { th: 'หมดเวลารอหลังจาก {ms} มิลลิวินาที', en: 'timed out after {ms} ms' },
     // rimpl/src/services/providers/*.js ready() and embed(): what each provider says when it cannot serve
     envNotSet: { th: 'ยังไม่ได้ตั้งค่า {name}', en: '{name} is not set' },

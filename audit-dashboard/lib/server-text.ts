@@ -7,7 +7,8 @@
 // Fail closed: a sentence this file does not know is not shown. The reader gets a line that says the page has
 // no wording for it, in their language. The one exception is the readiness page's diagnostics (an exception's
 // own text, from a library or a provider): see readinessDetail. __tests__/server-sentences.test.tsx collects
-// every sentence rimpl and the backend write into those fields and fails when one has no rule here.
+// every sentence rimpl and the backend write into those fields and fails when one has no rule here, or when one
+// would be shown as sent inside another.
 import { server } from './i18n/messages/server';
 import { hasThai } from './i18n/thai';
 import { localizeServerMessage } from './server-message';
@@ -15,15 +16,18 @@ import type { Vars } from './i18n/format';
 import type { Lang, Msg } from './i18n/types';
 
 /**
- * One line to draw: `t(line.msg, line.vars)`. `detail` is an exception's own text, shown as sent after the line
- * (which is then the label for it), in its own element and never marked as stored content.
+ * One line to draw: `t(line.msg, line.vars)`. `detail` is an exception's own text (a library's, a provider's or
+ * the OS's, never a sentence rimpl or the backend words), shown as sent after the line (which is then the label
+ * for it), in its own element and never marked as stored content.
  */
 export interface ServerLine { msg: Msg; vars?: Vars; detail?: string }
 
 // How a sentence is recognised: `is` is the whole sentence; `re` matches a sentence the server builds around
 // values, whose groups are named, in order, by `names`. `from` is the piece of source text the sentence is
 // built from, which __tests__/server-text.test.tsx looks for in `file`. `detail` marks the group after the named
-// ones as an exception's own text, carried inside the server's sentence: it is shown as sent, behind a label.
+// ones as text the sentence carries inside it (`${loaded.error}`, `${lastError.message}`, a response body). It is
+// looked up like any sentence (readinessDetail), and only text nobody here worded is shown as sent, behind a
+// label. The group may be empty: the sentence then stands alone.
 interface Rule { is?: string; re?: RegExp; names?: readonly string[]; detail?: true; msg: Msg; from: string }
 export interface RuleSet { file: string; rules: readonly Rule[] }
 
@@ -31,6 +35,7 @@ const ICC_JS = 'backend/src/services/icc.js';
 const SUPERADMIN_JS = 'backend/src/routes/superadmin.js';
 const AI_JS = 'rimpl/src/services/ai.js';
 const MANIFEST_JS = 'rimpl/src/services/manifest.js';
+const MANIFEST_LIB_JS = 'rimpl/src/lib/manifest.js';
 const HEALTH_JS = 'rimpl/src/routes/health.js';
 const LOCAL_JS = 'rimpl/src/services/providers/local-factory.js';
 const ANTHROPIC_JS = 'rimpl/src/services/providers/anthropic.js';
@@ -155,11 +160,12 @@ export const SERVER_SENTENCES = {
       file: ANTHROPIC_JS,
       rules: [
         { is: 'Anthropic client not constructible', msg: server.readiness.anthropicClient, from: "error: keyPresent ? 'Anthropic client not constructible' : 'ANTHROPIC_API_KEY not set'" },
-        // servingCheck(): `${reason} — ${lastError.message}`, the reason one of cannotServe()'s four.
-        { re: /^API key rejected \(401\) — ([\s\S]*)$/, detail: true, msg: server.readiness.keyRejected, from: "return 'API key rejected (401)'" },
-        { re: /^API key forbidden \(403\) — ([\s\S]*)$/, detail: true, msg: server.readiness.keyForbidden, from: "return 'API key forbidden (403)'" },
-        { re: /^payment required \(402\) — ([\s\S]*)$/, detail: true, msg: server.readiness.paymentRequired, from: "return 'payment required (402)'" },
-        { re: /^account cannot pay for requests \(400\) — ([\s\S]*)$/, detail: true, msg: server.readiness.cannotPay, from: "return 'account cannot pay for requests (400)'" },
+        // servingCheck(): `${reason} — ${lastError.message}`, the reason one of cannotServe()'s four. The SDK's
+        // message may be empty.
+        { re: /^API key rejected \(401\) —\s*([\s\S]*)$/, detail: true, msg: server.readiness.keyRejected, from: "return 'API key rejected (401)'" },
+        { re: /^API key forbidden \(403\) —\s*([\s\S]*)$/, detail: true, msg: server.readiness.keyForbidden, from: "return 'API key forbidden (403)'" },
+        { re: /^payment required \(402\) —\s*([\s\S]*)$/, detail: true, msg: server.readiness.paymentRequired, from: "return 'payment required (402)'" },
+        { re: /^account cannot pay for requests \(400\) —\s*([\s\S]*)$/, detail: true, msg: server.readiness.cannotPay, from: "return 'account cannot pay for requests (400)'" },
       ],
     },
     {
@@ -191,13 +197,62 @@ export const SERVER_SENTENCES = {
           from: 'new Error(`${envPrefix}EMBED_MODEL is not set (embed provider "${name}" requires it — the chat model is usually not an embedding model)`)',
         },
         { re: /^(\S+) embeddings response carried no vector$/, names: ['provider'], msg: server.readiness.providerNoVector, from: 'new Error(`${name} embeddings response carried no vector`)' },
-        // httpJson(): the server answered with an error status; what follows the colon is its own body.
+        // httpJson(): the server answered with an error status; what follows the colon is its own body, which
+        // a proxy may leave empty.
         {
-          re: /^(local(?: [a-z]+)? AI) (\d+) ([^:]*): ([\s\S]*)$/,
+          re: /^(local(?: [a-z]+)? AI) (\d+) ([^:]*):\s*([\s\S]*)$/,
           names: ['label', 'status', 'statusText'],
           detail: true,
           msg: server.readiness.httpStatus,
           from: 'new Error(`${label} ${res.status} ${res.statusText}: ${detail.slice(0, 300)}`)',
+        },
+      ],
+    },
+    // lib/manifest.js: what rimpl puts in the parentheses of a `manifest` warning. readManifest()'s own two
+    // findings, and the TypeErrors sortKeys() and validateDeclared() throw. `at` is a path into the file.
+    {
+      file: MANIFEST_LIB_JS,
+      rules: [
+        { is: 'not JSON', msg: server.readiness.manifestNotJson, from: "error: 'not JSON'" },
+        { is: 'its sha256 is not the hash of its content', msg: server.readiness.manifestShaMismatch, from: "error: 'its sha256 is not the hash of its content'" },
+        { re: /^([\s\S]+?): (\S+) is not a finite number$/, names: ['at', 'value'], msg: server.readiness.manifestNotFinite, from: 'new TypeError(`${at}: ${value} is not a finite number`)' },
+        { re: /^([\s\S]+?): a (\S+) is not JSON$/, names: ['at', 'type'], msg: server.readiness.manifestNotJsonType, from: 'new TypeError(`${at}: a ${typeof value} is not JSON`)' },
+        { is: 'declared: must be an object', msg: server.readiness.declaredNotObject, from: "new TypeError('declared: must be an object')" },
+        {
+          re: /^(declared): unknown key "([^"]*)" \(allowed: ([\s\S]*)\)$/,
+          names: ['at', 'key', 'allowed'],
+          msg: server.readiness.declaredUnknownKey,
+          from: "new TypeError(`declared: unknown key \"${k}\" (allowed: ${DECLARED_KEYS.join(', ')})`)",
+        },
+        {
+          re: /^(declared\.[^:]+): unknown key "([^"]*)" \(allowed: ([\s\S]*)\)$/,
+          names: ['at', 'key', 'allowed'],
+          msg: server.readiness.declaredUnknownKey,
+          from: "new TypeError(`declared.${name}: unknown key \"${k}\" (allowed: ${INSTANCE_KEYS.join(', ')})`)",
+        },
+        {
+          re: /^declared\.providers: "([^"]*)" is not a purpose \(([\s\S]*)\)$/,
+          names: ['purpose', 'purposes'],
+          msg: server.readiness.declaredNotPurpose,
+          from: "new TypeError(`declared.providers: \"${purpose}\" is not a purpose (${POLICY.PURPOSES.join(', ')})`)",
+        },
+        {
+          re: /^declared\.providers\.([^:]+): "([^"]*)" is not a provider \(([\s\S]*)\)$/,
+          names: ['purpose', 'provider', 'providers'],
+          msg: server.readiness.declaredNotProvider,
+          from: "new TypeError(`declared.providers.${purpose}: \"${name}\" is not a provider (${POLICY.PROVIDER_NAMES.join(', ')})`)",
+        },
+        {
+          re: /^declared\.providers\.([^:]+): "([^"]*)" may not serve \1$/,
+          names: ['purpose', 'provider'],
+          msg: server.readiness.declaredMayNotServe,
+          from: 'new TypeError(`declared.providers.${purpose}: "${name}" may not serve ${purpose}`)',
+        },
+        {
+          re: /^([\s\S]+?): looks like an address or a key — declared values appear in the drift report on the unauthenticated \/health\/deep, so it may carry neither$/,
+          names: ['at'],
+          msg: server.readiness.declaredUnsafe,
+          from: 'new TypeError(`${at}: looks like an address or a key — declared values appear in the drift report on the unauthenticated /health/deep, so it may carry neither`)',
         },
       ],
     },
@@ -214,7 +269,8 @@ export const SERVER_SENTENCES = {
       ],
     },
   ],
-  // The sentences inside rimpl's `manifest` warning, after MANIFEST_WARNING.prefix.
+  // The sentences inside rimpl's `manifest` warning, after MANIFEST_WARNING.prefix. What three of them carry in
+  // parentheses is a lib/manifest.js sentence (the readiness rules above) or a real exception's text.
   manifestParts: [
     {
       file: MANIFEST_JS,
@@ -258,7 +314,7 @@ function find(raw: string | null | undefined, sets: readonly RuleSet[]): ServerL
       const names = rule.names ?? [];
       const line: ServerLine = { msg: rule.msg };
       if (names.length) line.vars = Object.fromEntries(names.map((name, i) => [name, hit[i + 1]]));
-      if (rule.detail) line.detail = hit[names.length + 1];
+      if (rule.detail && hit[names.length + 1]) line.detail = hit[names.length + 1];
       return line;
     }
   }
@@ -286,7 +342,7 @@ export function retentionReason(kind: 'target' | 'excluded', table: string): Ser
 }
 
 // The sentences of a `manifest` warning, in order. Each part is tried alone first, then with the parts after
-// it: an exception's text inside one part may hold the separator. Null when a part is not one rimpl words.
+// it: the text one part carries may hold the separator. Null when a part is not one rimpl words.
 function manifestLines(rest: string): ServerLine[] | null {
   const parts = rest.split(MANIFEST_WARNING.sep);
   const lines: ServerLine[] = [];
@@ -301,25 +357,33 @@ function manifestLines(rest: string): ServerLine[] | null {
   return lines;
 }
 
+// The lines for one piece of text: the sentences it is, each followed by the lines for what it carries. Text
+// nobody here worded is the diagnostic line, cut to the reader's language.
+function linesOf(text: string, lang: Lang): ServerLine[] {
+  const s = text.trim();
+  const one = find(s, SERVER_SENTENCES.readiness);
+  const found = one ? [one] : s.startsWith(MANIFEST_WARNING.prefix) ? manifestLines(s.slice(MANIFEST_WARNING.prefix.length)) : null;
+  if (!found) {
+    const sent = localizeServerMessage(s, lang).trim();
+    return sent ? [lang === 'en' && hasThai(sent) ? UNKNOWN : { msg: server.fallback.diagnostic, detail: sent }] : [];
+  }
+  return found.flatMap((line) => [
+    line.vars ? { msg: line.msg, vars: line.vars } : { msg: line.msg },
+    ...(line.detail === undefined ? [] : linesOf(line.detail, lang)),
+  ]);
+}
+
 /**
  * What the readiness page draws for a check's `warning` or `error`, the embedding probe's `reason`, or the
- * request's own `error`: one line per sentence. A sentence rimpl or the backend words is a dictionary line.
+ * request's own `error`: one line per sentence. A sentence rimpl or the backend words is a dictionary line,
+ * on its own or carried inside another ("... is invalid (its sha256 is not the hash of its content)").
  *
- * An exception's own text (a library's or a provider's) is the one thing shown as sent. It rides on `detail`
- * of the diagnostic label's line, after the sentence that carried it ("API key rejected (401)") when there is
- * one. A stacked "Thai / English" message is cut to the reader's half first, and text that would still put
- * Thai on an English page is replaced by the fallback line.
+ * An exception's own text (a library's, a provider's, the OS's) is the one thing shown as sent. It rides on
+ * `detail` of the diagnostic label's line, after the sentence that carried it ("API key rejected (401)") when
+ * there is one. A stacked "Thai / English" message is cut to the reader's half first, and text that would still
+ * put Thai on an English page is replaced by the fallback line.
  */
 export function readinessDetail(raw: string | null | undefined, lang: Lang): ServerLine[] | null {
   const s = (raw ?? '').trim();
-  if (!s) return null;
-  const one = find(s, SERVER_SENTENCES.readiness);
-  const found = one ? [one] : s.startsWith(MANIFEST_WARNING.prefix) ? manifestLines(s.slice(MANIFEST_WARNING.prefix.length)) : null;
-  const lines: ServerLine[] = [];
-  for (const line of found ?? [{ msg: server.fallback.diagnostic, detail: s }]) {
-    if (line.msg !== server.fallback.diagnostic) lines.push(line.vars ? { msg: line.msg, vars: line.vars } : { msg: line.msg });
-    const detail = line.detail === undefined ? '' : localizeServerMessage(line.detail, lang).trim();
-    if (detail) lines.push(lang === 'en' && hasThai(detail) ? UNKNOWN : { msg: server.fallback.diagnostic, detail });
-  }
-  return lines;
+  return s ? linesOf(s, lang) : null;
 }
