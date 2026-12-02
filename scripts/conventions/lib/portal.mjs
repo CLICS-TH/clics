@@ -75,7 +75,8 @@ export async function startPortal() {
     browser,
     setApi(fn) { api = fn || defaultApi; },
     // A signed-in page (a stored token) in a fresh context. `phone` emulates a touch phone at 375x667.
-    async open(path, { phone = false, signedIn = true } = {}) {
+    // `holdCdn(url, page)` is awaited before a markdown library is answered, so a check can make one arrive late.
+    async open(path, { phone = false, signedIn = true, holdCdn = null } = {}) {
       const ctx = await browser.newContext({
         viewport: phone ? { width: 375, height: 667 } : { width: 1280, height: 900 },
         ...(phone ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}),
@@ -86,6 +87,7 @@ export async function startPortal() {
       await ctx.route((u) => !u.href.startsWith(origin), whileOpen(ctx, async (r) => {
         const hit = CDN.find(([re]) => re.test(r.request().url()));
         if (!hit) return r.abort();
+        if (holdCdn) await holdCdn(r.request().url(), r.request().frame().page());
         return r.fulfill({ contentType: 'text/javascript', body: await readFile(NODE_MODULES + hit[1]) });
       }));
       if (signedIn) await ctx.addInitScript(() => { try { localStorage.setItem('clics_token', 'conventions'); } catch {} });

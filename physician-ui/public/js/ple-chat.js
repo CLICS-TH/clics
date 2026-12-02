@@ -263,6 +263,37 @@ function addReportButton(bar, messageId) {
   bar.appendChild(btn);
 }
 
+// ---- Replies drawn before the markdown libraries arrived ----
+// marked and DOMPurify load with `defer` from a CDN, while the history is drawn as soon as its own fetch answers.
+// When the fetch wins (a slow CDN), a reply is first drawn as plain text: safe, but with no formatting, no code
+// block and no copy button, and it used to stay that way until a reload. Each such reply is kept here with its
+// text node. Deferred scripts have run (or failed) by DOMContentLoaded, so then that one text node is replaced
+// by the rendered markdown. Nothing else in the bubble is touched: its AI chip, references, actions row (Copy,
+// Report, the rating and its state) and clock stay the same elements, no message is drawn twice, and the reader
+// keeps their place. A reply being streamed repaints itself on its next piece. If the libraries never load, the
+// plain text stays, as before.
+const plainReplies = [];
+let markdownSettled = false;
+function upgradePlainReplies() {
+  markdownSettled = true;
+  const waiting = plainReplies.splice(0);
+  if (!waiting.length || typeof marked === 'undefined' || typeof DOMPurify === 'undefined') return;
+  const pinned = nearBottom();
+  const top = msgEl.getBoundingClientRect().top;
+  const anchor = pinned ? null : Array.prototype.find.call(msgEl.children, el => el.getBoundingClientRect().bottom > top);
+  const before = anchor ? anchor.getBoundingClientRect().top : 0;
+  waiting.forEach(({ div, node, md }) => {
+    if (!div.isConnected || node.parentNode !== div) return;
+    const frag = markdownFragment(md);
+    if (!frag) return;
+    div.replaceChild(frag, node);
+    addCodeCopyButtons(div);
+  });
+  if (pinned) scrollToBottom();
+  else if (anchor) msgEl.scrollTop += anchor.getBoundingClientRect().top - before;
+}
+document.addEventListener('DOMContentLoaded', upgradePlainReplies);
+
 function fmtClock(d) {
   return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
 }
@@ -293,7 +324,12 @@ function renderMessage(role, content, refs, socratic, opts) {
     // hardens it (no remote media, level-3+ headings, focusable table/code scrollers); it returns null when
     // the libs did not load, and then we fail SAFE to plain text, never to unsanitised markup.
     const mdFrag = opts.plain ? null : markdownFragment(mainContent);
-    if (mdFrag) div.appendChild(mdFrag); else div.textContent = mainContent;
+    if (mdFrag) div.appendChild(mdFrag);
+    else {
+      div.textContent = mainContent;
+      // Not loaded YET is not the same as did not load: redrawn as markdown once the libraries are in.
+      if (!opts.plain && !markdownSettled && div.firstChild) plainReplies.push({ div, node: div.firstChild, md: mainContent });
+    }
     spoken = plainTextOf(div);
     addCodeCopyButtons(div);   // after `spoken`: a button's label is not part of the reply
     artifacts.forEach(a => { CLICSArtifacts.register(a); div.appendChild(CLICSArtifacts.chip(a)); });

@@ -336,4 +336,77 @@ export default {
     if (posted.length || !(await phone.locator('#complaint').inputValue()).includes('___')) fail('phone: a chip tap must fill the box and send nothing');
     if (await phone.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) fail('the chips overflow sideways at phone width');
   },
+
+  // The start screen holds no statistics; the two counts the old home page showed are on the progress page,
+  // with the same meaning: Total = every PLE, Passed = status ple_pass or evaluated (backend lib/ple-status.js).
+  'start-screen/counts-on-progress': async ({ portal }) => {
+    // Five PLEs, two of them passed: the two numbers differ, and three statuses must not count as passed.
+    const FIVE = ['evaluated', 'ple_pass', 'active', 'ple_fail', 'ended'].map((status, i) => ({ id: `c${i}`, title: `เคส ${i + 1}`, chief_complaint: 'x', folder_id: null, status, started_at: '2026-11-02T03:00:00Z' }));
+    // `list: null` = GET /ples fails. `snapshots` = the scored episodes /ples/lpdp/me answers with.
+    const api = ({ list = FIVE, snapshots = [] } = {}) => shellApi(portal, { data: { folders: [], ples: list || [] }, over: (req, res, path) => {
+      if (path === '/ples/lpdp/me') { json(res, 200, { snapshots, held: 0 }); return true; }
+      if (path === '/ples' && req.method === 'GET' && list === null) { json(res, 500, { error: 'Database error' }); return true; }
+    } });
+    const counts = async (page, when) => {
+      await page.waitForFunction(() => { const t = document.getElementById('lpdpTotal'); return !!t && t.textContent.trim() !== '…'; }, null, { timeout: 5000 }).catch(() => fail(`${when}: /lpdp shows no Total count`));
+      return page.evaluate(() => {
+        const text = (id) => document.getElementById(id).textContent.trim();
+        const seen = (id) => { const n = document.getElementById(id); return !!n && n.getClientRects().length > 0; };
+        return { total: text('lpdpTotal'), passed: text('lpdpPassed'), labels: [...document.querySelectorAll('#lpdpCounts .lpdp-count-label')].map((n) => n.textContent), glosses: [...document.querySelectorAll('#lpdpCounts .lpdp-count-label .bi-en')].map((n) => n.textContent),
+          shown: seen('lpdpCounts'), note: seen('lpdpCountsNote'), noteText: text('lpdpCountsNote'), summary: seen('lpdpSummary'), empty: seen('noData') };
+      });
+    };
+    const fits = async (page, when) => {
+      const got = await page.evaluate(() => ({ sideways: document.documentElement.scrollWidth - window.innerWidth,
+        cut: [...document.querySelectorAll('#lpdpCounts .lpdp-count, #lpdpCounts p')].filter((n) => n.getClientRects().length && (n.scrollWidth > n.clientWidth + 1 || n.getBoundingClientRect().right > window.innerWidth + 0.5)).map((n) => n.id || n.className) }));
+      if (got.sideways > 0 || got.cut.length) fail(`${when}: the counts overflow (page ${got.sideways}px sideways; cut: ${got.cut.join(', ') || 'none'})`);
+    };
+    // No scored episode yet: the counts are there all the same, beside the "no progress yet" notice.
+    api();
+    const first = await openSignedIn(portal, '/lpdp');
+    const none = await counts(first, 'with no scored episode');
+    if (!none.shown || none.total !== '5' || none.passed !== '2') fail(`with five PLEs, two passed and none scored, /lpdp shows Total ${none.total} and Passed ${none.passed} (shown: ${none.shown})`);
+    if (none.note || !none.empty || none.summary) fail(`with no scored episode the page should show the counts and its "no progress yet" notice only: ${JSON.stringify(none)}`);
+    if (!same(none.glosses, ['Total', 'Passed']) || none.labels.some((l) => !/^[฀-๿]/.test(l))) fail(`the count labels read ${JSON.stringify(none.labels)}, expected Thai first with the glosses Total and Passed`);
+    // Scored episodes: the same two numbers, above the latest score.
+    api({ snapshots: [{ composite_score: 58, snapshot_at: '2026-11-02T03:00:00Z' }, { composite_score: 71, snapshot_at: '2026-11-09T03:00:00Z' }] });
+    const scored = await counts(await openSignedIn(portal, '/lpdp'), 'with scored episodes');
+    if (scored.total !== '5' || scored.passed !== '2' || !scored.summary || scored.note) fail(`with scored episodes /lpdp shows ${JSON.stringify(scored)}`);
+    // A physician with no PLE reads 0 and 0: a real zero.
+    api({ list: [] });
+    const zero = await counts(await openSignedIn(portal, '/lpdp'), 'with no PLE');
+    if (zero.total !== '0' || zero.passed !== '0' || zero.note) fail(`with no PLE /lpdp shows ${JSON.stringify(zero)}`);
+    // The list did not load: unavailable, said in both languages, and never a 0.
+    api({ list: null });
+    const down = await openSignedIn(portal, '/lpdp');
+    const lost = await counts(down, 'with the PLE list failing');
+    if (/\d/.test(lost.total + lost.passed) || !lost.note) fail(`with the PLE list failing /lpdp shows Total "${lost.total}" and Passed "${lost.passed}" (notice shown: ${lost.note}); a failure is unavailable, never a number`);
+    if (!/[฀-๿]/.test(lost.noteText) || !/[A-Za-z]{4}/.test(lost.noteText)) fail(`the unavailable notice reads "${lost.noteText}", expected both languages`);
+    // Contrast in both themes, the floors at phone width, and no sideways overflow down to 320px: loaded and failed.
+    for (const list of [FIVE, null]) {
+      const when = list ? 'loaded' : 'unavailable';
+      for (const opts of [{}, dark]) {
+        api({ list });
+        const p = await openSignedIn(portal, '/lpdp', opts);
+        await counts(p, when);
+        if (await isDark(p) !== (opts === dark)) fail('/lpdp did not take the theme asked for');
+        await assertContrast(p, '#lpdpCounts', `the counts (${when})`, { deep: true });
+        await fits(p, `${when} at 1280px`);
+      }
+      api({ list });
+      const phone = await openSignedIn(portal, '/lpdp', { phone: true });
+      for (const width of [375, 320]) {
+        if (width !== 375) { await phone.setViewportSize({ width, height: 568 }); await phone.reload({ waitUntil: 'load' }); }
+        await counts(phone, `${when} at ${width}px`);
+        await assertTextFloor(phone.locator('#lpdpCounts p:not([hidden])'));
+        await assertGlossGap(phone.locator('#lpdpCounts'), `the counts (${when}) at ${width}px`);
+        await fits(phone, `${when} at ${width}px`);
+      }
+    }
+    // The start screen itself carries none of it, and the sidebar leads to the page that does.
+    startApi(portal);
+    const start = await openStart(portal);
+    if (await start.locator('main :is(#heroStats, .stat-card, .lpdp-counts)').count()) fail('the start screen carries a statistics strip');
+    if (await start.locator('#shellLinks a[href="/lpdp"]').count() !== 1) fail('the sidebar has no link to the progress page that holds the counts');
+  },
 };

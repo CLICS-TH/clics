@@ -578,6 +578,45 @@ export default {
     await assertContrast(dark, '#messages .code-copy-btn', 'code copy (copied)');
     await assertControlFloors(dark.locator('#messages .code-copy-btn'));
     if (await dark.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) fail('a code block overflows sideways at phone width');
+    // A slow CDN: the markdown library is answered only once the history is on screen, so every reply is first
+    // drawn as plain text. Each becomes markdown with its copy button, in place: no message twice, the rating and
+    // its state kept, and the reader left where they had scrolled to.
+    const PAIRS = 8;
+    const late = ple();
+    late.messages = Array.from({ length: PAIRS }, (_, i) => [
+      { id: `q${i}`, role: 'physician', content: `คำถามที่ ${i + 1}`, refs: [], socratic_question: null, created_at: now(), client_turn_id: `k${i}` },
+      { id: `a${i}`, role: 'assistant', content: REPLY, refs: [], socratic_question: null, created_at: now(), rating: i === 0 ? 'up' : null },
+    ]).flat();
+    chatApi(portal, null, { store: late });
+    let drawnPlain = null;
+    const slow = await portal.open(`/ple-chat?id=${ID}`, { holdCdn: async (url, held) => {
+      if (!/\/marked\//.test(url)) return;
+      await held.locator('#messages .msg-assistant').nth(PAIRS - 1).waitFor();
+      drawnPlain = await held.evaluate(() => {
+        const list = document.getElementById('messages');
+        list.scrollTop = Math.round((list.scrollHeight - list.clientHeight) / 2);
+        const top = list.getBoundingClientRect().top;
+        const anchor = [...list.children].find((el) => el.getBoundingClientRect().bottom > top);
+        anchor.setAttribute('data-anchor', '');
+        return { pre: list.querySelectorAll('pre').length, fenced: list.querySelector('.msg-assistant').textContent.includes('```'), scrolled: list.scrollTop, offset: anchor.getBoundingClientRect().top - top };
+      });
+    } });
+    if (!drawnPlain || drawnPlain.pre || !drawnPlain.fenced || drawnPlain.scrolled < 50) fail(`the slow-CDN control did not hold: the history was not on screen as plain text before the markdown library arrived (${JSON.stringify(drawnPlain)})`);
+    const after = await slow.evaluate(() => {
+      const list = document.getElementById('messages');
+      const n = (sel) => list.querySelectorAll(sel).length;
+      return { replies: n('.msg-assistant'), sent: n('.msg-physician'), pre: n('pre'), copy: n('.code-copy-btn'), chips: n('.ai-chip'), rows: n('.msg-actions'), thumbs: n('.msg-rate-btn'),
+        fenced: [...list.querySelectorAll('.msg-assistant')].filter((b) => b.textContent.includes('```')).length,
+        up: list.querySelector('.msg-assistant .msg-rate-btn[data-rating="up"]').getAttribute('aria-pressed'), pressed: n('.msg-rate-btn[aria-pressed="true"]'),
+        offset: list.querySelector('[data-anchor]').getBoundingClientRect().top - list.getBoundingClientRect().top };
+    });
+    if (after.pre !== PAIRS || after.copy !== PAIRS || after.fenced) fail(`replies drawn before the markdown library arrived stayed plain text: ${after.pre} code block(s) and ${after.copy} copy button(s) for ${PAIRS} replies, ${after.fenced} still showing their fence`);
+    if (after.replies !== PAIRS || after.sent !== PAIRS || after.chips !== PAIRS || after.rows !== PAIRS || after.thumbs !== 2 * PAIRS) fail(`the late markdown redraw changed the conversation: ${JSON.stringify(after)}`);
+    if (after.up !== 'true' || after.pressed !== 1) fail(`the late markdown redraw lost a reply's rating: ${JSON.stringify(after)}`);
+    if (Math.abs(after.offset - drawnPlain.offset) > 2) fail(`the late markdown redraw moved the reader: the message at the top of the list went from ${drawnPlain.offset.toFixed(1)}px to ${after.offset.toFixed(1)}px`);
+    await slow.locator('#messages .code-copy-btn').first().click();
+    await settle(100);
+    if (await slow.evaluate(() => navigator.clipboard.readText()) !== CODE) fail('a copy button added by the late markdown redraw does not copy its block');
   },
 
   // Thumbs up and thumbs down under each stored reply, against a stub of the spec's contract (#545):

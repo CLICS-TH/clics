@@ -931,6 +931,15 @@ html[data-mobile] body:has(.chat-page) > .toast-wrap:not(:empty) { padding:6px 1
 .lpdp-trend { display:inline-flex; align-items:center; gap:6px; font-weight:700; font-size:14px; padding:6px 12px; border-radius:var(--r-pill); background:var(--surface-card); color:var(--muted); }
 .lpdp-trend.is-up { background:var(--success-bg); color:var(--success-text); }
 .lpdp-trend.is-down { background:var(--warning-bg); color:var(--warning-text); }
+/* Total and Passed (the counts the home page's strip held before the start screen, #548). Two tiles in the
+   summary's own surface; labels at the Thai body size in --muted (4.83:1 on --surface-soft, 6.07:1 dark). */
+.lpdp-counts { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; margin-bottom:16px; }
+.lpdp-count { min-width:0; background:var(--surface-soft); border:1px solid var(--hairline); border-radius:var(--r-lg); padding:14px 16px; }
+.lpdp-count-value { font-family:var(--font-display); font-size:clamp(1.75rem, 1.4rem + 1.6vw, 2.25rem); font-weight:600; line-height:1; color:var(--ink); }
+.lpdp-count-label { color:var(--muted); font-size:var(--fs-body-th); line-height:1.4; margin-top:6px; overflow-wrap:anywhere; }
+.lpdp-count-note { grid-column:1 / -1; color:var(--muted); font-size:var(--fs-body-th); line-height:1.5; }
+.lpdp-count-note .bi-en { display:block; margin-left:0; white-space:normal; }
+.lpdp-count-note[hidden] { display:none; }
 
 /* ===== Result screen: big PIS-7 score (fluid, replaces the inline 64px so it scales on phones) ===== */
 .score-display { font-family:var(--font-display); font-size:clamp(2.75rem, 2rem + 4vw, 4rem); font-weight:600; line-height:1; color:var(--coral); }
