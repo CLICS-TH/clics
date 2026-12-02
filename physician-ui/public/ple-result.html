@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th">
+<html lang="th" data-title-th="CLICS — ผลการประเมิน" data-title-en="CLICS — Evaluation">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -23,10 +23,10 @@
   <div class="container" style="max-width:640px">
     <header class="page-intro">
       <p class="eyebrow">Professional Learning Episode · Evaluation</p>
-      <h1>ผลการประเมิน <span style="font-family:var(--font-body)">PIS-7</span></h1>
-      <p class="sub">PIS-7 Evaluation — สรุปผลการให้เหตุผลทางคลินิกและเครดิต CPD ของ Episode นี้</p>
+      <h1><span data-lang="th">ผลการประเมิน <span style="font-family:var(--font-body)">PIS-7</span></span><span data-lang="en"><span style="font-family:var(--font-body)">PIS-7</span> evaluation</span></h1>
+      <p class="sub"><span data-lang="th">PIS-7 Evaluation — สรุปผลการให้เหตุผลทางคลินิกและเครดิต CPD ของ Episode นี้</span><span data-lang="en">How your clinical reasoning scored in this episode, and its CPD credit.</span></p>
     </header>
-    <div id="content"><p style="text-align:center;padding:40px;color:var(--muted-soft)">กำลังโหลด...</p></div>
+    <div id="content"><p style="text-align:center;padding:40px;color:var(--muted-soft)"><span data-lang="th">กำลังโหลด...</span><span data-lang="en">Loading…</span></p></div>
   </div>
   </main>
   <script src="/js/config.js"></script>
@@ -42,6 +42,7 @@
   <script>
     const pleId = new URLSearchParams(location.search).get('id');
     let radarChart = null, lastScores = null;
+    const L = clicsLang.pair;
     // Auto-poll while the evaluation is still running, instead of asking the user to hit "Refresh"
     // (the system should do its own polling). Backs off so a queue that is minutes long does not
     // hammer the API — 4s × 5, then 8s, 15s, then 30s — under a hard 15-minute ceiling. Reaching the
@@ -88,9 +89,9 @@
       container.innerHTML = `
         <div class="card" style="text-align:center">
           <div class="status-band is-review" style="justify-content:center;margin-bottom:14px">${icon('warn', 28)}</div>
-          <h2>ไม่พบ Episode นี้ / Episode not found</h2>
-          <p style="color:var(--muted);margin-top:8px">อาจถูกลบไปแล้ว หรือลิงก์ไม่ถูกต้อง / It may have been deleted, or the link is invalid.</p>
-          <a href="/dashboard" class="btn btn-ghost" style="display:inline-block;margin-top:16px">← กลับแดชบอร์ด / Back to dashboard</a>
+          <h2>${L('ไม่พบ Episode นี้', 'Episode not found')}</h2>
+          <p style="color:var(--muted);margin-top:8px">${L('อาจถูกลบไปแล้ว หรือลิงก์ไม่ถูกต้อง', 'It may have been deleted, or the link is invalid.')}</p>
+          <a href="/dashboard" class="btn btn-ghost" style="display:inline-block;margin-top:16px">← ${L('กลับแดชบอร์ด', 'Back to start')}</a>
         </div>`;
     }
 
@@ -112,15 +113,14 @@
       const bandEn = escapeHtml(credit.band_label?.en ?? "");
       if (credit.enabled) {
         return `<div class="badge badge-evaluated" style="margin-top:10px;display:inline-flex;align-items:center;gap:5px">`
-          + `${icon('checkCircle', 14)} ${escapeHtml(String(credit.awarded_credits))} หน่วยกิต CME · ${band}</div>`;
+          + `${icon('checkCircle', 14)} ${L(`${escapeHtml(String(credit.awarded_credits))} หน่วยกิต CME · ${band}`, `${escapeHtml(String(credit.awarded_credits))} CME credits · ${bandEn}`)}</div>`;
       }
       // OFF: a PREVIEW. The band is shown because it is informative — it tells a physician where they
-      // landed and what the next band needs — but it is labelled as not-yet-credit, in both languages.
+      // landed and what the next band needs — but it is labelled as not-yet-credit, in each language.
       return `<div style="margin-top:10px">
-          <div class="badge" style="display:inline-flex;align-items:center;gap:5px">${icon('hourglass', 14)} ระดับ: ${band} <span class="bi-en">${bandEn}</span></div>
+          <div class="badge" style="display:inline-flex;align-items:center;gap:5px">${icon('hourglass', 14)} ${L(`ระดับ: ${band}`, `Band: ${bandEn}`)}</div>
           <p style="font-size:13px;color:var(--muted);margin-top:8px;line-height:1.5">
-            ยังไม่นับเป็นหน่วยกิต CME — ระยะนี้คือการปรับเทียบเครื่องมือ<br>
-            <span class="bi-en">Not yet CME credit — this phase calibrates the instrument.</span>
+            ${L('ยังไม่นับเป็นหน่วยกิต CME — ระยะนี้คือการปรับเทียบเครื่องมือ', 'Not yet CME credit. This phase calibrates the instrument.')}
           </p>
         </div>`;
     }
@@ -130,12 +130,14 @@
       if (!msgs.length) return '';
       const bubbles = msgs.map(m => {
         const cls = m.role === 'physician' ? 'msg-physician' : 'msg-assistant';
-        const text = (m.content || '').replace(/:::artifact\{[^}]*\}[\s\S]*?:::/g, '📄 [ตาราง / artifact]').trim();
-        return `<div class="${cls}" style="white-space:pre-wrap;max-width:90%">${escapeHtml(text)}</div>`;
+        // The chip is the page's own copy inside a stored message, so it goes in after the message is escaped.
+        const text = (m.content || '').replace(/\u0000/g, '').replace(/:::artifact\{[^}]*\}[\s\S]*?:::/g, '\u0000').trim();
+        const body = escapeHtml(text).replace(/\u0000/g, `📄 [${L('ตาราง', 'table')}]`);
+        return `<div class="${cls}" data-content style="white-space:pre-wrap;max-width:90%">${body}</div>`;
       }).join('');
       return `<details class="card" style="margin-top:16px">
         <summary style="cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center;gap:8px;list-style:none">
-          ${icon('message', 16)} ดูบทสนทนา / View conversation (${msgs.length})</summary>
+          ${icon('message', 16)} <span>${L('ดูบทสนทนา', 'View conversation')} (${msgs.length})</span></summary>
         <div style="margin-top:14px;display:flex;flex-direction:column;gap:14px">${bubbles}</div>
       </details>`;
     }
@@ -148,7 +150,7 @@
       if (phase === 'screening') {
         return `
           <div class="card" style="text-align:center">
-            <div class="status-band is-review" style="justify-content:center;margin-bottom:14px">${icon('hourglass', 28)}<span style="min-width:0">กำลังตรวจสอบเกณฑ์ / Screening…</span></div>
+            <div class="status-band is-review" style="justify-content:center;margin-bottom:14px">${icon('hourglass', 28)}<span style="min-width:0">${L('กำลังตรวจสอบเกณฑ์', 'Screening…')}</span></div>
           </div>`;
       }
       const queue = eval_ && eval_.queue;
@@ -156,18 +158,18 @@
       let line;
       if (phase === 'queued' && Number.isFinite(position)) {
         const mins = Math.max(1, Math.ceil(Number(queue.eta_s || 0) / 60));
-        line = `${icon('clock', 16)}<span style="min-width:0">อยู่ในคิวประเมิน ลำดับที่ ${position} (ประมาณ ${mins} นาที) / Queued for scoring — position ${position} (~${mins} min)</span>`;
+        line = `${icon('clock', 16)}<span style="min-width:0">${L(`อยู่ในคิวประเมิน ลำดับที่ ${position} (ประมาณ ${mins} นาที)`, `Queued for scoring, position ${position} (about ${mins} min)`)}</span>`;
       } else if (phase === 'scoring') {
-        line = `${icon('hourglass', 16)}<span style="min-width:0">กำลังให้คะแนน PIS-7 / Scoring…</span>`;
+        line = `${icon('hourglass', 16)}<span style="min-width:0">${L('กำลังให้คะแนน PIS-7', 'Scoring…')}</span>`;
       } else if (ple.status === 'ple_pass') {
-        line = `<span style="min-width:0">กำลังประเมินผล PIS-7 อยู่… / Evaluating PIS-7…</span>`;
+        line = `<span style="min-width:0">${L('กำลังประเมินผล PIS-7 อยู่…', 'Evaluating PIS-7…')}</span>`;
       } else {
         // Neither a phase nor a recognisable status — the generic line, exactly as before.
-        return `<div class="card" style="text-align:center"><p style="color:var(--muted)">กำลังประเมิน… / Evaluating…</p></div>`;
+        return `<div class="card" style="text-align:center"><p style="color:var(--muted)">${L('กำลังประเมิน…', 'Evaluating…')}</p></div>`;
       }
       return `
           <div class="card" style="text-align:center">
-            <div class="status-band is-pass" style="justify-content:center;margin-bottom:14px">${icon('checkCircle', 28)}<span style="min-width:0">ผ่านเกณฑ์แล้ว / Professional Learning Episode Passed</span></div>
+            <div class="status-band is-pass" style="justify-content:center;margin-bottom:14px">${icon('checkCircle', 28)}<span style="min-width:0">${L('ผ่านเกณฑ์แล้ว', 'Learning episode passed')}</span></div>
             <p style="display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;color:var(--muted);margin-top:8px">${line}</p>
           </div>`;
     }
@@ -177,8 +179,8 @@
     function giveUpCard() {
       return `
           <div class="card" style="text-align:center">
-            <div class="status-band is-review" style="justify-content:center;margin-bottom:14px">${icon('clock', 28)}<span style="min-width:0">ยังประเมินไม่เสร็จ — ระบบจะประเมินต่อให้ กลับมาดูภายหลัง / Still scoring — it continues in the background, come back later</span></div>
-            <button type="button" class="btn btn-ghost" id="pollRefresh" style="min-height:44px">${icon('refresh', 16)} รีเฟรช / Refresh</button>
+            <div class="status-band is-review" style="justify-content:center;margin-bottom:14px">${icon('clock', 28)}<span style="min-width:0">${L('ยังประเมินไม่เสร็จ — ระบบจะประเมินต่อให้ กลับมาดูภายหลัง', 'Still scoring. It continues in the background, so come back later.')}</span></div>
+            <button type="button" class="btn btn-ghost" id="pollRefresh" style="min-height:44px">${icon('refresh', 16)} ${L('รีเฟรช', 'Refresh')}</button>
           </div>`;
     }
 
@@ -188,7 +190,7 @@
       // Unknown/deleted id (or network failure) → { error } with no status; don't fall
       // through to the scorecard, which would render NaN everywhere.
       if (!ple || ple.error || !ple.status) { showMissing(container); return; }
-      if (ple.status === 'active') { container.innerHTML = '<p>กรุณาจบ session ก่อน</p>'; return; }
+      if (ple.status === 'active') { container.innerHTML = `<p>${L('กรุณาจบ session ก่อน', 'End the session first.')}</p>`; return; }
 
       if (ple.status === 'ple_fail_t1' || ple.status === 'ple_flag_t2') {
         // Two different outcomes, shown differently. 'ple_flag_t2' means the session did not yet meet
@@ -211,14 +213,14 @@
           <div class="card">
             <div class="status-band ${isFail ? 'is-fail' : 'is-review'}" style="margin-bottom:16px">
               ${icon(isFail ? 'xCircle' : 'hourglass', 28)}
-              <span>${isFail ? 'ไม่มีบทสนทนาให้ประเมิน / No conversation to assess' : 'รอตรวจสอบ / Under Review'}</span>
+              <span>${isFail ? L('ไม่มีบทสนทนาให้ประเมิน', 'No conversation to assess') : L('รอตรวจสอบ', 'Under review')}</span>
             </div>
             ${isFail ? '' : `
-            <p style="color:var(--muted);margin-bottom:12px">คุณสมบัติของ Learning Episode / Qualities of a learning episode:</p>
+            <p style="color:var(--muted);margin-bottom:12px">${L('คุณสมบัติของ Learning Episode:', 'Qualities of a learning episode:')}</p>
             ${qualifying}
-            <p style="color:var(--muted);margin:20px 0 10px;font-size:.9rem">ข้อมูลการมีส่วนร่วม (บันทึกไว้ ไม่ใช่เกณฑ์ตัดสิน) / Engagement, recorded but not a criterion:</p>
+            <p style="color:var(--muted);margin:20px 0 10px;font-size:.9rem">${L('ข้อมูลการมีส่วนร่วม (บันทึกไว้ ไม่ใช่เกณฑ์ตัดสิน):', 'Engagement, recorded but not a criterion:')}</p>
             ${engagement}`}
-            <a href="/dashboard" class="btn btn-ghost" style="display:inline-block;margin-top:16px">← กลับ</a>
+            <a href="/dashboard" class="btn btn-ghost" style="display:inline-block;margin-top:16px">← ${L('กลับ', 'Back')}</a>
           </div>` + transcriptSection(ple);
         return;
       }
@@ -236,9 +238,9 @@
       if (eval_ && (eval_.status === 'reveal_locked' || eval_.phase === 'reveal_locked')) {
         container.innerHTML = `
           <div class="card" style="text-align:center">
-            <div class="status-band is-review" style="justify-content:center;margin-bottom:14px">${icon('hourglass', 28)}<span>ปิดผลชั่วคราวระหว่างรอบสอบเทียบ / Held during a calibration round</span></div>
-            <h2 style="margin-top:6px">ผลของคุณถูกบันทึกแล้ว และจะแสดงเมื่อรอบสอบเทียบสิ้นสุด</h2>
-            <p style="color:var(--muted);margin-top:8px">บัญชีของคุณเป็นผู้ประเมินด้วย ระหว่างรอบสอบเทียบระบบจึงยังไม่แสดงคะแนน AI ของ Episode ของคุณเอง เพื่อไม่ให้กระทบการให้คะแนนที่คุณกำลังทำอยู่ / Your account also scores sessions. During a calibration round your own AI score stays hidden so it cannot influence the sessions you are scoring. It appears when the round closes.</p>
+            <div class="status-band is-review" style="justify-content:center;margin-bottom:14px">${icon('hourglass', 28)}<span>${L('ปิดผลชั่วคราวระหว่างรอบสอบเทียบ', 'Held during a calibration round')}</span></div>
+            <h2 style="margin-top:6px">${L('ผลของคุณถูกบันทึกแล้ว และจะแสดงเมื่อรอบสอบเทียบสิ้นสุด', 'Your result is saved and will show when the calibration round ends')}</h2>
+            <p style="color:var(--muted);margin-top:8px">${L('บัญชีของคุณเป็นผู้ประเมินด้วย ระหว่างรอบสอบเทียบระบบจึงยังไม่แสดงคะแนน AI ของ Episode ของคุณเอง เพื่อไม่ให้กระทบการให้คะแนนที่คุณกำลังทำอยู่', 'Your account also scores sessions. During a calibration round your own AI score stays hidden so it cannot influence the sessions you are scoring. It appears when the round closes.')}</p>
           </div>` + transcriptSection(ple);
         schedulePoll(); // a round lasts days: at the polling ceiling the card simply stays
         return;
@@ -246,9 +248,9 @@
       if (eval_ && (eval_.status === 'pending_review' || eval_.phase === 'pending_review')) {
         container.innerHTML = `
           <div class="card" style="text-align:center">
-            <div class="status-band is-review" style="justify-content:center;margin-bottom:14px">${icon('hourglass', 28)}<span>อยู่ระหว่างการตรวจประเมิน / Under expert review</span></div>
-            <h2 style="margin-top:6px">ผลคะแนนจะแสดงหลังการตรวจประเมิน</h2>
-            <p style="color:var(--muted);margin-top:8px">ผู้เชี่ยวชาญกำลังตรวจประเมิน Episode นี้ — ระบบจะแสดงคะแนน PIS-7 เมื่อผู้ตรวจส่งคะแนนแล้ว / Your PIS-7 score will appear once an expert auditor has submitted their assessment.</p>
+            <div class="status-band is-review" style="justify-content:center;margin-bottom:14px">${icon('hourglass', 28)}<span>${L('อยู่ระหว่างการตรวจประเมิน', 'Under expert review')}</span></div>
+            <h2 style="margin-top:6px">${L('ผลคะแนนจะแสดงหลังการตรวจประเมิน', 'Your score will show after the review')}</h2>
+            <p style="color:var(--muted);margin-top:8px">${L('ผู้เชี่ยวชาญกำลังตรวจประเมิน Episode นี้ — ระบบจะแสดงคะแนน PIS-7 เมื่อผู้ตรวจส่งคะแนนแล้ว', 'Your PIS-7 score will appear once an expert auditor has submitted their assessment.')}</p>
           </div>` + transcriptSection(ple);
         schedulePoll(); // expert review can take days: at the ceiling polling simply stops; the card stays
         return;
@@ -269,12 +271,12 @@
       container.innerHTML = `
         <div class="card" style="text-align:center;margin-bottom:16px">
           <p class="score-display">${Math.round(eval_.composite_score)}</p>
-          <p style="color:var(--muted)">คะแนน PIS-7 / 100</p>
+          <p style="color:var(--muted)">${L('คะแนน PIS-7 / 100', 'PIS-7 score / 100')}</p>
           ${creditBlock(eval_.credit)}
         </div>
         <div class="card"><div class="chart-box"><canvas id="radarChart"></canvas></div></div>
         <div class="card">
-          <h3 style="margin-bottom:12px">ผลรายโดเมน / Domain Scores</h3>
+          <h3 style="margin-bottom:12px">${L('ผลรายโดเมน', 'Domain scores')}</h3>
           ${DOMAIN_LABELS.map((label, i) => `
             <div style="margin-bottom:12px">
               <div style="display:flex;justify-content:space-between;margin-bottom:4px">
@@ -284,7 +286,7 @@
               <div style="background:var(--surface-card);border-radius:4px;height:6px">
                 <div style="background:var(--coral);height:6px;border-radius:4px;width:${scores[i]/5*100}%"></div>
               </div>
-              <p style="font-size:13px;color:var(--muted);margin-top:4px">${eval_.domain_rationale?.['d'+(i+1)] ?? ''}</p>
+              <p data-content style="font-size:13px;color:var(--muted);margin-top:4px">${escapeHtml(eval_.domain_rationale?.['d'+(i+1)] ?? '')}</p>
             </div>`).join('')}
         </div>` + transcriptSection(ple);
 

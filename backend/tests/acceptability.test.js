@@ -59,6 +59,21 @@ describe('the instrument travels with the request', () => {
     expect(m.find('acceptability_responses', 'upsert').payload.answers)
       .toMatchObject({ acceptable: 5, _instrument_version: acceptability.INSTRUMENT_VERSION });
   });
+
+  // #550: the Portal shows the questionnaire in one language at a time, where provisional-v1 showed Thai and
+  // English stacked. What a respondent sees changed, so a response saved from now on is a different version's.
+  // The value is written out, not read from the constant: reverting the constant must fail here.
+  test('a response saved now is provisional-v2, answered or declined, in the row and in the audit trail', async () => {
+    await post({ answers: { acceptable: 5 } });
+    expect(m.find('acceptability_responses', 'upsert').payload.answers._instrument_version).toBe('provisional-v2');
+    expect(m.find('audit_log', 'insert').payload.metadata.instrument).toBe('provisional-v2');
+    m.reset();
+    m.state.caller = { ...PHYSICIAN };
+    m.state.resolve = (table, kind, ctx) => (table === 'ples' ? { data: [], count: 1 } : table === 'acceptability_responses' && ctx.op === 'upsert' ? {} : undefined);
+    await post({ skipped: true });
+    expect(m.find('acceptability_responses', 'upsert').payload.answers).toEqual({ _instrument_version: 'provisional-v2' });
+    expect((await auth(request(app).get('/ples/acceptability'))).body.instrument_version).toBe('provisional-v2');
+  });
 });
 
 describe('eligibility follows the protocol, not the 3-PLE cap', () => {

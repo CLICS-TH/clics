@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th">
+<html lang="th" data-title-th="CLICS — ความก้าวหน้า" data-title-en="CLICS — Progress">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -23,15 +23,15 @@
   <div class="container" style="max-width:700px">
     <header class="page-intro">
       <p class="eyebrow">LPDP · Progress</p>
-      <h1>ความก้าวหน้าของคุณ</h1>
-      <p class="sub">Longitudinal Personal Development Profile — เส้นทางคะแนน PIS-7 ของคุณตลอดการเรียนรู้</p>
+      <h1><span data-lang="th">ความก้าวหน้าของคุณ</span><span data-lang="en">Your progress</span></h1>
+      <p class="sub"><span data-lang="th">Longitudinal Personal Development Profile — เส้นทางคะแนน PIS-7 ของคุณตลอดการเรียนรู้</span><span data-lang="en">Longitudinal Personal Development Profile: your PIS-7 scores over time.</span></p>
     </header>
     <!-- Total and Passed: the two counts the home page's strip showed until the start screen replaced it (#548).
          Always shown, with or without a scored episode. Filled by loadCounts() below. -->
-    <div id="lpdpCounts" class="lpdp-counts" role="group" aria-label="จำนวนบทเรียน / Episode counts">
-      <div class="lpdp-count"><p class="lpdp-count-value" id="lpdpTotal">…</p><p class="lpdp-count-label">บทเรียนทั้งหมด<span class="bi-en">Total</span></p></div>
-      <div class="lpdp-count"><p class="lpdp-count-value" id="lpdpPassed">…</p><p class="lpdp-count-label">ผ่านแล้ว<span class="bi-en">Passed</span></p></div>
-      <p class="lpdp-count-note" id="lpdpCountsNote" role="status" hidden>โหลดจำนวนบทเรียนไม่สำเร็จ กรุณารีเฟรช<span class="bi-en">Could not load the counts. Please refresh.</span></p>
+    <div id="lpdpCounts" class="lpdp-counts" role="group" aria-label="จำนวนบทเรียน" data-label-th="จำนวนบทเรียน" data-label-en="Episode counts">
+      <div class="lpdp-count"><p class="lpdp-count-value" id="lpdpTotal">…</p><p class="lpdp-count-label"><span data-lang="th">บทเรียนทั้งหมด</span><span data-lang="en">Total episodes</span></p></div>
+      <div class="lpdp-count"><p class="lpdp-count-value" id="lpdpPassed">…</p><p class="lpdp-count-label"><span data-lang="th">ผ่านแล้ว</span><span data-lang="en">Passed</span></p></div>
+      <p class="lpdp-count-note" id="lpdpCountsNote" role="status" hidden><span data-lang="th">โหลดจำนวนบทเรียนไม่สำเร็จ กรุณารีเฟรช</span><span data-lang="en">Could not load the counts. Please refresh.</span></p>
     </div>
     <div id="lpdpSummary" class="lpdp-summary" style="display:none"></div>
     <div class="card"><div class="chart-box"><canvas id="lpdpChart"></canvas></div></div>
@@ -51,6 +51,7 @@
   <script>
     // cssVar comes from /js/labels.js
     let lpdpChart = null, lpdpData = null;
+    const L = clicsLang.pair, T = clicsLang.pick;
     function buildLine() {
       if (!lpdpData || !lpdpData.length || typeof Chart === 'undefined') return;
       const el = document.getElementById('lpdpChart');
@@ -61,13 +62,13 @@
         type: 'line',
         data: {
           // Date the timeline so it's meaningful — not anonymous "PLE 1, PLE 2…".
-          labels: lpdpData.map(d => d.snapshot_at ? new Date(d.snapshot_at).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) : ''),
-          datasets: [{ label: 'คะแนน PIS-7', data: lpdpData.map(d => d.composite_score), borderColor: coral, backgroundColor: coral + '1a', tension: 0.3, pointRadius: 5, pointBackgroundColor: coral }],
+          labels: lpdpData.map(d => d.snapshot_at ? new Date(d.snapshot_at).toLocaleDateString(T('th-TH', 'en-GB'), { day: 'numeric', month: 'short' }) : ''),
+          datasets: [{ label: T('คะแนน PIS-7', 'PIS-7 score'), data: lpdpData.map(d => d.composite_score), borderColor: coral, backgroundColor: coral + '1a', tension: 0.3, pointRadius: 5, pointBackgroundColor: coral }],
         },
         options: {
           responsive: true, maintainAspectRatio: false,
           scales: {
-            y: { min: 0, max: 100, title: { display: true, text: 'คะแนน / 100', color: text }, ticks: { color: text }, grid: { color: grid } },
+            y: { min: 0, max: 100, title: { display: true, text: T('คะแนน / 100', 'Score / 100'), color: text }, ticks: { color: text }, grid: { color: grid } },
             x: { ticks: { color: text }, grid: { color: grid } },
           },
           plugins: { legend: { display: false } },
@@ -75,6 +76,8 @@
       });
     }
     window.addEventListener('clics:themechange', buildLine);
+    // The chart is drawn on a canvas, so its dates and axis title are redrawn in the new language.
+    window.addEventListener('clics:langchange', buildLine);
     // Frame the lonely chart: lead with the latest score + how it moved, so progress feels personal.
     function renderSummary(data) {
       const host = document.getElementById('lpdpSummary');
@@ -82,11 +85,11 @@
       const prev = data.length > 1 ? data[data.length - 2].composite_score : null;
       const delta = prev != null ? Math.round(latest - prev) : null;
       let trend;
-      if (delta == null) trend = '<span class="lpdp-trend">Professional Learning Episode แรกของคุณ<span class="bi-en">Your first episode</span></span>';
-      else if (delta >= 0) trend = `<span class="lpdp-trend is-up">▲ +${delta} <span style="opacity:.75">จากครั้งก่อน / vs last</span></span>`;
-      else trend = `<span class="lpdp-trend is-down">▼ ${delta} <span style="opacity:.75">จากครั้งก่อน / vs last</span></span>`;
+      if (delta == null) trend = `<span class="lpdp-trend">${L('Professional Learning Episode แรกของคุณ', 'Your first episode')}</span>`;
+      else if (delta >= 0) trend = `<span class="lpdp-trend is-up">▲ +${delta} <span style="opacity:.75">${L('จากครั้งก่อน', 'vs last time')}</span></span>`;
+      else trend = `<span class="lpdp-trend is-down">▼ ${delta} <span style="opacity:.75">${L('จากครั้งก่อน', 'vs last time')}</span></span>`;
       host.innerHTML = `
-        <div><p class="lpdp-latest">${latest}</p><p class="lpdp-latest-cap">คะแนนล่าสุด / Latest · ${data.length} Professional Learning Episodes</p></div>
+        <div><p class="lpdp-latest">${latest}</p><p class="lpdp-latest-cap">${L(`คะแนนล่าสุด · ${data.length} Professional Learning Episodes`, `Latest score · ${data.length} episode${data.length > 1 ? 's' : ''}`)}</p></div>
         <div>${trend}</div>`;
       host.style.display = 'flex';
     }
@@ -103,12 +106,13 @@
       const nd = document.getElementById('noData');
       // Wording mirrors ple-result.html's pending_review band verbatim, so the same episode is not
       // described in two ways across two pages. Thai has no plural, so only the English branches.
-      nd.textContent = held > 0
-        ? `อยู่ระหว่างการตรวจประเมิน — กราฟความก้าวหน้าจะแสดงเมื่อผู้ตรวจส่งคะแนนแล้ว (รออยู่ ${held} บทเรียน) / `
-          + `Under expert review — your progress chart appears once an expert auditor has submitted `
-          + `their assessment. (${held} episode${held > 1 ? 's' : ''} waiting.)`
-        : 'ยังไม่มีข้อมูล — กรุณาทำ Professional Learning Episode ให้ผ่านก่อน / '
-          + 'No progress yet — pass a Professional Learning Episode first.';
+      const n = Number(held) || 0;
+      nd.innerHTML = n > 0
+        ? L(`อยู่ระหว่างการตรวจประเมิน — กราฟความก้าวหน้าจะแสดงเมื่อผู้ตรวจส่งคะแนนแล้ว (รออยู่ ${n} บทเรียน)`,
+            `Under expert review. Your progress chart appears once an expert auditor has submitted `
+            + `their assessment. (${n} episode${n > 1 ? 's' : ''} waiting.)`)
+        : L('ยังไม่มีข้อมูล — กรุณาทำ Professional Learning Episode ให้ผ่านก่อน',
+            'No progress yet. Pass a Professional Learning Episode first.');
       nd.style.display = 'block';
     }
     // A FETCH FAILURE is not "no data yet" — don't tell a physician with evaluated PLEs to "go pass a
@@ -117,7 +121,7 @@
       const card = document.querySelector('.card');
       if (card) card.style.display = 'none';
       const nd = document.getElementById('noData');
-      nd.textContent = 'โหลดข้อมูลความก้าวหน้าไม่สำเร็จ กรุณารีเฟรช / Could not load your progress. Please refresh.';
+      nd.innerHTML = L('โหลดข้อมูลความก้าวหน้าไม่สำเร็จ กรุณารีเฟรช', 'Could not load your progress. Please refresh.');
       nd.style.display = 'block';
     }
     function loadLpdp() {

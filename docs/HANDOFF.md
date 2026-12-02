@@ -671,7 +671,8 @@ Loose ends a successor inherits, most urgent first:
     fix (flag them, record the reconciliation in `audit_log`) is trivial; **deciding what they are is
     not**, and it is the research team's call, not a code one.
   - **Acceptability instrument wording.** `backend/src/lib/acceptability.js` carries
-    `INSTRUMENT_VERSION = 'provisional-v1'`. The four **domains** are the protocol's (objective 5:
+    `INSTRUMENT_VERSION = 'provisional-v2'` (v1 showed Thai and English stacked; v2, from #550, shows one
+    language at a time with the same sentences). The four **domains** are the protocol's (objective 5:
     acceptability, time burden, data/privacy, suggestions); the seven **sentences** are in no approved
     document. Replace with the IRB-approved wording and **bump the version** — every stored response
     carries it, so responses collected under different wordings can never be pooled by accident.

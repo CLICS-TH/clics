@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="th">
+<html lang="th" data-title-th="CLICS — แบบสอบถามความยอมรับ" data-title-en="CLICS — Acceptability questionnaire">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <!-- Browser chrome follows the OS; js/boot.js and the snippet below pin both to the chosen theme when the reader overrides it. -->
   <meta name="theme-color" content="#faf9f5" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#181715" media="(prefers-color-scheme: dark)" />
-  <title>CLICS — แบบสอบถามความยอมรับ / Acceptability questionnaire</title>
+  <title>CLICS — แบบสอบถามความยอมรับ</title>
   <script>(function(){var d=document.documentElement,p,dk;try{p=localStorage.getItem('clics_theme')}catch(e){}if(p!=='light'&&p!=='dark')p='system';d.setAttribute('data-theme-pref',p);try{dk=p==='dark'||(p==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);if(dk)d.setAttribute('data-theme','dark');if(p!=='system'){var m=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<m.length;i++)m[i].setAttribute('content',dk?'#181715':'#faf9f5');}var v=localStorage.getItem('clics_view');if(v==='mobile'||v==='desktop')d.setAttribute('data-view',v);if(v==='mobile'||(v!=='desktop'&&matchMedia('(max-width:767px)').matches))d.setAttribute('data-mobile','');if(!d.hasAttribute('data-public')&&!localStorage.getItem('clics_token'))location.replace('/login');}catch(e){}})();</script>
   <script src="/js/lang.js"></script>
   <link rel="stylesheet" href="/css/fonts.css" />
@@ -15,18 +15,27 @@
   <!-- Sidebar shell: reserves the sidebar's space before first paint (css/shell.css reads data-shell). -->
   <script>(function(){try{if(localStorage.getItem('clics_token'))document.documentElement.setAttribute('data-shell',localStorage.getItem('clics_sidebar_collapsed')==='1'?'collapsed':'open');}catch(e){}})();</script>
   <link rel="stylesheet" href="/css/shell.css" />
+  <style>
+    /* The 1-5 scale. Answer labels sit at the Thai body floor in both languages (DESIGN.md, Floors); on a phone
+       the five answers stack, one full-width 44px row each, so no label is squeezed or pushed off the screen. */
+    .scale { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .5rem; }
+    .scale label { display: inline-flex; align-items: center; gap: .45rem; min-height: var(--tap-min); margin: 0; padding: .35rem .75rem; border: 1px solid var(--hairline); border-radius: var(--r-pill); cursor: pointer; font-size: var(--fs-body-th); font-weight: 400; line-height: 1.35; color: var(--body-color); }
+    .scale input { flex: none; margin: 0; }
+    html[data-mobile] .scale { flex-direction: column; flex-wrap: nowrap; }
+    html[data-mobile] .scale label { display: flex; border-radius: var(--r-lg); }
+  </style>
 </head>
 <body>
   <main id="main" tabindex="-1">
   <div class="container" style="max-width:680px">
     <header class="page-intro">
-      <p class="eyebrow">แบบสอบถาม · Questionnaire</p>
-      <h1>ความคิดเห็นต่อระบบ <span style="font-family:var(--font-body)">/ How was this for you?</span></h1>
-      <p class="sub">แบบสอบถามสั้น ๆ ครั้งเดียว ประมาณ 10 นาที เกี่ยวกับความยอมรับของระบบ ภาระเวลา และความเป็นส่วนตัว / A short one-time questionnaire, about 10 minutes, on how acceptable the system was, the time it took, and how your data was handled.</p>
+      <p class="eyebrow"><span data-lang="th">แบบสอบถาม</span><span data-lang="en">Questionnaire</span></p>
+      <h1><span data-lang="th">ความคิดเห็นต่อระบบ</span><span data-lang="en">How was this for you?</span></h1>
+      <p class="sub"><span data-lang="th" data-protected="acceptability/intro">แบบสอบถามสั้น ๆ ครั้งเดียว ประมาณ 10 นาที เกี่ยวกับความยอมรับของระบบ ภาระเวลา และความเป็นส่วนตัว</span><span data-lang="en" data-protected="acceptability/intro">A short one-time questionnaire, about 10 minutes, on how acceptable the system was, the time it took, and how your data was handled.</span></p>
     </header>
 
     <div class="card" id="content">
-      <p class="sub" style="margin:0">กำลังโหลด… / Loading…</p>
+      <p class="sub" style="margin:0"><span data-lang="th">กำลังโหลด…</span><span data-lang="en">Loading…</span></p>
     </div>
   </div>
   </main>
@@ -44,9 +53,14 @@
     const $ = (id) => document.getElementById(id);
     const content = $('content');
     const esc = (s) => String(s ?? '').replace(/[&<>"\']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    const L = clicsLang.pair;
+    // A line of the instrument (physician-ui/protected-text.json): each language in its own half, both marked
+    // with the line's id. The wording is never written here; it comes from the tables and the server.
+    const line = (id, th, en) => `<span data-lang="th" data-protected="${id}">${esc(th)}</span><span data-lang="en" data-protected="${id}">${esc(en)}</span>`;
+    const BACK = `<a href="/dashboard" class="btn btn-ghost" style="display:inline-block;margin-top:1rem">← ${L('กลับหน้าเริ่มต้น', 'Back to start')}</a>`;
 
-    // 1-5 anchors. Bilingual and spelled out rather than bare numbers: an unlabelled Likert scale
-    // measures how people read the numbers as much as what they think.
+    // 1-5 anchors, spelled out rather than bare numbers: an unlabelled Likert scale measures how people read
+    // the numbers as much as what they think.
     const ANCHORS = [
       { v: 1, th: 'ไม่เห็นด้วยอย่างยิ่ง', en: 'Strongly disagree' },
       { v: 2, th: 'ไม่เห็นด้วย',          en: 'Disagree' },
@@ -55,37 +69,47 @@
       { v: 5, th: 'เห็นด้วยอย่างยิ่ง',    en: 'Strongly agree' },
     ];
 
+    // The form's one error line: a line written here is a pair; a sentence the server sent shows as it came.
+    function showMsg(th, en) { const m = $('formMsg'); m.removeAttribute('data-content'); m.innerHTML = L(th, en); m.style.display = ''; }
+    function showSentence(text) { const m = $('formMsg'); m.setAttribute('data-content', ''); m.textContent = text; m.style.display = ''; }
+    // A refused request: the server's sentence as it came; api.js's own line for a dropped request, which is
+    // already in the reader's language; the page's line when there is no sentence.
+    function showRefusal(res, th, en) {
+      if (typeof res.error !== 'string') { showMsg(th, en); return; }
+      showSentence(res.error);
+      if (res.code === 'network_error' || res.code === 'bad_response') $('formMsg').removeAttribute('data-content');
+    }
+
     function render(d) {
       // The item wording comes from the server so the portal never holds a second copy that could
       // drift from the approved instrument.
       content.innerHTML =
         d.items.map((it, i) => `
           <fieldset style="border:0;padding:0;margin:0 0 1.4rem">
-            <legend style="padding:0;font-weight:500">${i + 1}. ${esc(it.th)}<span class="bi-en">${esc(it.en)}</span></legend>
-            <div role="radiogroup" style="display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.5rem">
+            <legend style="padding:0;font-weight:500">${i + 1}. ${line('acceptability/item-' + esc(it.key), it.th, it.en)}</legend>
+            <div class="scale" role="radiogroup">
               ${ANCHORS.map(a => `
-                <label style="display:inline-flex;align-items:center;gap:.35rem;min-height:44px;padding:.35rem .6rem;border:1px solid var(--hairline);border-radius:999px;cursor:pointer;font-size:.85rem">
+                <label>
                   <input type="radio" name="${esc(it.key)}" value="${a.v}" />
-                  <span>${a.th}<span class="bi-en">${a.en}</span></span>
+                  <span>${line('acceptability/anchor-' + a.v, a.th, a.en)}</span>
                 </label>`).join('')}
             </div>
           </fieldset>`).join('') +
-        `<label for="comments">ข้อเสนอแนะเพิ่มเติม<span class="bi-en">Anything else you would like to tell us</span></label>
+        `<label for="comments">${line('acceptability/comments', 'ข้อเสนอแนะเพิ่มเติม', 'Anything else you would like to tell us')}</label>
          <textarea id="comments" rows="4" maxlength="5000" style="width:100%"></textarea>
-         <p id="formMsg" class="error-msg" style="display:none"></p>
+         <p id="formMsg" class="error-msg" role="alert" style="display:none"></p>
          <div style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin-top:.9rem">
-           <button type="button" class="btn btn-primary" id="saveBtn">ส่งแบบสอบถาม<span class="bi-en">Submit</span></button>
-           <button type="button" class="btn btn-ghost" id="skipBtn">ไม่ตอบแบบสอบถาม<span class="bi-en">Decline</span></button>
+           <button type="button" class="btn btn-primary" id="saveBtn">${L('ส่งแบบสอบถาม', 'Submit')}</button>
+           <button type="button" class="btn btn-ghost" id="skipBtn">${L('ไม่ตอบแบบสอบถาม', 'Decline')}</button>
          </div>
-         <p class="note" style="margin-top:.9rem">การตอบเป็นไปโดยสมัครใจทั้งหมด ท่านข้ามข้อใดก็ได้ หรือไม่ตอบเลยก็ได้ โดยไม่มีผลต่อสิทธิ์ใด ๆ / Answering is entirely voluntary — skip any item, or decline altogether, with no effect on anything.</p>`;
+         <p class="note" style="margin-top:.9rem">${line('acceptability/note', 'การตอบเป็นไปโดยสมัครใจทั้งหมด ท่านข้ามข้อใดก็ได้ หรือไม่ตอบเลยก็ได้ โดยไม่มีผลต่อสิทธิ์ใด ๆ', 'Answering is entirely voluntary — skip any item, or decline altogether, with no effect on anything.')}</p>`;
 
       $('saveBtn').addEventListener('click', () => submit(false));
       $('skipBtn').addEventListener('click', () => submit(true));
     }
 
     async function submit(skipped) {
-      const msg = $('formMsg');
-      msg.style.display = 'none';
+      $('formMsg').style.display = 'none';
       $('saveBtn').disabled = $('skipBtn').disabled = true;
       const answers = {};
       if (!skipped) {
@@ -95,17 +119,16 @@
       try {
         const res = await api.submitAcceptability(body);
         if (res && res.error) {
-          msg.textContent = res.error; msg.style.display = '';
+          showRefusal(res, 'ส่งไม่สำเร็จ กรุณาลองใหม่', 'Could not submit. Please try again.');
           $('saveBtn').disabled = $('skipBtn').disabled = false;
           return;
         }
         content.innerHTML =
-          `<div class="status-band is-pass" style="margin-bottom:12px">${icon('checkCircle', 24)}<span>ขอบคุณครับ/ค่ะ<span class="bi-en">Thank you</span></span></div>` +
-          `<p class="sub" style="margin:0">${skipped ? 'บันทึกไว้แล้วว่าท่านไม่ประสงค์ตอบ / Recorded that you would rather not answer.' : 'บันทึกคำตอบของท่านแล้ว / Your answers have been recorded.'}</p>` +
-          `<a href="/dashboard" class="btn btn-ghost" style="display:inline-block;margin-top:1rem">← กลับหน้าเริ่มต้น / Back</a>`;
+          `<div class="status-band is-pass" style="margin-bottom:12px">${icon('checkCircle', 24)}<span>${L('ขอบคุณครับ/ค่ะ', 'Thank you')}</span></div>` +
+          `<p class="sub" style="margin:0">${skipped ? L('บันทึกไว้แล้วว่าท่านไม่ประสงค์ตอบ', 'Recorded that you would rather not answer.') : L('บันทึกคำตอบของท่านแล้ว', 'Your answers have been recorded.')}</p>` +
+          BACK;
       } catch {
-        msg.textContent = 'ส่งไม่สำเร็จ กรุณาลองใหม่ / Could not submit. Please try again.';
-        msg.style.display = '';
+        showMsg('ส่งไม่สำเร็จ กรุณาลองใหม่', 'Could not submit. Please try again.');
         $('saveBtn').disabled = $('skipBtn').disabled = false;
       }
     }
@@ -113,17 +136,17 @@
     (async () => {
       let d;
       try { d = await api.getAcceptability(); } catch { d = null; }
-      if (!d || d.error) { content.innerHTML = '<p class="sub" style="margin:0">โหลดไม่สำเร็จ / Could not load.</p>'; return; }
+      if (!d || d.error) { content.innerHTML = `<p class="sub" style="margin:0">${L('โหลดไม่สำเร็จ', 'Could not load.')}</p>`; return; }
       if (d.response) {
         content.innerHTML =
-          `<div class="status-band is-pass" style="margin-bottom:12px">${icon('checkCircle', 24)}<span>ตอบแบบสอบถามแล้ว<span class="bi-en">Already answered</span></span></div>` +
-          `<a href="/dashboard" class="btn btn-ghost" style="display:inline-block">← กลับหน้าเริ่มต้น / Back</a>`;
+          `<div class="status-band is-pass">${icon('checkCircle', 24)}<span>${L('ตอบแบบสอบถามแล้ว', 'Already answered')}</span></div>` +
+          BACK;
         return;
       }
       if (!d.eligible) {
         content.innerHTML =
-          `<p class="sub" style="margin:0">แบบสอบถามนี้จะเปิดให้ตอบหลังจากท่านทำ Learning Episode เสร็จอย่างน้อยหนึ่งครั้ง / This opens once you have completed at least one learning episode.</p>` +
-          `<a href="/dashboard" class="btn btn-ghost" style="display:inline-block;margin-top:1rem">← กลับหน้าเริ่มต้น / Back</a>`;
+          `<p class="sub" style="margin:0">${L('แบบสอบถามนี้จะเปิดให้ตอบหลังจากท่านทำ Learning Episode เสร็จอย่างน้อยหนึ่งครั้ง', 'This opens once you have completed at least one learning episode.')}</p>` +
+          BACK;
         return;
       }
       render(d);
