@@ -167,7 +167,7 @@ Ask questions specific to the case · rank your hypotheses and say why · follow
 
 ### Ending and submitting
 
-When you are ready, press [[End]] at the top right. A summary of your engagement appears: elapsed time, number of exchanges, and length of the conversation.
+When you are ready, press [[End and submit]] at the top right. A summary of your engagement appears: elapsed time, number of exchanges, and length of the conversation.
 
 Those three figures are **recorded, not a pass mark** — a short but substantial episode passes, and a long one without reasoning does not.
 

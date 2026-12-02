@@ -45,7 +45,7 @@ rather than rendering it as nothing.
 | Syntax | Renders as |
 |---|---|
 | `## section-id \| Section title` | A section. **Ids must match across languages, in the same order** — the build fails otherwise, because the language toggle keys on them |
-| `[[จบและส่ง]]` | A UI label quoted **verbatim** from the product. The Portal shows one language at a time, so `physician.th.md` quotes the Thai label (`[[จบและส่ง]]`) and `physician.en.md` the English one (`[[End]]`). The audit-dashboard still stacks both, so the auditor manual quotes the pair (`[[คิวประเมิน / Queue]]`), except the Portal sign-in labels |
+| `[[จบและส่ง]]` | A UI label quoted **verbatim** from the product. The Portal shows one language at a time, so `physician.th.md` quotes the Thai label (`[[จบและส่ง]]`) and `physician.en.md` the English one (`[[End and submit]]`). The audit-dashboard still stacks both, so the auditor manual quotes the pair (`[[คิวประเมิน / Queue]]`), except the Portal sign-in labels |
 | `[[~ ยกเลิก]]` | The same, marked as a *secondary* control |
 | `::: note` / `::: tip` / `::: warn` … `:::` | A callout. The kind is shown as a word, not only a colour |
 | `> text` | A lead paragraph |

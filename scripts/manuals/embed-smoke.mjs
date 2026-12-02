@@ -69,7 +69,7 @@ const b = await chromium.launch();
   // persistence
   await pg.reload({ waitUntil: 'networkidle' });
   ok('choice persists across reload',
-    await pg.evaluate(() => document.documentElement.getAttribute('data-manual-lang')) === 'en');
+    await pg.evaluate(() => document.documentElement.lang) === 'en');
   // Images are loading="lazy", so a below-the-fold one is legitimately unloaded until scrolled to.
   // Scroll the page first, otherwise this reports every figure as broken.
   // Only VISIBLE images are asserted on. The hidden language copy sits in a display:none block, and

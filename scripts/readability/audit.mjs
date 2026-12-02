@@ -451,7 +451,7 @@ async function run(url, label, token, manualLang, { role = null, expect = [], wi
           // The manual holds both languages in the document and hides one. The hidden copy is
           // display:none, so an audit that only ever renders the default measures half the page —
           // and English runs longer than Thai, so it is the half more likely to overflow.
-          if (ml) localStorage.setItem('clics_manual_lang', ml);
+          if (ml) localStorage.setItem('clics_lang', ml);
           if (tok) {
             localStorage.setItem('clics_token', 'audit');
             // Default: the dual-role physician, which passes the auditor gates. A page that gates on

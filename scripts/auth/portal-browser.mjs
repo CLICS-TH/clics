@@ -371,8 +371,21 @@ function pageStrings(page) {
   });
 }
 const THAI = /[฀-๿]/;
-// A Thai half, then ' / ', then an English half with real words in it (the brand name alone does not count).
-const bilingual = (msg) => { const [th, en] = msg.split(' / '); return THAI.test(th) && /[A-Za-z]{4}/.test((en || '').replace(/Google/g, '')); };
+// A message shows one language at a time (#550): its Thai half on screen by default, and an English half with
+// real words in it (the brand name alone does not count) in the document, hidden until the language is switched.
+// Answers '' when it does, else what is wrong.
+const oneLanguage = (page, selector) => page.locator(selector).evaluate((el) => {
+  const thai = /[\u0E00-\u0E7F]/;
+  const th = el.querySelector('[data-lang="th"]');
+  const en = el.querySelector('[data-lang="en"]');
+  if (!th || !en) return `no language pair: "${el.textContent}"`;
+  if (!thai.test(th.textContent)) return `the Thai half holds no Thai: "${th.textContent}"`;
+  if (thai.test(en.textContent) || !/[A-Za-z]{4}/.test(en.textContent.replace(/Google/g, ''))) return `the English half is not English: "${en.textContent}"`;
+  if (!th.checkVisibility() || en.checkVisibility()) return `Thai shown ${th.checkVisibility()}, English shown ${en.checkVisibility()}`;
+  return el.innerText.trim() === th.textContent.trim() ? '' : `more than the Thai half is on screen: "${el.innerText}"`;
+});
+// The hidden English half of a message, which holds the backend's sentence when the page has a line for it.
+const englishHalf = (page, selector) => page.locator(`${selector} [data-lang="en"]`).first().evaluate((el) => el.textContent).catch(() => '');
 // Each phrase claims more than the code does: the PII filter (rimpl stripPii) misses some names, so no
 // copy may promise the AI never sees a name or gets only de-identified text.
 // A code replaces only the name on the account: a name typed into the conversation can reach the
@@ -937,7 +950,7 @@ const SCENARIOS = [
       gsiBlocked = true;
       await page.click('#googleBtn');
       await until(async () => !!(await errShown()), 'the blocked-script message');
-      t.check(bilingual(await errShown()), `blocked script message is not bilingual: "${await errShown()}"`);
+      t.check(!(await oneLanguage(page, '#error')), `blocked script message is not in one language: ${await oneLanguage(page, '#error')}`);
       t.check(await page.locator('#googleBtn').isEnabled() && await page.locator('#googleBtn').isVisible(), 'our button is not usable after the script failed to load');
       gsiBlocked = false;
       await clearErr();
@@ -946,7 +959,7 @@ const SCENARIOS = [
       await page.evaluate(() => { window.__gisNext = {}; });
       await page.click('#fakeGoogleBtn');
       await until(async () => (await errShown()) && g.inits.length === 2, 'the Google-error message and a new render');
-      t.check(bilingual(await errShown()), `Google error message is not bilingual: "${await errShown()}"`);
+      t.check(!(await oneLanguage(page, '#error')), `Google error message is not in one language: ${await oneLanguage(page, '#error')}`);
       t.check(new URL(page.url()).pathname === '/login', `a Google error ended on ${page.url()}`);
       t.check(g.inits[0].nonce !== g.inits[1].nonce, 'the second render reused the first nonce');
       await clearErr();
@@ -955,7 +968,7 @@ const SCENARIOS = [
       await page.locator('#fakeGoogleBtn').waitFor({ state: 'visible' });
       await page.click('#fakeGoogleBtn');
       await until(async () => (await errShown()) && g.inits.length === 3, 'the Supabase-rejection message and a new render');
-      t.check(bilingual(await errShown()), `Supabase rejection message is not bilingual: "${await errShown()}"`);
+      t.check(!(await oneLanguage(page, '#error')), `Supabase rejection message is not in one language: ${await oneLanguage(page, '#error')}`);
       t.check(new URL(page.url()).pathname === '/login', `a Supabase rejection ended on ${page.url()}`);
       t.check(sha256hex(idTokenGrants[0].nonce) === g.inits[1].nonce, 'the rejected grant did not carry the nonce Google was given');
       t.check(new Set(g.inits.map((i) => i.nonce)).size === 3, 'two renders shared a nonce');
@@ -1150,12 +1163,13 @@ const SCENARIOS = [
     config: "window.CLICS_GOOGLE_SIGNIN.link = 'gis';",
     async run(t, page, ctx) {
       resetGoogleStubs();
-      const reason = 'This Google account is registered separately and cannot be linked.';
+      // The backend's own sentence (backend/src/routes/auth.js): the Callback page shows its line for it, Thai by default.
+      const reason = 'This Google account is registered separately and cannot be linked. Sign in with Google directly, or contact an administrator.';
       linkGoogle = () => [409, { error: reason }];
       const before = await signedInDashboard(page);
       await pressLinkThroughGis(page);
       await page.locator('#errorCard').waitFor({ state: 'visible', timeout: 10000 });
-      t.check((await page.locator('#errorMsg').innerText()).includes(reason), `the Callback page shows "${await page.locator('#errorMsg').innerText()}", not the backend's error`);
+      t.check(!(await oneLanguage(page, '#errorMsg')) && (await englishHalf(page, '#errorMsg')).includes(reason), `the Callback page shows "${await page.locator('#errorMsg').innerText()}" (${await oneLanguage(page, '#errorMsg')}), not the backend's error in one language`);
       t.check(new URL(page.url()).pathname === '/auth/callback', `a refused link ended on ${page.url()}`);
       t.check(linkCalls.length === 1, `${linkCalls.length} link-google calls, not one`);
       t.check(await clicsToken(ctx) === before, 'a refused link changed or dropped the CLICS token');
@@ -1171,14 +1185,16 @@ const SCENARIOS = [
       const g = watchGoogle(page, ctx);
       const before = await signedInDashboard(page);
       const shown = () => page.locator('#linkGoogleMsg').innerText();
+      // Both halves of the pair, the hidden English one included.
+      const both = () => page.locator('#linkGoogleMsg').evaluate((el) => el.textContent);
       const button = page.locator('#linkGoogleBtn');
       await openProfileMenu(page);
       await button.waitFor({ state: 'visible', timeout: 10000 });
       gsiBlocked = true;
       await button.click();
       await until(async () => !!(await shown()), 'the blocked-script message');
-      t.check(bilingual(await shown()), `blocked script message is not bilingual: "${await shown()}"`);
-      t.check(!/อีเมล|email/i.test(await shown()), `blocked script message sends a signed-in user to email sign-in: "${await shown()}"`);
+      t.check(!(await oneLanguage(page, '#linkGoogleMsg')), `blocked script message is not in one language: ${await oneLanguage(page, '#linkGoogleMsg')}`);
+      t.check(!/อีเมล|email/i.test(await both()), `blocked script message sends a signed-in user to email sign-in: "${await both()}"`);
       await page.setViewportSize({ width: 320, height: 700 });
       // A resize closes the sidebar's menus; wait for that before opening the profile menu again.
       await page.locator('#shellProfileMenu').waitFor({ state: 'hidden', timeout: 10000 });
@@ -1192,13 +1208,13 @@ const SCENARIOS = [
       await page.evaluate(() => { document.getElementById('linkGoogleMsg').textContent = ''; });
       await pressLinkThroughGis(page, null);
       await until(async () => (await shown()) && g.inits.length === 2, 'the Google-error message and a new render');
-      t.check(bilingual(await shown()), `Google error message is not bilingual: "${await shown()}"`);
+      t.check(!(await oneLanguage(page, '#linkGoogleMsg')), `Google error message is not in one language: ${await oneLanguage(page, '#linkGoogleMsg')}`);
       await page.evaluate(() => { document.getElementById('linkGoogleMsg').textContent = ''; localStorage.setItem('sb-ci-auth-token', '{}'); window.__gisNext = { credential: 'ci-google-id-token' }; });
       idTokenRejected = true;
       await page.click('#fakeGoogleBtn');
       await until(async () => (await shown()) && g.inits.length === 3, 'the Supabase-rejection message and a new render');
-      t.check(bilingual(await shown()), `Supabase rejection message is not bilingual: "${await shown()}"`);
-      t.check(/เชื่อม/.test(await shown()) && /link/i.test(await shown()), `Supabase rejection message does not talk about linking: "${await shown()}"`);
+      t.check(!(await oneLanguage(page, '#linkGoogleMsg')), `Supabase rejection message is not in one language: ${await oneLanguage(page, '#linkGoogleMsg')}`);
+      t.check(/เชื่อม/.test(await both()) && /link/i.test(await both()), `Supabase rejection message does not talk about linking: "${await both()}"`);
       t.check(sha256hex(idTokenGrants[0].nonce) === g.inits[1].nonce, 'the rejected grant did not carry the nonce Google was given');
       t.check(new Set(g.inits.map((i) => i.nonce)).size === 3, 'two renders shared a nonce');
       t.check(new URL(page.url()).pathname === '/dashboard', `a failed attempt ended on ${page.url()}`);
@@ -1270,7 +1286,7 @@ const SCENARIOS = [
       await pressThroughGis(page, ctx, '/invite?token=CI-INVITE');
       await page.locator('#errorCard').waitFor({ state: 'visible', timeout: 10000 });
       t.check(new URL(page.url()).pathname === '/auth/callback', `the error is not on the Callback page: ${page.url()}`);
-      t.check((await page.locator('#errorMsg').innerText()).includes(message), `the error card says "${await page.locator('#errorMsg').innerText()}"`);
+      t.check(!(await oneLanguage(page, '#errorMsg')) && (await englishHalf(page, '#errorMsg')).includes(message), `the error card says "${await page.locator('#errorMsg').innerText()}" (${await oneLanguage(page, '#errorMsg')})`);
       t.check(inviteCalls.length === 1, `${inviteCalls.length} accept calls, not one`);
       const left = (await storedTokens(ctx)).filter((e) => e.includes(' sb-') || e.endsWith('clics_token') || e.endsWith('clics_user'));
       t.check(left.length === 0, `a rejected invite left ${left.join(', ')}`);
@@ -1293,18 +1309,17 @@ const SCENARIOS = [
     },
   },
   {
-    name: 'Invite Google sign-in in-page: a blocked script, a Google error and a Supabase rejection keep the user on /invite with a bilingual message',
+    name: 'Invite Google sign-in in-page: a blocked script, a Google error and a Supabase rejection keep the user on /invite with a message in one language',
     async run(t, page, ctx) {
       resetGoogleStubs();
       const g = watchGoogle(page, ctx);
       const errShown = () => page.evaluate(() => { const e = document.getElementById('acceptErr'); return e.style.display !== 'none' ? e.textContent : ''; });
-      const bilingual = (msg) => { const [th, en] = msg.split(' / '); return THAI.test(th) && /[A-Za-z]{4}/.test((en || '').replace(/Google/g, '')); };
       await page.goto(`${PORTAL}/invite?token=CI-INVITE`);
       await page.locator('#googleBtn').waitFor({ state: 'visible', timeout: 10000 });
       gsiBlocked = true;
       await page.click('#googleBtn');
       await until(async () => !!(await errShown()), 'the blocked-script message');
-      t.check(bilingual(await errShown()), `blocked script message is not bilingual: "${await errShown()}"`);
+      t.check(!(await oneLanguage(page, '#acceptErr')), `blocked script message is not in one language: ${await oneLanguage(page, '#acceptErr')}`);
       t.check(await page.locator('#googleBtn').isEnabled() && await page.locator('#googleBtn').isVisible(), 'our button is not usable after the script failed to load');
       gsiBlocked = false;
       await page.click('#googleBtn');
@@ -1313,12 +1328,12 @@ const SCENARIOS = [
       await page.evaluate(() => { window.__gisNext = {}; });
       await page.click('#fakeGoogleBtn');
       await until(async () => (await errShown()) && g.inits.length === 2, 'the Google-error message and a new render');
-      t.check(bilingual(await errShown()), `Google error message is not bilingual: "${await errShown()}"`);
+      t.check(!(await oneLanguage(page, '#acceptErr')), `Google error message is not in one language: ${await oneLanguage(page, '#acceptErr')}`);
       idTokenRejected = true;
       await page.evaluate(() => { document.getElementById('acceptErr').style.display = 'none'; localStorage.setItem('sb-ci-auth-token', '{}'); window.__gisNext = { credential: 'ci-google-id-token' }; });
       await page.click('#fakeGoogleBtn');
       await until(async () => (await errShown()) && g.inits.length === 3, 'the Supabase-rejection message and a new render');
-      t.check(bilingual(await errShown()), `Supabase rejection message is not bilingual: "${await errShown()}"`);
+      t.check(!(await oneLanguage(page, '#acceptErr')), `Supabase rejection message is not in one language: ${await oneLanguage(page, '#acceptErr')}`);
       t.check(new URL(page.url()).pathname === '/invite', `a failed attempt ended on ${page.url()}`);
       t.check(inviteCalls.length === 0, `${inviteCalls.length} accept calls after attempts that never got a session`);
       const left = (await storedTokens(ctx)).filter((e) => e.includes(' sb-') || e.endsWith('clics_token'));
