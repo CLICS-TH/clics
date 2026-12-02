@@ -20,7 +20,7 @@
   'use strict';
 
   var doc = document.documentElement;
-  var KEY = 'clics_lang';
+  var LANG_KEY = 'clics_lang';
   var OLD_KEY = 'clics_manual_lang';   // the manual's switch, before #550: carried over once
   var SWAPS = [['label', 'aria-label'], ['alt', 'alt'], ['placeholder', 'placeholder'], ['title', 'title']];
   var SELECTOR = SWAPS.map(function (s) { return '[data-' + s[0] + '-th],[data-' + s[0] + '-en]'; }).join(',') + ',.lang-switch [data-set-lang]';
@@ -28,10 +28,10 @@
   function valid(v) { return v === 'en' || v === 'th' ? v : null; }
   function read() {
     try {
-      var v = valid(localStorage.getItem(KEY));
+      var v = valid(localStorage.getItem(LANG_KEY));
       if (!v) {
         v = valid(localStorage.getItem(OLD_KEY));
-        if (v) localStorage.setItem(KEY, v);
+        if (v) localStorage.setItem(LANG_KEY, v);
       }
       return v || 'th';
     } catch (e) { return 'th'; }
@@ -66,7 +66,7 @@
 
   function set(next) {
     next = valid(next) || 'th';
-    try { localStorage.setItem(KEY, next); } catch (e) { /* private mode: the choice holds for this page */ }
+    try { localStorage.setItem(LANG_KEY, next); } catch (e) { /* private mode: the choice holds for this page */ }
     if (next === lang) return;
     lang = next;
     applyAll();
@@ -95,7 +95,7 @@
 
   // Another tab of this device changed the language: follow it.
   window.addEventListener('storage', function (e) {
-    if (e.key !== KEY) return;
+    if (e.key !== LANG_KEY) return;
     var next = valid(e.newValue) || 'th';
     if (next === lang) return;
     lang = next;
