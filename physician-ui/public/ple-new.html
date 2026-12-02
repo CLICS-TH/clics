@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th">
+<html lang="th" data-title-th="CLICS — เริ่ม Professional Learning Episode ใหม่" data-title-en="CLICS — Start a new Professional Learning Episode">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -13,15 +13,16 @@
        goes there too: the replace below runs after the snippet's /login and wins, and the start screen's own
        guard then sends it to /login. -->
   <script>location.replace('/dashboard');</script>
-  <noscript><meta http-equiv="refresh" content="0; url=/dashboard" /></noscript>
+  <!-- With scripts off the line below shows for a second, in Thai, before the page leaves. -->
+  <noscript><meta http-equiv="refresh" content="1; url=/dashboard" /></noscript>
   <link rel="stylesheet" href="/css/fonts.css" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/css/main.css" />
 </head>
 <body>
   <main class="container" style="max-width:560px">
-    <p class="sub">หน้านี้ย้ายไปที่หน้าเริ่มต้นแล้ว<span class="bi-en">This page has moved to the start screen.</span></p>
-    <p style="margin-top:14px"><a class="btn btn-primary" style="min-height:44px;font-size:var(--fs-body-th)" href="/dashboard">ไปหน้าเริ่มต้น<span class="bi-en">Go to the start screen</span></a></p>
+    <p class="sub"><span data-lang="th">หน้านี้ย้ายไปที่หน้าเริ่มต้นแล้ว</span><span data-lang="en">This page has moved to the start screen.</span></p>
+    <p style="margin-top:14px"><a class="btn btn-primary" style="min-height:44px;font-size:var(--fs-body-th)" href="/dashboard"><span data-lang="th">ไปหน้าเริ่มต้น</span><span data-lang="en">Go to the start screen</span></a></p>
   </main>
 </body>
 </html>

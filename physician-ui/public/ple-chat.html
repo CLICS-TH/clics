@@ -27,49 +27,49 @@
     <header class="chat-head">
       <div class="ch-left">
         <span class="ch-ple" id="pleEyebrow" title="Professional Learning Episode">PLE</span>
-        <span class="ch-title" id="chatTitle">บทสนทนาคลินิก</span>
-        <span class="ch-metric" data-icon="clock" title="เวลาใช้งานจริง — นับเฉพาะตอนพิมพ์และ AI ตอบ ไม่นับตอนพักหน้าจอ / Active time only"><span id="timer">00:00</span></span>
-        <span class="ch-metric" data-icon="message"><span id="turns">0</span> รอบ</span>
+        <span class="ch-title" id="chatTitle"><span data-lang="th">บทสนทนาคลินิก</span><span data-lang="en">Clinical conversation</span></span>
+        <span class="ch-metric" data-icon="clock" title="เวลาใช้งานจริง — นับเฉพาะตอนพิมพ์และ AI ตอบ ไม่นับตอนพักหน้าจอ" data-title-th="เวลาใช้งานจริง — นับเฉพาะตอนพิมพ์และ AI ตอบ ไม่นับตอนพักหน้าจอ" data-title-en="Active time only: counted while you type and while the AI answers"><span id="timer">00:00</span></span>
+        <span class="ch-metric" data-icon="message"><span id="turns">0</span> <span data-lang="th">รอบ</span><span data-lang="en" id="turnsWordEn">turns</span></span>
       </div>
       <div class="ch-right">
         <!-- AI allowance chip — rendered by js/usage.js, refreshed after each turn -->
         <span id="usageBar"></span>
         <!-- Session progress toward the minimums; opens as a dropdown (Socratic mode stays hidden). -->
         <details class="session-progress" id="sessionProgress" hidden>
-          <summary class="ch-prog" title="ความคืบหน้าของเซสชัน / Session progress"><span data-icon="hourglass" data-icon-size="16"></span></summary>
+          <summary class="ch-prog" title="ความคืบหน้าของเซสชัน" data-title-th="ความคืบหน้าของเซสชัน" data-title-en="Session progress"><span data-icon="hourglass" data-icon-size="16"></span></summary>
           <div class="sp-pop">
             <div class="sp-grid">
-              <div class="sp-meter" id="spTime"><div class="sp-head"><span>เวลา<span class="bi-en">Time</span></span><b><span id="spTimeNow">0</span>/10 น.</b></div><div class="sp-track"><div class="sp-fill" id="spTimeFill"></div></div></div>
-              <div class="sp-meter" id="spTurns"><div class="sp-head"><span>รอบสนทนา<span class="bi-en">Turns</span></span><b><span id="spTurnsNow">0</span>/4</b></div><div class="sp-track"><div class="sp-fill" id="spTurnsFill"></div></div></div>
-              <div class="sp-meter" id="spDepth"><div class="sp-head"><span>เนื้อหา<span class="bi-en">Depth</span></span><b id="spDepthState">—</b></div><div class="sp-track"><div class="sp-fill" id="spDepthFill"></div></div></div>
+              <div class="sp-meter" id="spTime"><div class="sp-head"><span><span data-lang="th">เวลา</span><span data-lang="en">Time</span></span><b><span id="spTimeNow">0</span>/10 <span data-lang="th">น.</span><span data-lang="en">min</span></b></div><div class="sp-track"><div class="sp-fill" id="spTimeFill"></div></div></div>
+              <div class="sp-meter" id="spTurns"><div class="sp-head"><span><span data-lang="th">รอบสนทนา</span><span data-lang="en">Turns</span></span><b><span id="spTurnsNow">0</span>/4</b></div><div class="sp-track"><div class="sp-fill" id="spTurnsFill"></div></div></div>
+              <div class="sp-meter" id="spDepth"><div class="sp-head"><span><span data-lang="th">เนื้อหา</span><span data-lang="en">Depth</span></span><b id="spDepthState">—</b></div><div class="sp-track"><div class="sp-fill" id="spDepthFill"></div></div></div>
             </div>
           </div>
         </details>
-        <a href="/dashboard" class="btn btn-ghost btn-sm" data-icon="pause" id="pauseBtn" title="กลับไปหน้าเริ่มต้นโดยไม่จบเซสชัน — กลับมาทำต่อได้ / Back to the start screen without ending; you can resume">พักไว้<span class="bi-en">Pause</span></a>
-        <button class="btn btn-finish btn-sm" data-icon="check" id="endBtn" title="ส่งให้ประเมินคะแนน — ทำต่อไม่ได้ / Submit for scoring (can't resume)">จบและส่ง<span class="bi-en">End</span></button>
+        <a href="/dashboard" class="btn btn-ghost btn-sm" data-icon="pause" id="pauseBtn" title="กลับไปหน้าเริ่มต้นโดยไม่จบเซสชัน — กลับมาทำต่อได้" data-title-th="กลับไปหน้าเริ่มต้นโดยไม่จบเซสชัน — กลับมาทำต่อได้" data-title-en="Back to the start screen without ending. You can resume later."><span data-lang="th">พักไว้</span><span data-lang="en">Pause</span></a>
+        <button class="btn btn-finish btn-sm" data-icon="check" id="endBtn" title="ส่งให้ประเมินคะแนน — ทำต่อไม่ได้" data-title-th="ส่งให้ประเมินคะแนน — ทำต่อไม่ได้" data-title-en="Submit for scoring. You cannot resume."><span data-lang="th">จบและส่ง</span><span data-lang="en">End</span></button>
       </div>
     </header>
     <div class="chat-container">
     <div class="chat-window card" style="padding:0">
       <!-- The conversation log: navigable (role=log, tabindex lets a keyboard user scroll it) but not itself live. -->
-      <div class="chat-messages" id="messages" style="padding:16px" role="log" aria-live="off" aria-label="บทสนทนา / Conversation" tabindex="0"></div>
+      <div class="chat-messages" id="messages" style="padding:16px" role="log" aria-live="off" aria-label="บทสนทนา" data-label-th="บทสนทนา" data-label-en="Conversation" tabindex="0"></div>
       <!-- The ONE announcer for this chat (js/ui.js announceChat). The log above stays navigable but silent: read live it
            also announced every Copy / Report button inside each new bubble. This node only ever holds speaker + plain text. -->
       <div id="chatLive" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
-      <button class="scroll-bottom" id="scrollBottomBtn" data-icon="arrowDown" aria-label="เลื่อนไปข้อความล่าสุด / Scroll to latest"></button>
+      <button class="scroll-bottom" id="scrollBottomBtn" data-icon="arrowDown" aria-label="เลื่อนไปข้อความล่าสุด" data-label-th="เลื่อนไปข้อความล่าสุด" data-label-en="Scroll to latest"></button>
       <div class="composer-wrap">
         <!-- Transcript-length notice — js/ple-chat.js fills it once the server reports transcript.warn -->
         <div class="notice" id="transcriptNotice" hidden role="status"></div>
         <div class="composer">
-          <label for="input" class="sr-only">พิมพ์คำถามเกี่ยวกับเคส / Type your clinical question</label>
-          <textarea id="input" rows="1" placeholder="พิมพ์คำถามเกี่ยวกับเคส... / Type your clinical question..." aria-describedby="composerHint"></textarea>
-          <button class="composer-send" id="sendBtn" data-icon="arrowUp" data-icon-size="20" aria-label="ส่ง / Send"></button>
+          <label for="input" class="sr-only"><span data-lang="th">พิมพ์คำถามเกี่ยวกับเคส</span><span data-lang="en">Ask about the case</span></label>
+          <textarea id="input" rows="1" placeholder="พิมพ์คำถามเกี่ยวกับเคส..." data-placeholder-th="พิมพ์คำถามเกี่ยวกับเคส..." data-placeholder-en="Ask about the case..." aria-describedby="composerHint"></textarea>
+          <button class="composer-send" id="sendBtn" data-icon="arrowUp" data-icon-size="20" aria-label="ส่ง" data-label-th="ส่ง" data-label-en="Send"></button>
         </div>
         <!-- CREC082 AI Governance &amp; Safety Plan §7 — standing "AI may be wrong" notice. Static on purpose: it must show before the first message and survive any JS failure. -->
-        <!-- The one-line form shows only while typing on a short viewport (soft keyboard up, js/ple-chat.js fitKeyboard); the notice is never hidden. -->
-        <p class="ai-disclaimer" role="note"><span lang="th">AI อาจให้ข้อมูลผิดพลาดหรือล้าสมัย — โปรดตรวจสอบกับแนวทางเวชปฏิบัติปัจจุบันก่อนนำไปใช้กับผู้ป่วย</span><span class="ai-disclaimer-en" lang="en">AI can be wrong or out of date. Verify against current guidelines before applying to a patient.</span><span class="ai-disclaimer-short" lang="th">AI อาจผิดพลาด<span class="bi-en" lang="en">AI can make mistakes</span></span></p>
+        <!-- The one-line form shows only while typing on a short viewport (soft keyboard up, js/ple-chat.js fitKeyboard); the notice is never hidden. One language shows at a time (data-lang). -->
+        <p class="ai-disclaimer" role="note"><span data-lang="th">AI อาจให้ข้อมูลผิดพลาดหรือล้าสมัย — โปรดตรวจสอบกับแนวทางเวชปฏิบัติปัจจุบันก่อนนำไปใช้กับผู้ป่วย</span><span data-lang="en">AI can be wrong or out of date. Verify against current guidelines before applying to a patient.</span><span class="ai-disclaimer-short"><span data-lang="th">AI อาจผิดพลาด</span><span data-lang="en">AI can make mistakes</span></span></p>
         <!-- Two hints, one shown per pointer type by the same (pointer: coarse) query that decides what Enter does (js/ui.js enterSends). -->
-        <p class="composer-hint" id="composerHint"><span class="hint-fine"><span class="nowrap">Enter ส่ง</span> · <span class="nowrap">Shift+Enter ขึ้นบรรทัด</span><span class="bi-en">Enter to send · Shift+Enter for new line</span></span><span class="hint-touch"><span class="nowrap">แตะปุ่มส่งเพื่อส่ง</span> · <span class="nowrap">Enter ขึ้นบรรทัด</span><span class="bi-en">Tap Send to send · Enter for a new line</span></span></p>
+        <p class="composer-hint" id="composerHint"><span class="hint-fine"><span data-lang="th"><span class="nowrap">Enter ส่ง</span> · <span class="nowrap">Shift+Enter ขึ้นบรรทัด</span></span><span data-lang="en"><span class="nowrap">Enter to send</span> · <span class="nowrap">Shift+Enter for a new line</span></span></span><span class="hint-touch"><span data-lang="th"><span class="nowrap">แตะปุ่มส่งเพื่อส่ง</span> · <span class="nowrap">Enter ขึ้นบรรทัด</span></span><span data-lang="en"><span class="nowrap">Tap Send to send</span> · <span class="nowrap">Enter for a new line</span></span></span></p>
       </div>
     </div>
     <!-- Clinical artifact side panel — populated by js/artifacts.js -->
@@ -77,15 +77,15 @@
       <div class="artifact-head">
         <div class="artifact-head-meta">
           <span class="artifact-kind" id="artifactKind">Clinical artifact</span>
-          <h2 class="artifact-title" id="artifactTitle">Artifact</h2>
+          <h2 class="artifact-title" id="artifactTitle" data-content>Artifact</h2>
         </div>
         <div class="artifact-head-actions">
-          <button class="artifact-icon-btn" id="artifactCopy" title="คัดลอก / Copy" aria-label="Copy" data-icon="copy" data-icon-size="18"></button>
-          <button class="artifact-icon-btn" id="artifactClose" title="ปิด / Close" aria-label="Close" data-icon="x" data-icon-size="18"></button>
+          <button class="artifact-icon-btn" id="artifactCopy" title="คัดลอก" aria-label="คัดลอก" data-title-th="คัดลอก" data-title-en="Copy" data-label-th="คัดลอก" data-label-en="Copy" data-icon="copy" data-icon-size="18"></button>
+          <button class="artifact-icon-btn" id="artifactClose" title="ปิด" aria-label="ปิด" data-title-th="ปิด" data-title-en="Close" data-label-th="ปิด" data-label-en="Close" data-icon="x" data-icon-size="18"></button>
         </div>
       </div>
-      <div class="artifact-body" id="artifactBody"></div>
-      <div class="artifact-foot" id="artifactTrunc" hidden><span data-icon="warn" data-icon-size="14"></span> คำตอบถูกตัดกลางคัน — กด "ลองใหม่" เพื่อให้สร้างใหม่ / Answer was cut off — use Retry.</div>
+      <div class="artifact-body" id="artifactBody" data-content></div>
+      <div class="artifact-foot" id="artifactTrunc" hidden><span data-icon="warn" data-icon-size="14"></span> <span data-lang="th">คำตอบถูกตัดกลางคัน — กด "ลองใหม่" เพื่อให้สร้างใหม่</span><span data-lang="en">The answer was cut off. Use Retry.</span></div>
     </aside>
     </div>
   </div>

@@ -56,6 +56,7 @@
     b.dataset.artifactId = a.id;
     b.insertAdjacentHTML('beforeend', window.icon ? icon(kindOf(a.type).icon, 15) : '');
     var span = document.createElement('span');
+    span.setAttribute('data-content', '');   // the AI's own title, shown as written
     span.textContent = a.title;
     b.appendChild(span);
     b.addEventListener('click', function () { open(a.id); });
@@ -100,8 +101,8 @@
       var p = panel(); var a = p && registry.get(p.dataset.activeId);
       if (!a) return;
       (navigator.clipboard ? navigator.clipboard.writeText(a.body) : Promise.reject())
-        .then(function () { if (window.toast) toast('คัดลอกแล้ว / Copied', 'success'); })
-        .catch(function () { if (window.toast) toast('คัดลอกไม่สำเร็จ / Copy failed', 'error'); });
+        .then(function () { if (window.toast) toast(window.clicsLang.pick('คัดลอกแล้ว', 'Copied'), 'success'); })
+        .catch(function () { if (window.toast) toast(window.clicsLang.pick('คัดลอกไม่สำเร็จ', 'Copy failed'), 'error'); });
     });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { var p = panel(); if (p && !p.hidden) close(); } });
   }

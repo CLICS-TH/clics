@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="th">
+<html lang="th" data-title-th="CLICS — เริ่ม Professional Learning Episode" data-title-en="CLICS — Start a Professional Learning Episode">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <!-- Browser chrome follows the OS; js/boot.js and the snippet below pin both to the chosen theme when the reader overrides it. -->
   <meta name="theme-color" content="#faf9f5" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#181715" media="(prefers-color-scheme: dark)" />
-  <title>CLICS — เริ่ม Professional Learning Episode / Start</title>
+  <title>CLICS — เริ่ม Professional Learning Episode</title>
   <script>(function(){var d=document.documentElement,p,dk;try{p=localStorage.getItem('clics_theme')}catch(e){}if(p!=='light'&&p!=='dark')p='system';d.setAttribute('data-theme-pref',p);try{dk=p==='dark'||(p==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);if(dk)d.setAttribute('data-theme','dark');if(p!=='system'){var m=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<m.length;i++)m[i].setAttribute('content',dk?'#181715':'#faf9f5');}var v=localStorage.getItem('clics_view');if(v==='mobile'||v==='desktop')d.setAttribute('data-view',v);if(v==='mobile'||(v!=='desktop'&&matchMedia('(max-width:767px)').matches))d.setAttribute('data-mobile','');if(!d.hasAttribute('data-public')&&!localStorage.getItem('clics_token'))location.replace('/login');}catch(e){}})();</script>
   <script src="/js/lang.js"></script>
   <link rel="stylesheet" href="/css/fonts.css" />
@@ -21,34 +21,34 @@
   <main id="main" tabindex="-1">
   <div class="container start-screen">
     <h1 class="start-greeting" id="greeting"></h1>
-    <p class="start-sub">เล่าเคสที่อยากทบทวน แล้วเริ่มสนทนากับผู้ช่วย AI<span class="bi-en">Describe a case you want to think through, then start the conversation.</span></p>
+    <p class="start-sub"><span data-lang="th">เล่าเคสที่อยากทบทวน แล้วเริ่มสนทนากับผู้ช่วย AI</span><span data-lang="en">Describe a case you want to think through, then start the conversation.</span></p>
     <form id="startForm" novalidate>
-      <label class="start-label" for="complaint">อาการสำคัญ<span class="bi-en">Chief Complaint</span></label>
+      <label class="start-label" for="complaint"><span data-lang="th">อาการสำคัญ</span><span data-lang="en">Chief complaint</span></label>
       <div class="composer start-composer">
-        <textarea id="complaint" rows="2" maxlength="500" placeholder="เช่น ผู้ป่วยมาด้วยเจ็บหน้าอก / e.g. Patient presents with chest pain" aria-describedby="startHint startCount"></textarea>
-        <button class="composer-send" id="startBtn" type="submit" data-icon="arrowUp" data-icon-size="20" aria-label="เริ่มการสนทนา / Start Session"></button>
+        <textarea id="complaint" rows="2" maxlength="500" placeholder="เช่น ผู้ป่วยมาด้วยเจ็บหน้าอก" data-placeholder-th="เช่น ผู้ป่วยมาด้วยเจ็บหน้าอก" data-placeholder-en="e.g. Patient presents with chest pain" aria-describedby="startHint startCount"></textarea>
+        <button class="composer-send" id="startBtn" type="submit" data-icon="arrowUp" data-icon-size="20" aria-label="เริ่มการสนทนา" data-label-th="เริ่มการสนทนา" data-label-en="Start the conversation"></button>
       </div>
       <div class="start-meta">
-        <p class="start-hint" id="startHint"><span class="hint-fine">Enter เริ่มการสนทนา · Shift+Enter ขึ้นบรรทัด<span class="bi-en">Enter to start · Shift+Enter for a new line</span></span><span class="hint-touch">แตะปุ่มลูกศรเพื่อเริ่ม · Enter ขึ้นบรรทัด<span class="bi-en">Tap the arrow to start · Enter for a new line</span></span></p>
+        <p class="start-hint" id="startHint"><span class="hint-fine"><span data-lang="th"><kbd>Enter</kbd> เริ่มการสนทนา · <kbd>Shift+Enter</kbd> ขึ้นบรรทัด</span><span data-lang="en"><kbd>Enter</kbd> to start · <kbd>Shift+Enter</kbd> for a new line</span></span><span class="hint-touch"><span data-lang="th">แตะปุ่มลูกศรเพื่อเริ่ม · <kbd>Enter</kbd> ขึ้นบรรทัด</span><span data-lang="en">Tap the arrow to start · <kbd>Enter</kbd> for a new line</span></span></p>
         <span class="start-count" id="startCount" aria-live="off">0/500</span>
       </div>
       <!-- Shown only while Pilot Test Mode is on (js/dashboard.js asks /auth/pilot-mode). -->
       <div class="start-pilot" id="pilotBlock" hidden>
-        <label for="pilotMode">Pilot Test Mode — โหมดสนทนา / Conversation mode</label>
+        <label for="pilotMode"><span data-lang="th">Pilot Test Mode — โหมดสนทนา</span><span data-lang="en">Pilot Test Mode — conversation mode</span></label>
         <select id="pilotMode">
-          <option value="natural">Natural (CLE1/CLE3) — ปล่อยตามธรรมชาติ</option>
-          <option value="socratic">Socratic examiner (CLE2) — ถามนำตั้งแต่ต้น</option>
+          <option value="natural" data-text-th="Natural (CLE1/CLE3) — ปล่อยตามธรรมชาติ" data-text-en="Natural (CLE1/CLE3) — no leading questions">Natural (CLE1/CLE3) — ปล่อยตามธรรมชาติ</option>
+          <option value="socratic" data-text-th="Socratic examiner (CLE2) — ถามนำตั้งแต่ต้น" data-text-en="Socratic examiner (CLE2) — leading questions from the start">Socratic examiner (CLE2) — ถามนำตั้งแต่ต้น</option>
         </select>
-        <p>เซสชันนี้เป็น <b>test session</b> (ไม่นับรวมในข้อมูลวิจัยจริง) • เลือกโหมดเพื่อทดสอบ Socratic ได้โดยตรง<br/>This is a <b>test session</b> (excluded from real study data). Pick a mode to exercise Socratic directly.</p>
+        <p><span data-lang="th">เซสชันนี้เป็น <b>test session</b> (ไม่นับรวมในข้อมูลวิจัยจริง) • เลือกโหมดเพื่อทดสอบ Socratic ได้โดยตรง</span><span data-lang="en">This is a <b>test session</b> (excluded from real study data). Pick a mode to exercise Socratic directly.</span></p>
       </div>
       <div id="startError" class="error-msg start-error" role="alert" aria-live="assertive"></div>
     </form>
-    <!-- Sentence frames, never a real case: a click fills the box and sends nothing. -->
+    <!-- Sentence frames, never a real case: a click fills the box with the frame in the language shown and sends nothing. -->
     <div class="start-chips" role="group" aria-labelledby="chipsLabel">
-      <p class="start-chips-label" id="chipsLabel">ตัวอย่างโครงประโยค กดเพื่อเติมลงในกล่อง แล้วเติมช่องว่างเอง<span class="bi-en">Sentence frames: click one to fill the box, then fill in the blanks</span></p>
-      <button type="button" class="start-chip">ผู้ป่วย___ อายุ ___ ปี มาด้วย___ เป็นมา ___</button>
-      <button type="button" class="start-chip">ผู้ป่วย___ อายุ ___ ปี โรคประจำตัว___ มาด้วย___ ตรวจร่างกายพบ___</button>
-      <button type="button" class="start-chip">ขอทบทวนการวินิจฉัยแยกโรคของผู้ป่วยที่มาด้วย___ ร่วมกับ___</button>
+      <p class="start-chips-label" id="chipsLabel"><span data-lang="th">ตัวอย่างโครงประโยค กดเพื่อเติมลงในกล่อง แล้วเติมช่องว่างเอง</span><span data-lang="en">Sentence frames: click one to fill the box, then fill in the blanks</span></p>
+      <button type="button" class="start-chip"><span data-lang="th">ผู้ป่วย___ อายุ ___ ปี มาด้วย___ เป็นมา ___</span><span data-lang="en">A ___ patient, aged ___, presents with ___ for ___</span></button>
+      <button type="button" class="start-chip"><span data-lang="th">ผู้ป่วย___ อายุ ___ ปี โรคประจำตัว___ มาด้วย___ ตรวจร่างกายพบ___</span><span data-lang="en">A ___ patient, aged ___, with a history of ___, presents with ___. On examination: ___</span></button>
+      <button type="button" class="start-chip"><span data-lang="th">ขอทบทวนการวินิจฉัยแยกโรคของผู้ป่วยที่มาด้วย___ ร่วมกับ___</span><span data-lang="en">I would like to review the differential diagnosis for a patient presenting with ___ and ___</span></button>
     </div>
     <!-- Filled only when the end-of-study questionnaire is due (js/dashboard.js); empty otherwise. -->
     <div id="acceptabilityPrompt" class="start-prompt"></div>

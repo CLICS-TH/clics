@@ -8,6 +8,9 @@
 // never reach this file's output. Titles and complaints are the physician's own words: they are set as
 // text and marked data-content, never parsed as HTML.
 //
+// One language at a time (js/lang.js): copy written here is a pair (bi), an accessible name or a placeholder
+// is written from its two data attributes (label, hint), and a toast is picked when it shows.
+//
 // One state object, one render(). The shell stays usable when /ples, /ples/folders or /auth/me fail.
 (function () {
   'use strict';
@@ -23,8 +26,11 @@
   var FOLDERS_KEY = 'clics_folders_collapsed';
   var path = location.pathname.replace(/\.html$/, '');
   var currentPle = /^\/ple-(chat|result|reflect)$/.test(path) ? new URLSearchParams(location.search).get('id') : null;
-  var POSITION_TH = { extern: 'เอกซ์เทิร์น', intern: 'อินเทิร์น', resident: 'แพทย์ประจำบ้าน',
-    fellowship: 'แพทย์ประจำบ้านต่อยอด', staff: 'อาจารย์แพทย์', gp: 'แพทย์ทั่วไป' };
+  var POSITION = {
+    extern: { th: 'เอกซ์เทิร์น', en: 'Extern' }, intern: { th: 'อินเทิร์น', en: 'Intern' },
+    resident: { th: 'แพทย์ประจำบ้าน', en: 'Resident' }, fellowship: { th: 'แพทย์ประจำบ้านต่อยอด', en: 'Fellow' },
+    staff: { th: 'อาจารย์แพทย์', en: 'Staff physician' }, gp: { th: 'แพทย์ทั่วไป', en: 'General practitioner' },
+  };
 
   var user = {};
   try { user = JSON.parse(stored('clics_user') || 'null') || {}; } catch (e) {}
@@ -39,7 +45,8 @@
     collapsed: stored(COLLAPSED_KEY) === '1',
     editing: null,       // { kind: 'ple' | 'folder', id } while a name is edited in place
     folderForm: false,
-    notice: '',          // the last failed folder or entry change
+    notice: null,        // the last failed folder or entry change: { th, en }, the page's own line, or
+                         // { text, ours }, a sentence that came with the answer
   };
 
   // ---- small DOM helpers ----
@@ -70,9 +77,20 @@
     return n;
   }
   var bi = window.portalCopy.bi;   // one line of copy in both languages, as HTML (js/portal-copy.js)
+  var lang = window.clicsLang;     // js/lang.js
   function $(id) { return document.getElementById(id); }
   function isMobile() { return root.hasAttribute('data-mobile'); }
   function content(node, text) { node.setAttribute('data-content', ''); node.textContent = text; return node; }
+  // An accessible name in both languages: js/lang.js keeps aria-label on the one being read.
+  function label(node, th, en) {
+    node.setAttribute('data-label-th', th);
+    node.setAttribute('data-label-en', en);
+    node.setAttribute('aria-label', lang.pick(th, en));
+    return node;
+  }
+  // The same, and a placeholder, as attributes of markup written below.
+  function labelAttrs(th, en) { return 'aria-label="' + th + '" data-label-th="' + th + '" data-label-en="' + en + '"'; }
+  function hintAttrs(th, en) { return 'placeholder="' + th + '" data-placeholder-th="' + th + '" data-placeholder-en="' + en + '"'; }
 
   // ---- built once ----
   // The manual is the one public page that carries the shell: signed in, its public bar gives way to it.
@@ -81,22 +99,23 @@
 
   var skip = el('a', { class: 'skip-link', href: '#main' }, bi('ข้ามไปยังเนื้อหา', 'Skip to content'));
   var opener = el('button', { type: 'button', id: 'shellOpener', class: 'shell-opener', 'aria-haspopup': 'dialog',
-    'aria-expanded': 'false', 'aria-controls': 'shellSidebar', 'aria-label': 'เปิดเมนู / Open menu' }, ic('menu', 22));
+    'aria-expanded': 'false', 'aria-controls': 'shellSidebar' }, ic('menu', 22));
+  label(opener, 'เปิดเมนู', 'Open menu');
   var aside = el('aside', { id: 'shellSidebar', class: 'shell-sidebar' },
     '<div class="shell-top">' +
       '<button type="button" class="shell-icon-btn" id="shellCollapse" aria-controls="shellSidebar"></button>' +
-      '<a class="shell-logo" href="/dashboard" aria-label="CLICS — หน้าเริ่มต้น / Start screen">' + LOGO + '<span class="shell-wordmark" aria-hidden="true">CLICS</span></a>' +
+      '<a class="shell-logo" href="/dashboard" ' + labelAttrs('CLICS — หน้าเริ่มต้น', 'CLICS — start screen') + '>' + LOGO + '<span class="shell-wordmark" aria-hidden="true">CLICS</span></a>' +
     '</div>' +
-    '<div class="shell-rail"><a class="shell-icon-btn" id="shellRailNew" href="/dashboard" aria-label="เริ่ม PLE ใหม่ / New PLE">' + ic('plus', 20) + '</a></div>' +
+    '<div class="shell-rail"><a class="shell-icon-btn" id="shellRailNew" href="/dashboard" ' + labelAttrs('เริ่ม PLE ใหม่', 'New PLE') + '>' + ic('plus', 20) + '</a></div>' +
     '<div class="shell-body">' +
       '<a class="btn btn-primary shell-new" id="shellNewPle" href="/dashboard">' + ic('plus', 18) + '<span>' + bi('เริ่ม PLE ใหม่', 'New PLE') + '</span></a>' +
       '<div class="shell-search" role="search"><input class="shell-field" id="shellSearch" type="search" autocomplete="off" ' +
-        'placeholder="ค้นหาประวัติ / Search history" aria-label="ค้นหาประวัติ PLE / Search PLE history" /></div>' +
+        hintAttrs('ค้นหาประวัติ', 'Search history') + ' ' + labelAttrs('ค้นหาประวัติ PLE', 'Search PLE history') + ' /></div>' +
       '<div class="shell-history">' +
         '<div class="shell-history-head"><span class="shell-heading" id="shellHistoryLabel">' + bi('ประวัติ', 'History') + '</span>' +
           '<button type="button" class="shell-text-btn" id="shellNewFolder" aria-expanded="false" aria-controls="shellFolderForm">' + ic('folder', 18) + '<span>' + bi('โฟลเดอร์ใหม่', 'New folder') + '</span></button></div>' +
         '<form class="shell-folder-form" id="shellFolderForm" hidden>' +
-          '<input class="shell-field" id="shellFolderName" type="text" maxlength="80" autocomplete="off" placeholder="ชื่อโฟลเดอร์ / Folder name" aria-label="ชื่อโฟลเดอร์ / Folder name" />' +
+          '<input class="shell-field" id="shellFolderName" type="text" maxlength="80" autocomplete="off" ' + hintAttrs('ชื่อโฟลเดอร์', 'Folder name') + ' ' + labelAttrs('ชื่อโฟลเดอร์', 'Folder name') + ' />' +
           '<button class="btn btn-primary" type="submit">' + bi('สร้าง', 'Create') + '</button>' +
           '<button class="btn btn-ghost" type="button" id="shellFolderCancel">' + bi('ยกเลิก', 'Cancel') + '</button>' +
         '</form>' +
@@ -113,7 +132,7 @@
       '<div class="shell-profile">' +
         '<button type="button" class="shell-text-btn shell-profile-btn" id="shellProfileBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="shellProfileMenu">' +
           '<span class="shell-avatar">' + ic('user', 16) + '</span><span id="shellProfileBtnName"></span></button>' +
-        '<div class="shell-menu shell-profile-menu" id="shellProfileMenu" aria-label="บัญชีและการตั้งค่า / Account and settings" hidden>' +
+        '<div class="shell-menu shell-profile-menu" id="shellProfileMenu" ' + labelAttrs('บัญชีและการตั้งค่า', 'Account and settings') + ' hidden>' +
           '<div class="shell-profile-id"><b id="shellProfileName"></b><span id="shellProfileLine"></span></div>' +
           // js/boot.js mounts the theme and layout-view toggles here.
           '<div class="shell-menu-block shell-toggles" id="shellToggles"></div>' +
@@ -129,12 +148,14 @@
             '<div id="linkGoogleMsg" class="error-msg" role="alert" aria-live="assertive"></div></div>' +
           '<div class="shell-menu-block" id="shellAuditorRequest" hidden></div>' +
           '<hr class="shell-menu-sep" />' +
-          '<button type="button" class="shell-menu-item" id="logoutBtn">' + ic('logout', 18) + '<span>' + bi('ออกจากระบบ', 'Logout') + '</span></button>' +
+          '<button type="button" class="shell-menu-item" id="logoutBtn">' + ic('logout', 18) + '<span>' + bi('ออกจากระบบ', 'Sign out') + '</span></button>' +
         '</div>' +
       '</div>' +
     '</div>');
   var backdrop = el('div', { class: 'shell-backdrop', id: 'shellBackdrop' });
   var menu = el('div', { class: 'shell-menu', id: 'shellMenu', role: 'menu', hidden: '' });
+
+  label(aside, 'เมนูหลัก', 'Main menu');
 
   document.body.prepend(skip, opener, aside);
   document.body.append(backdrop, menu);
@@ -151,14 +172,16 @@
 
   // ---- data ----
   function title(p) {
-    return p.title || p.chief_complaint || 'Professional Learning Episode ' + new Date(p.started_at).toLocaleDateString('th-TH');
+    return p.title || p.chief_complaint || 'Professional Learning Episode ' + new Date(p.started_at).toLocaleDateString(lang.pick('th-TH', 'en-GB'));
   }
   function collapsedFolders() {
     try { return new Set(JSON.parse(stored(FOLDERS_KEY) || '[]')); } catch (e) { return new Set(); }
   }
-  function fail(res, fallback) {
-    state.notice = (res && typeof res.error === 'string' && res.error) || fallback;
-    render();
+  // What a refused change says: the sentence that came with the answer, else this file's own line. A sentence
+  // js/api.js wrote for a request with no answer (`ours`) is already in the reader's language.
+  function refusal(res, th, en) {
+    if (res && typeof res.error === 'string' && res.error) return { text: res.error, ours: res.code === 'network_error' || res.code === 'bad_response' };
+    return { th: th, en: en };
   }
   async function load() {
     var got;
@@ -176,12 +199,13 @@
     var open = !!state.openMenu && state.openMenu.kind === kind && state.openMenu.id === id;
     var b = el('button', { type: 'button', class: 'shell-icon-btn', 'data-menu': kind, 'data-id': id,
       'aria-haspopup': 'menu', 'aria-expanded': String(open) }, ic('more', 18));
-    b.setAttribute('aria-label', 'ตัวเลือกของ ' + name + ' / Options');
-    return b;
+    // Its name holds the title or folder name as stored, so the button is marked as content too.
+    b.setAttribute('data-content', '');
+    return label(b, 'ตัวเลือกของ ' + name, 'Options for ' + name);
   }
   function editField(kind, id, value, max) {
-    var input = el('input', { class: 'shell-field', type: 'text', maxlength: max, 'data-edit': kind, 'data-id': id,
-      'aria-label': kind === 'ple' ? 'ชื่อการสนทนา / Conversation title' : 'ชื่อโฟลเดอร์ / Folder name' });
+    var input = el('input', { class: 'shell-field', type: 'text', maxlength: max, 'data-edit': kind, 'data-id': id });
+    if (kind === 'ple') label(input, 'ชื่อการสนทนา', 'Conversation title'); else label(input, 'ชื่อโฟลเดอร์', 'Folder name');
     input.value = value;
     return input;
   }
@@ -299,11 +323,11 @@
     menu.textContent = '';
     if (!m || m.kind === 'profile') { menu.hidden = true; return; }
     if (m.kind === 'folder') {
-      menu.setAttribute('aria-label', 'ตัวเลือกโฟลเดอร์ / Folder options');
+      label(menu, 'ตัวเลือกโฟลเดอร์', 'Folder options');
       menu.append(item('rename', 'pencil', bi('เปลี่ยนชื่อ', 'Rename')),
         item('delete', 'trash', bi('ลบโฟลเดอร์', 'Delete folder'), { class: 'shell-menu-item is-danger' }));
     } else if (m.view === 'move') {
-      menu.setAttribute('aria-label', 'ย้ายไปที่โฟลเดอร์ / Move to folder');
+      label(menu, 'ย้ายไปที่โฟลเดอร์', 'Move to folder');
       var ple = state.ples.find(function (p) { return p.id === m.id; }) || {};
       var here = state.folders.some(function (f) { return f.id === ple.folder_id; }) ? ple.folder_id : '';
       // A menu holds items only: the visible heading is kept from assistive technology, which reads the same
@@ -315,7 +339,7 @@
         menu.append(b);
       });
     } else {
-      menu.setAttribute('aria-label', 'ตัวเลือกการสนทนา / Conversation options');
+      label(menu, 'ตัวเลือกการสนทนา', 'Conversation options');
       menu.append(item('rename', 'pencil', bi('เปลี่ยนชื่อ', 'Rename')),
         item('move', 'move', bi('ย้ายโฟลเดอร์', 'Move to folder'), { 'aria-haspopup': 'menu' }),
         item('delete', 'trash', bi('ลบ', 'Delete'), { class: 'shell-menu-item is-danger' }));
@@ -338,12 +362,13 @@
     // Phone: a modal dialog while open, and out of the tab order while closed. Desktop: the page's navigation.
     aside.setAttribute('role', open ? 'dialog' : 'navigation');
     if (open) aside.setAttribute('aria-modal', 'true'); else aside.removeAttribute('aria-modal');
-    aside.setAttribute('aria-label', 'เมนูหลัก / Main menu');
     aside.inert = mobile && !open;
     opener.setAttribute('aria-expanded', String(open));
     var shut = !mobile && state.collapsed;
     collapseBtn.innerHTML = ic(mobile ? 'x' : 'sidebar', 20);
-    collapseBtn.setAttribute('aria-label', mobile ? 'ปิดเมนู / Close menu' : shut ? 'ขยายแถบข้าง / Expand sidebar' : 'ย่อแถบข้าง / Collapse sidebar');
+    if (mobile) label(collapseBtn, 'ปิดเมนู', 'Close menu');
+    else if (shut) label(collapseBtn, 'ขยายแถบข้าง', 'Expand sidebar');
+    else label(collapseBtn, 'ย่อแถบข้าง', 'Collapse sidebar');
     if (mobile) collapseBtn.removeAttribute('aria-expanded'); else collapseBtn.setAttribute('aria-expanded', String(!shut));
 
     var profileOpen = !!state.openMenu && state.openMenu.kind === 'profile';
@@ -355,13 +380,21 @@
     $('shellFolderForm').hidden = !state.folderForm;
     $('shellNewFolder').setAttribute('aria-expanded', String(state.folderForm));
     var notice = $('shellNotice');
-    notice.textContent = state.notice;
-    notice.hidden = !state.notice;
+    var said = state.notice;
+    notice.toggleAttribute('data-content', !!said && !said.th && !said.ours);
+    if (said && said.th) notice.innerHTML = bi(said.th, said.en); else notice.textContent = said ? said.text : '';
+    notice.hidden = !said;
 
     var name = user.full_name_th || user.full_name_en || '';
     if (name) { content($('shellProfileBtnName'), name); content($('shellProfileName'), name); }
     else { $('shellProfileBtnName').innerHTML = bi('บัญชี', 'Account'); $('shellProfileName').textContent = ''; }
-    $('shellProfileLine').textContent = [user.specialty_name_th, user.position ? POSITION_TH[user.position] : null].filter(Boolean).join(' · ');
+    // The specialty is the name the account holds; the position is this file's word for it.
+    var line = $('shellProfileLine');
+    var position = user.position ? POSITION[user.position] : null;
+    line.textContent = '';
+    if (user.specialty_name_th) line.append(content(el('span'), user.specialty_name_th));
+    if (user.specialty_name_th && position) line.append(' · ');
+    if (position) line.append(el('span', null, bi(position.th, position.en)));
     var auditor = $('shellAuditorLink');
     auditor.hidden = !user.can_audit;
     if (user.can_audit) auditor.setAttribute('href', (window.CLICS_DASHBOARD_URL || '/audit') + '/login'); else auditor.removeAttribute('href');
@@ -420,14 +453,14 @@
         if (p && value !== title(p)) {
           var saved = await api.updatePle(ed.id, { title: value });
           if (saved && saved.title) p.title = saved.title;
-          else state.notice = (saved && typeof saved.error === 'string' && saved.error) || 'เปลี่ยนชื่อไม่สำเร็จ / Could not rename conversation';
+          else state.notice = refusal(saved, 'เปลี่ยนชื่อไม่สำเร็จ', 'Could not rename the conversation');
         }
       } else {
         var f = state.folders.find(function (x) { return x.id === ed.id; });
         if (f && value !== f.name) {
           var named = await api.renameFolder(ed.id, value);
           if (named && named.name) f.name = named.name;
-          else state.notice = (named && typeof named.error === 'string' && named.error) || 'เปลี่ยนชื่อโฟลเดอร์ไม่สำเร็จ / Could not rename folder';
+          else state.notice = refusal(named, 'เปลี่ยนชื่อโฟลเดอร์ไม่สำเร็จ', 'Could not rename the folder');
         }
       }
     }
@@ -436,24 +469,24 @@
     var t = hadFocus && trigger(ed);
     if (t) t.focus();
   }
-  // The delete dialogs name what is deleted. The name goes in as text after the dialog is built.
+  // The delete dialogs name what is deleted. The name goes in as text after the dialog is built, once in
+  // each language's half.
   function confirmDelete(opts, name) {
     var done = window.confirmModal(opts);
-    var slot = document.querySelector('.modal-overlay [data-shell-name]');
-    if (slot) content(slot, '"' + name + '"');
+    Array.prototype.forEach.call(document.querySelectorAll('.modal-overlay [data-shell-name]'), function (slot) { content(slot, '"' + name + '"'); });
     return done;
   }
   async function deletePle(id) {
     var p = state.ples.find(function (x) { return x.id === id; });
     if (!p) return;
     var ok = await confirmDelete({
-      title: 'ลบการสนทนา? / Delete conversation?',
-      body: 'ลบถาวร: <b data-shell-name></b><br><span style="color:var(--muted)">This cannot be undone.</span>',
-      confirmLabel: 'ลบ / Delete', danger: true,
+      title: bi('ลบการสนทนา?', 'Delete conversation?'),
+      body: bi('ลบถาวร: <b data-shell-name></b>', 'Delete <b data-shell-name></b> for good? This cannot be undone.'),
+      confirmLabel: bi('ลบ', 'Delete'), danger: true,
     }, title(p));
     if (!ok) return;
     var res = await api.deletePle(id);
-    if (!res || !res.ok) { window.toast('ลบไม่สำเร็จ / Could not delete', 'error'); return; }
+    if (!res || !res.ok) { window.toast(lang.pick('ลบไม่สำเร็จ', 'Could not delete the conversation'), 'error'); return; }
     if (id === currentPle) { location.href = '/dashboard'; return; }
     state.ples = state.ples.filter(function (x) { return x.id !== id; });
     render();
@@ -463,13 +496,13 @@
     var f = state.folders.find(function (x) { return x.id === id; });
     if (!f) return;
     var ok = await confirmDelete({
-      title: 'ลบโฟลเดอร์? / Delete folder?',
-      body: 'ลบโฟลเดอร์ <b data-shell-name></b>? การสนทนาจะย้ายไปยัง “ไม่จัดหมวด”<br><span style="color:var(--muted)">Its conversations move to Uncategorized.</span>',
-      confirmLabel: 'ลบ / Delete', danger: true,
+      title: bi('ลบโฟลเดอร์?', 'Delete folder?'),
+      body: bi('ลบโฟลเดอร์ <b data-shell-name></b>? การสนทนาจะย้ายไปยัง “ไม่จัดหมวด”', 'Delete the folder <b data-shell-name></b>? Its conversations move to Uncategorized.'),
+      confirmLabel: bi('ลบ', 'Delete'), danger: true,
     }, f.name);
     if (!ok) return;
     var res = await api.deleteFolder(id);
-    if (!res || !res.ok) state.notice = (res && typeof res.error === 'string' && res.error) || 'ลบโฟลเดอร์ไม่สำเร็จ / Could not delete folder';
+    if (!res || !res.ok) state.notice = refusal(res, 'ลบโฟลเดอร์ไม่สำเร็จ', 'Could not delete the folder');
     await load();   // either way: the folder may already be gone on the server
     search.focus();
   }
@@ -480,7 +513,7 @@
       if (p) p.folder_id = saved.folder_id == null ? null : saved.folder_id;
       render();
     } else {
-      window.toast('ย้ายโฟลเดอร์ไม่สำเร็จ / Could not move conversation', 'error');
+      window.toast(lang.pick('ย้ายโฟลเดอร์ไม่สำเร็จ', 'Could not move the conversation'), 'error');
       await load();
     }
   }
@@ -548,10 +581,10 @@
     var name = $('shellFolderName').value.trim();
     if (!name) return;
     var made = await api.createFolder(name);
-    if (!made || !made.id) { fail(made, 'สร้างโฟลเดอร์ไม่สำเร็จ / Could not create folder'); return; }
+    if (!made || !made.id) { state.notice = refusal(made, 'สร้างโฟลเดอร์ไม่สำเร็จ', 'Could not create the folder'); render(); return; }
     if (state.folders) state.folders.push(made); else await load();
     state.folderForm = false;
-    state.notice = '';
+    state.notice = null;
     $('shellFolderName').value = '';
     render();
     $('shellNewFolder').focus();
@@ -715,6 +748,9 @@
     var linked = sessionStorage.getItem('clics_link_msg');
     if (linked) { sessionStorage.removeItem('clics_link_msg'); window.toast(linked, 'success'); }
   } catch (e) {}
+
+  // A switch of language redraws what was picked for the language then: the dated title of an untitled PLE.
+  window.addEventListener('clics:langchange', render);
 
   window.clicsShell = { me: me, reload: load };
   render();

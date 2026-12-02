@@ -1,6 +1,6 @@
 // Copy helpers shared by the Portal's signed-in pages: the sidebar shell (js/shell.js), the start screen
 // (js/dashboard.js) and the chat (js/ple-chat.js). Loaded before them. Portal only: Booth has its own
-// (js/booth-dom.js), and js/ui.js, which Booth also loads, stays free of Portal copy.
+// (js/booth-dom.js), and js/ui.js, which Booth also loads, is left as it is (see below).
 (function () {
   'use strict';
 
@@ -39,6 +39,81 @@
       fields: (error && typeof error === 'object' && validationText(error)) || null,
     };
   }
+
+  // ---- js/ui.js in one language.
+  //
+  // js/ui.js is also Booth's, which has no language choice, and its bytes are an input of the booth promo
+  // render (scripts/booth/promo/promo.lock.json), so its copy stays Thai followed by English. This file loads
+  // right after it on every signed-in page and replaces that copy here: the same functions, in the language
+  // being read.
+  var lang = window.clicsLang;
+  function pairInto(node, th, en) {
+    [['th', th], ['en', en]].forEach(function (half) {
+      var span = document.createElement('span');
+      span.setAttribute('data-lang', half[0]);
+      span.textContent = half[1];
+      node.appendChild(span);
+    });
+    return node;
+  }
+
+  // confirmModal: the two default button labels.
+  var confirmModal = window.confirmModal;
+  window.confirmModal = function (opts) {
+    var o = Object.assign({}, opts || {});
+    if (!o.cancelLabel) o.cancelLabel = bi('ยกเลิก', 'Cancel');
+    if (!o.confirmLabel) o.confirmLabel = bi('ยืนยัน', 'Confirm');
+    return confirmModal(o);
+  };
+
+  // The chat announcer: the same cut as js/ui.js makes, ending in a line in the language being read.
+  var ANNOUNCE_MAX = 600;
+  var announceTimer = null;
+  window.announceChat = function (speaker, text) {
+    var n = document.getElementById('chatLive');
+    if (!n) return;
+    var t = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+    if (t.length > ANNOUNCE_MAX) {
+      var cut = t.slice(0, ANNOUNCE_MAX);
+      var sp = cut.lastIndexOf(' ');
+      if (sp > ANNOUNCE_MAX - 80) cut = cut.slice(0, sp);
+      t = cut + '… (' + lang.pick('อ่านต่อในแชต', 'continue in the chat') + ')';
+    }
+    n.textContent = '';
+    clearTimeout(announceTimer);
+    announceTimer = setTimeout(function () { n.textContent = speaker + ': ' + t; }, 120);
+  };
+  window.aiSpeakerLabel = function () { return lang.pick(window.AI_LABEL.th, window.AI_LABEL.en || window.AI_LABEL.th); };
+  // Read each time it is spoken, so it is in the language being read then.
+  Object.defineProperty(window, 'SYSTEM_SPEAKER', { configurable: true, get: function () { return lang.pick('ระบบ', 'System'); } });
+
+  // Safe markdown: the name of each scrolling table and code block (js/lang.js keeps aria-label current).
+  var markdownFragment = window.markdownFragment;
+  window.markdownFragment = function (md) {
+    var frag = markdownFragment(md);
+    if (frag) Array.prototype.forEach.call(frag.querySelectorAll('.md-scroll'), function (w) {
+      var table = w.firstElementChild && w.firstElementChild.tagName === 'TABLE';
+      var th = table ? 'ตาราง' : 'โค้ด', en = table ? 'Table' : 'Code';
+      w.setAttribute('data-label-th', th);
+      w.setAttribute('data-label-en', en);
+      w.setAttribute('aria-label', lang.pick(th, en));
+    });
+    return frag;
+  };
+
+  // The line in the typing bubble once a turn has run long.
+  window.armSlowNote = function (bubble, onShow) {
+    var t = setTimeout(function () {
+      if (!bubble.isConnected) return;
+      var n = document.createElement('div');
+      n.className = 'typing-note';
+      pairInto(n, window.AI_SLOW.th, window.AI_SLOW.en);
+      bubble.appendChild(n);
+      window.announceChat(window.aiSpeakerLabel(), lang.pick(window.AI_SLOW.th, window.AI_SLOW.en));
+      if (onShow) onShow();
+    }, window.AI_SLOW.afterMs);
+    return function () { clearTimeout(t); };
+  };
 
   window.portalCopy = { bi: bi, REFUSAL_COPY: REFUSAL_COPY, validationText: validationText, readRefusal: readRefusal };
 })();
