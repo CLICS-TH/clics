@@ -161,12 +161,12 @@ async function run(browser, label, url, langs) {
         // The English half of the matrix is only worth anything if English actually rendered.
         // Without this the run measures Thai twice and reports twice the coverage it has.
         if (lang === 'en') {
-          // The Portal manual marks its language on <html data-manual-lang>; the dashboard's is <html lang>,
-          // shown once the page has been redrawn in English (data-lang-pending lifted).
-          const isEn = await pg.evaluate((dash) => {
+          // Both manuals mark their language on <html lang>; the dashboard's shows once the page has been
+          // redrawn in English (data-lang-pending lifted).
+          const isEn = await pg.evaluate(() => {
             const h = document.documentElement;
-            return dash ? h.lang === 'en' && !h.hasAttribute('data-lang-pending') : h.dataset.manualLang === 'en';
-          }, label === 'dashboard');
+            return h.lang === 'en' && !h.hasAttribute('data-lang-pending');
+          });
           if (!isEn) {
             findings.push({ kind: 'COVERAGE', label, lang, w, role: '-',
               detail: 'the English pass did not switch language — half the matrix would be Thai measured twice' });

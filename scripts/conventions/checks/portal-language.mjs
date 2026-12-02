@@ -25,6 +25,11 @@ const SURVEY = createRequire(import.meta.url)(join(PUBLIC, '..', '..', 'backend'
 // The stacked-label detector, with its own unit controls (scripts/conventions/portal-language.test.mjs).
 const { detector } = await import(pathToFileURL(join(PUBLIC, '..', '..', 'scripts', 'conventions', 'portal-language-detect.mjs')).href);
 const DETECT = detector();
+// The generator of the protected list (its digest, and the comparison with master's commit).
+const PROTECTED_TEXT = await import(pathToFileURL(join(PUBLIC, '..', '..', 'scripts', 'conventions', 'protected-text.mjs')).href);
+// The sha256 of what physician-ui/protected-text.json protects (protected-text.mjs digest()). The list and a
+// page cannot be edited together unseen: a deliberate change to the approved wording changes this line too.
+const PROTECTED_SHA256 = 'd0280c167e49eb0b254af590efff90a2b12b770edfa6356f0dbeb2db0787d18c';
 const THAI_RE = /[\u0E00-\u0E7F]/;
 
 // ---- the pages ----
@@ -113,7 +118,8 @@ export function languageApi(portal, { me = {}, over = null } = {}) {
 }
 
 // A page in one language: the stored choice is set before the page loads (Thai is the absence of a choice).
-export async function openIn(portal, pg, lang, { phone = false, user = TH_USER, storage = {} } = {}) {
+// `prepare(page)` runs on the signed-out tab before the page itself loads (a route, a sessionStorage marker).
+export async function openIn(portal, pg, lang, { phone = false, user = TH_USER, storage = {}, prepare = null } = {}) {
   const store = { ...(lang === 'en' ? { clics_lang: 'en' } : {}), ...storage };
   let page;
   if (pg.who === 'signed-in') page = await openSignedIn(portal, pg.path, { phone, user, storage: store });
@@ -121,6 +127,7 @@ export async function openIn(portal, pg, lang, { phone = false, user = TH_USER, 
     page = await portal.open('/favicon.svg', { phone, signedIn: false });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.evaluate((s) => { for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v); }, store);
+    if (prepare) await prepare(page);
     await page.goto(portal.origin + pg.path, { waitUntil: 'load' });
   }
   if (pg.ready) await page.locator(pg.ready).first().waitFor({ state: 'attached', timeout: 8000 });
@@ -134,7 +141,11 @@ export async function openIn(portal, pg, lang, { phone = false, user = TH_USER, 
 // title or alt, in the value of an input button, or in the tab title. Thai: a second language stacked on the
 // first: a rendered [data-lang="en"], a rendered .bi-en, or a stacked label as portal-language-detect.mjs
 // defines one, inside one string or as two pieces of text next to each other (their parents meet within two
-// levels). Nothing is skipped but data-content and a data-protected line the list names.
+// levels). The text of an SVG's <title> or <desc> is read too. Nothing is skipped but data-content and a
+// data-protected line the list names, and data-content skips text only: an aria-label, title, placeholder or
+// alt on or inside a marked element is interface text and is read, unless it repeats the element's own stored
+// text (the tooltip of a title that is cut short). Returns { found, seen }: `seen` counts the pieces of
+// interface text in the page's language, so a page that shows none cannot pass.
 function scanInPage({ lang, ids }, D) {
   const THAI = /[฀-๿]/;
   const named = new Set(ids);
@@ -143,11 +154,13 @@ function scanInPage({ lang, ids }, D) {
     if (el.tagName === 'OPTION' || el.tagName === 'OPTGROUP') el = el.closest('select') || el;
     return el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
   };
-  const skipped = (el) => {
-    if (el.closest('[data-content]')) return true;
+  const protectedLine = (el) => {
     const p = el.closest('[data-protected]');
     return !!p && named.has(p.getAttribute('data-protected'));
   };
+  const skipped = (el) => !!el.closest('[data-content]') || protectedLine(el);
+  const MINE = lang === 'en' ? /[A-Za-z]{2}/ : THAI;
+  let seen = 0;
   const selector = (el) => {
     const parts = [];
     for (let n = el; n && n.nodeType === 1 && n !== document.documentElement && parts.length < 4; n = n.parentElement) {
@@ -177,6 +190,7 @@ function scanInPage({ lang, ids }, D) {
     if (!el || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(el.tagName) || !node.textContent.trim()) continue;
     if (!rendered(el)) continue;
     pieces.push(skipped(el) ? null : { el, text: node.textContent });
+    if (!skipped(el) && MINE.test(node.textContent)) seen++;
   }
   pieces.forEach((piece, i) => {
     if (!piece) return;
@@ -193,22 +207,32 @@ function scanInPage({ lang, ids }, D) {
   });
   for (const el of document.body.querySelectorAll('*')) {
     if (el.closest('svg') && el.tagName !== 'svg') continue;
-    if (!rendered(el) || skipped(el)) continue;
+    if (!rendered(el) || protectedLine(el)) continue;
+    const stored = !!el.closest('[data-content]');
     for (const attr of ['placeholder', 'aria-label', 'title', 'alt']) {
       const v = el.getAttribute(attr);
-      if (v && wrong(v)) add(el, v, `${attr}${lang === 'en' ? ' in Thai' : ' in two languages'}`);
+      if (!v || (stored && v.trim() === el.textContent.trim())) continue;
+      if (wrong(v)) add(el, v, `${attr}${lang === 'en' ? ' in Thai' : ' in two languages'}`);
     }
+    if (stored) continue;
     if (el.matches('input[type=button], input[type=submit], input[type=reset]') && wrong(el.value)) add(el, el.value, 'button value');
     if (lang === 'th' && (el.matches('[data-lang="en"]') || el.classList.contains('bi-en')) && el.textContent.trim()) {
       add(el, el.textContent, el.matches('[data-lang="en"]') ? 'an English half shown in Thai' : 'a stacked English gloss (.bi-en)');
     }
   }
+  for (const t of document.body.querySelectorAll('svg title, svg desc')) {
+    const svg = t.closest('svg');
+    if (!rendered(svg) || skipped(svg) || !t.textContent.trim()) continue;
+    if (wrong(t.textContent)) add(svg, t.textContent, `the text of an SVG <${t.tagName.toLowerCase()}>${lang === 'en' ? ' in Thai' : ' in two languages'}`);
+  }
   if (wrong(document.title)) add(null, document.title, 'tab title');
-  return out;
+  return { found: out, seen };
 }
 // The detector's source goes to the page as an expression, so no page script policy is in its way.
 export async function scanLanguage(page, lang) {
-  return page.evaluate(`(${scanInPage.toString()})(${JSON.stringify({ lang, ids: [...LINES.keys()] })}, (${detector.toString()})())`);
+  const { found, seen } = await page.evaluate(`(${scanInPage.toString()})(${JSON.stringify({ lang, ids: [...LINES.keys()] })}, (${detector.toString()})())`);
+  if (!seen) found.push({ selector: 'page', text: '', why: `no interface text in ${lang === 'en' ? 'English' : 'Thai'} is on screen: a blank page cannot pass` });
+  return found;
 }
 
 // The states of a page that hold copy of their own. Each returns after the state is on screen.
@@ -238,6 +262,159 @@ const STATES = {
   'guest-chat.html': [...slowTurn],
 };
 const NO_CONSENT = { ...TH_USER, consented_at: null };
+
+// ---- the states a page reaches only on other data, or from another address ----
+// Each is opened fresh, in each language: `api` answers before the stub backend does, `path` replaces the
+// page's address, `prepare` runs before the page loads, `ready` is on screen once the state is, and `steps`
+// go on from there (each scanned).
+const shown = (page, selector) => page.locator(selector).first().waitFor({ state: 'visible', timeout: 8000 });
+const answer = (method, path, status, body) => (req, res, p) => { if (req.method === method && p === path) { json(res, status, typeof body === 'function' ? body(req) : body); return true; } };
+const first = (...fns) => async (req, res, p) => { for (const f of fns) if ((await f(req, res, p)) === true) return true; };
+const pleAs = (id, over) => (req, res, p) => {
+  if (req.method !== 'GET' || p !== `/ples/${id}`) return false;
+  const ple = storedData().ples.find((x) => x.id === id);
+  json(res, 200, { ...ple, title: ple.title || ple.chief_complaint, transcript: { used: 12, limit: 100, pct: 12, warn: false }, messages: messages(), ...over });
+  return true;
+};
+// js/supabase-client.js as a hermetic page gets it (the real one imports from a CDN): a client whose tokens
+// are good when they say so, or no client at all.
+const supabase = (configured) => (page) => page.route((u) => u.pathname === '/js/supabase-client.js', (r) => r.fulfill({ contentType: 'text/javascript', body: configured
+  ? `window.sbClient = { auth: {
+       setSession: async (t) => ({ data: { session: t.access_token === 'good' ? { access_token: 'good' } : null }, error: null }),
+       updateUser: async () => ({ error: null }), signOut: async () => ({ error: null }) } };
+     window.CLICS_SUPABASE_CONFIGURED = true; window.dispatchEvent(new CustomEvent('clics:sbready', { detail: { configured: true } }));`
+  : 'window.sbClient = null; window.CLICS_SUPABASE_CONFIGURED = false; window.dispatchEvent(new CustomEvent("clics:sbready", { detail: { configured: false } }));' }));
+const googleReturn = async (page) => {
+  await supabase(true)(page);
+  await page.evaluate(() => sessionStorage.setItem('clics_oauth_flow', JSON.stringify({ kind: 'signup', id: 'f1' })));
+};
+const GOOD = '#access_token=good&refresh_token=r';
+const reply = (id, content, refs = []) => ({ id, role: 'assistant', content, refs, socratic_question: null, created_at: at(2), rating: null });
+// Three artifacts: one the AI titled, one it did not (the panel's own name for its kind), one cut short.
+const WITH_ARTIFACTS = [...messages(),
+  reply('m3', 'สรุปการวินิจฉัยแยกโรคไว้ดังนี้\n\n:::artifact{type="differential" title="การวินิจฉัยแยกโรคของไข้สูง"}\n- ติดเชื้อในกระแสเลือด\n- ปอดอักเสบ\n:::\n\n:::artifact{type="care_plan"}\n1. ให้สารน้ำ\n2. เพาะเชื้อจากเลือด\n:::', [{ source: 'Surviving Sepsis Campaign 2021' }]),
+  reply('m4', 'ขั้นตอนถัดไป\n\n:::artifact{type="algorithm" title="ขั้นตอนการดูแล"}\n1. ประเมินสัญญาณชีพ'),
+];
+const openArtifact = (n) => async (page) => {
+  await page.locator('.artifact-chip').nth(n).evaluate((b) => b.click());
+  await page.locator('#artifactPanel.open').waitFor();
+  await page.waitForFunction((n) => document.querySelectorAll('.artifact-chip')[n].classList.contains('active'), n);
+  await settle(150);
+};
+const SURVEY_ANSWER = { eligible: true, instrument_version: SURVEY.INSTRUMENT_VERSION, items: SURVEY.ITEMS };
+const CREDIT = { awarded_credits: 2, band_label: { th: 'ระดับดี', en: 'Good' } };
+const VARIANTS = {
+  'ple-chat.html': [
+    { name: 'the artifact panel', api: pleAs('p-th', { messages: WITH_ARTIFACTS }), ready: '.artifact-chip',
+      steps: [['a titled artifact', openArtifact(0)], ['an untitled artifact', openArtifact(1)], ['an artifact cut short', openArtifact(2)]] },
+    { name: 'the transcript-limit notice', ready: '#transcriptNotice:not([hidden])',
+      api: first(pleAs('p-th', { transcript: { used: 85, limit: 100, pct: 85, warn: true } }),
+        answer('POST', '/ples/p-th/message', 403, { error: 'Transcript limit reached.', code: 'transcript_limit_reached', used: 100, limit: 100 })),
+      steps: [['the limit reached', async (page) => { await page.fill('#input', 'ควรตรวจอะไรต่อ'); await page.click('#sendBtn'); await shown(page, '#messages .msg-system'); }]] },
+  ],
+  'invite.html': [
+    { name: 'accepting by password', ready: '#acceptCard',
+      api: ((req, res, p) => {
+        if (req.method !== 'POST' || p !== '/auth/invite/t/accept') return false;
+        if (req.body && req.body.otp) json(res, 201, { access_token: 'conventions', user: { ...TH_USER } });
+        else json(res, 202, { status: 'otp_sent', email: 'invitee@conventions.test' });
+        return true;
+      }),
+      steps: [
+        ['the OTP card', async (page) => { await page.fill('#th', 'สมศรี ใจดี'); await page.fill('#en', 'Somsri Jaidee'); await page.fill('#password', 'secret-password-1'); await page.click('#passwordBtn'); await shown(page, '#otpCard'); }],
+        ['an empty code', async (page) => { await page.click('#verifyBtn'); await shown(page, '#otpErr'); }],
+        ['joined', async (page) => { await page.fill('#otp', '123456'); await page.click('#verifyBtn'); await shown(page, '#doneCard'); }],
+      ] },
+    { name: 'an expired invitation', api: answer('GET', '/auth/invite/t', 410, { error: 'This invite has expired.' }), ready: '#invalidCard' },
+    { name: 'an unknown invitation', api: answer('GET', '/auth/invite/t', 404, { error: 'Invite not found.' }), ready: '#invalidCard' },
+    { name: 'a link with no code', path: '/invite', ready: '#invalidCard' },
+  ],
+  'reset.html': [
+    { name: 'reset not set up', prepare: supabase(false), ready: '#invalidCard' },
+    { name: 'an invalid link', prepare: supabase(true), ready: '#invalidCard' },
+    { name: 'a good link', prepare: supabase(true), path: '/reset' + GOOD, ready: '#formCard',
+      steps: [
+        ['a short password', async (page) => { await page.click('#saveBtn'); await shown(page, '#formErr'); }],
+        ['passwords that differ', async (page) => { await page.fill('#password', 'secret-password-1'); await page.fill('#confirm', 'secret-password-2'); await page.click('#saveBtn'); await shown(page, '#formErr'); }],
+        ['success', async (page) => { await page.fill('#confirm', 'secret-password-1'); await page.click('#saveBtn'); await shown(page, '#successCard'); }],
+      ] },
+  ],
+  'forgot.html': [
+    { name: 'asking for a link', ready: '#formCard',
+      steps: [
+        ['no email', async (page) => { await page.click('#sendBtn'); await shown(page, '#formErr'); }],
+        ['sent', async (page) => { await page.fill('#email', 'a@conventions.test'); await page.click('#sendBtn'); await shown(page, '#successCard'); }],
+      ] },
+  ],
+  'auth/callback.html': [
+    { name: 'Google not set up', prepare: supabase(false), ready: '#errorCard' },
+    { name: 'the error step (not this tab\'s sign-in)', prepare: supabase(true), ready: '#errorCard' },
+    { name: 'the error step (no Google session)', prepare: googleReturn, path: '/auth/callback#flow=f1', ready: '#errorCard' },
+    { name: 'the error step (a refused sign-in)', prepare: googleReturn, path: '/auth/callback' + GOOD + '&flow=f1', ready: '#errorCard',
+      api: answer('POST', '/auth/oauth/google/complete', 500, { error: 'Zebra.' }) },
+    { name: 'the council step', prepare: googleReturn, path: '/auth/callback' + GOOD + '&flow=f1', ready: '#councilCard',
+      api: first(answer('POST', '/auth/oauth/google/complete', 400, { error: 'Pick your professional council.', code: 'council_required' }),
+        answer('GET', '/auth/specialties', 200, [{ id: 's1', name_th: 'อายุรศาสตร์', name_en: 'Internal Medicine' }])),
+      steps: [
+        ['no council chosen', async (page) => { await page.click('#councilBtn'); await shown(page, '#councilErr'); }],
+        ['a medical council, no level chosen', async (page) => { await page.selectOption('#council', 'c1'); await shown(page, '#specialtyGroup'); await page.click('#councilBtn'); await shown(page, '#councilErr'); }],
+      ] },
+  ],
+  'identity.html': [
+    { name: 'never submitted', api: answer('GET', '/auth/identity/status', 200, { status: 'none' }), ready: '#idForm',
+      steps: [
+        ['a wrong national ID', async (page) => { await page.fill('#national_id', '1234567890123'); await page.fill('#license_number', '12345'); await page.click('#saveBtn'); await shown(page, '#formMsg'); }],
+        ['no licence number', async (page) => { await page.fill('#national_id', nationalId()); await page.fill('#license_number', ' '); await page.click('#saveBtn'); await shown(page, '#formMsg'); }],
+      ] },
+    { name: 'waiting for review', api: answer('GET', '/auth/identity/status', 200, { status: 'pending', license_number: '12345' }), ready: '#statusCard .status-band' },
+    { name: 'verified', api: answer('GET', '/auth/identity/status', 200, { status: 'verified', license_number: '12345' }), ready: '#statusCard .status-band' },
+  ],
+  'payment.html': [
+    { name: 'nothing saved yet', ready: '#payForm',
+      api: first(answer('GET', '/auth/payment-info', 200, { payment_info: null }), answer('POST', '/auth/payment-info', 200, { ok: true })),
+      steps: [
+        ['no account name', async (page) => { await page.fill('#account_name', ' '); await page.click('#saveBtn'); await shown(page, '#formMsg'); }],
+        ['no account number', async (page) => { await page.fill('#account_name', 'สมศรี ใจดี'); await page.click('#saveBtn'); await shown(page, '#formMsg'); }],
+        ['saved', async (page) => { await page.fill('#promptpay', '0812345678'); await page.click('#saveBtn'); await shown(page, '#savedNote'); }],
+      ] },
+  ],
+  'ple-result.html': [
+    { name: 'the conversation opened', ready: '.score-display', steps: [['opened', async (page) => { await page.locator('#content details > summary').first().click(); await settle(); }]] },
+    { name: 'credit awarded', api: answer('GET', '/ples/p-eval/evaluation', 200, { ...EVALUATION, credit: { ...CREDIT, enabled: true } }), ready: '.score-display' },
+    { name: 'credit as a preview', api: answer('GET', '/ples/p-eval/evaluation', 200, { ...EVALUATION, credit: { ...CREDIT, enabled: false } }), ready: '.score-display' },
+    { name: 'passed, queued for scoring', path: '/ple-result?id=p-pass', ready: '#content .status-band',
+      api: answer('GET', '/ples/p-pass/evaluation', 202, { status: 'pending', phase: 'queued', queue: { position: 2, eta_s: 120 } }) },
+    { name: 'passed, being scored', path: '/ple-result?id=p-pass', ready: '#content .status-band',
+      api: answer('GET', '/ples/p-pass/evaluation', 202, { status: 'pending', phase: 'scoring' }) },
+    { name: 'passed, no phase sent', path: '/ple-result?id=p-pass', ready: '#content .status-band',
+      api: answer('GET', '/ples/p-pass/evaluation', 202, { status: 'pending' }) },
+    { name: 'being screened', path: '/ple-result?id=p-ended', ready: '#content .status-band',
+      api: answer('GET', '/ples/p-ended/evaluation', 202, { status: 'pending', phase: 'screening' }) },
+    { name: 'held for the calibration round', path: '/ple-result?id=p-pass', ready: '#content .status-band',
+      api: answer('GET', '/ples/p-pass/evaluation', 202, { status: 'reveal_locked' }) },
+    { name: 'held until the expert review', path: '/ple-result?id=p-pass', ready: '#content .status-band',
+      api: answer('GET', '/ples/p-pass/evaluation', 202, { status: 'pending_review' }) },
+    { name: 'under review (qualities not met)', path: '/ple-result?id=p-pass', ready: '#content .status-band',
+      api: pleAs('p-pass', { status: 'ple_flag_t2', c4_pass: true, c5_pass: false, c6_pass: true, c1_pass: true, c2_pass: false, c3_pass: true }) },
+    { name: 'no conversation to assess', path: '/ple-result?id=p-pass', ready: '#content .status-band',
+      api: pleAs('p-pass', { status: 'ple_fail_t1' }) },
+    { name: 'an unknown episode', path: '/ple-result?id=nope', ready: '#content .card' },
+  ],
+  'acceptability.html': [
+    { name: 'answered', ready: '#saveBtn', steps: [['sent', async (page) => { await page.click('#saveBtn'); await shown(page, '#content .status-band'); }]] },
+    { name: 'declined', ready: '#skipBtn', steps: [['sent', async (page) => { await page.click('#skipBtn'); await shown(page, '#content .status-band'); }]] },
+    { name: 'answered before', api: answer('GET', '/ples/acceptability', 200, { ...SURVEY_ANSWER, response: { skipped: false } }), ready: '#content .status-band' },
+    { name: 'not open yet', api: answer('GET', '/ples/acceptability', 200, { ...SURVEY_ANSWER, eligible: false, response: null }), ready: '#content > p.sub' },
+  ],
+};
+// A variant's page, opened and on its state.
+async function openVariant(portal, pg, v, lang) {
+  languageApi(portal, { over: v.api || null });
+  const page = await openIn(portal, { ...pg, path: v.path || pg.path, ready: null }, lang, { prepare: v.prepare || null });
+  await shown(page, v.ready);
+  await settle();
+  return page;
+}
 
 // ple-new.html only redirects: with scripts on and with scripts off the reader is on /dashboard at once (which
 // the scan reads as its own page), so nothing of ple-new itself is ever on screen to scan. What is checked is
@@ -270,6 +447,16 @@ async function scanPage(portal, pg, lang) {
   }
   if (await page.locator('script[src$="/js/ui.js"]').count()) for (const o of await sharedScriptCopy(page, lang)) found.push(o);
   await page.context().close();
+  const more = (list, state) => { for (const o of list) if (!found.some((f) => f.selector === o.selector && f.text === o.text)) found.push({ ...o, state }); };
+  for (const v of VARIANTS[pg.file] || []) {
+    try {
+      const at = await openVariant(portal, pg, v, lang);
+      more(await scanLanguage(at, lang), v.name);
+      for (const [name, enter] of v.steps || []) { await enter(at); more(await scanLanguage(at, lang), `${v.name}: ${name}`); }
+    } catch (e) { found.push({ selector: 'page', text: e.message.split('\n')[0], why: 'the state could not be reached', state: v.name }); }
+    for (const ctx of portal.browser.contexts()) await ctx.close();
+  }
+  languageApi(portal);
   if (pg.file === 'dashboard.html') {
     languageApi(portal, { me: { consented_at: null } });
     const first = await openIn(portal, pg, lang, { user: NO_CONSENT });
@@ -359,14 +546,18 @@ function glossUsers() {
 
 // ---- the product's own terms in English ----
 // A PLE is "PLE" or "Professional Learning Episode" in English, never "learning episode"; and a control says
-// what its Thai says (the chat's "จบและส่ง" ends and submits).
+// what its Thai says (the chat's "จบและส่ง" ends and submits). The one exception is the approved wording of a
+// protected line, which is kept byte for byte (physician-ui/protected-text.json): the sentence itself, whole,
+// is taken out of a source line before the line is read.
+const OLD_TERM = /(?<!Professional )[Ll]earning episode/;
+const PROTECTED_OLD_TERM = [...LINES.values()].map((l) => l.en).filter((en) => en && OLD_TERM.test(en));
 function termFaults() {
   const bad = [];
   for (const rel of [...readdirSync(join(PUBLIC, 'js')).map((f) => `js/${f}`), ...readdirSync(PUBLIC)]) {
     if (!/\.(js|html)$/.test(rel) || BOOTH_FILE.test(rel) || rel === 'js/ui.js' || rel === 'manual.html') continue;
     readFileSync(join(PUBLIC, rel), 'utf8').split('\n').forEach((line, i) => {
       if (/^\s*(\/\/|\*|<!--)/.test(line)) return;
-      if (/(?<!Professional )[Ll]earning episode/.test(line)) bad.push(`${rel}:${i + 1}: "learning episode" for a PLE`);
+      if (OLD_TERM.test(PROTECTED_OLD_TERM.reduce((rest, en) => rest.split(en).join(''), line))) bad.push(`${rel}:${i + 1}: "learning episode" for a PLE`);
     });
   }
   const end = /id="endBtn"[^>]*>(.*?)<\/button>/s.exec(readFileSync(join(PUBLIC, 'ple-chat.html'), 'utf8'));
@@ -382,6 +573,10 @@ function termFaults() {
 // Thai one. The line shown must be in the page's language, must not be the server's sentence, must not sit
 // under data-content, and (unless it is a toast, which goes away) must follow a live language switch.
 const UNSEEN = { en: 'Zebra quota exploded in the flux capacitor.', th: 'ม้าลายโควตาระเบิดในตัวเก็บประจุ' };
+// The maintenance window (backend/src/lib/maintenance.js): a 503 with no code on every route. Wherever it
+// lands, the line says so, and not the page's own guess at a cause ("wrong password", "the trial is busy").
+const { MAINTENANCE_MESSAGE } = createRequire(import.meta.url)(join(PUBLIC, '..', '..', 'backend', 'src', 'lib', 'maintenance.js'));
+const MAINTENANCE_LINE = { th: 'ระบบปิดปรับปรุงชั่วคราว กรุณากลับมาใหม่ภายหลัง', en: 'CLICS is closed for maintenance. Please come back later.' };
 const nationalId = () => { const d = [1, 1, 0, 1, 7, 0, 0, 2, 0, 7, 0, 3]; return d.join('') + ((11 - (d.reduce((sum, n, i) => sum + n * (13 - i), 0) % 11)) % 10); };
 const REFUSAL_SITES = [
   { name: 'sign in', file: 'login.html', method: 'POST', path: '/auth/login', line: '#error',
@@ -423,12 +618,17 @@ const REFUSAL_SITES = [
   { name: 'a guest turn after the session ended', file: 'guest-chat.html', method: 'POST', path: '/guest/message', line: '#hint', unseenStatus: 403,
     known: { status: 403, body: { error: 'Guest session ended (max 2 prompts). Request an account to continue.', reason: 'ended' } },
     act: async (page) => { await page.fill('#input', 'ไข้สูง ควรทำอย่างไร'); await page.click('#sendBtn'); } },
+  { name: 'start a guest session', file: 'guest-chat.html', method: 'POST', path: '/guest/start', line: '#messages .msg-system:last-of-type',
+    known: { status: 429, body: { error: 'Too many requests — slow down.' } },
+    act: async () => {} },
 ];
 const refusalCases = (site) => [
   ['a known refusal', site.known],
   ['an unseen English sentence', { status: site.unseenStatus || 500, body: { error: UNSEEN.en } }],
   ['an unseen Thai sentence', { status: site.unseenStatus || 500, body: { error: UNSEEN.th } }],
   ['a validation object', { status: site.unseenStatus || 400, body: { error: { formErrors: [], fieldErrors: { zebra_field: ['Zebra is required'] } } } }],
+  // (not where the site is one status's own branch: a 503 does not reach it)
+  ...(site.unseenStatus ? [] : [['the maintenance window', { status: 503, body: { error: MAINTENANCE_MESSAGE, maintenance: true }, line: MAINTENANCE_LINE }]]),
 ];
 // The line a refusal put on screen, as it shows.
 const readLine = (page, selector) => page.evaluate((selector) => {
@@ -444,6 +644,7 @@ function lineFaults(got, lang, answer) {
   const sent = typeof answer.body.error === 'string' ? answer.body.error : 'zebra_field';
   if (got.all.includes(sent) || /zebra/i.test(got.all) || got.all.includes(UNSEEN.th)) faults.push(`shows what the server sent: "${got.text.slice(0, 60)}"`);
   if (lang === 'en' ? THAI_RE.test(got.text) : !THAI_RE.test(got.text) || !!DETECT.inText(got.text)) faults.push(`its line is not in the page's language (${lang}): "${got.text.slice(0, 60)}"`);
+  if (answer.line && !got.text.includes(answer.line[lang])) faults.push(`its line reads "${got.text.slice(0, 60)}", expected "${answer.line[lang]}"`);
   return faults;
 }
 async function scanRefusals(portal) {
@@ -572,7 +773,7 @@ export default {
     // What the server said, at each place a page shows a refusal, and after a live switch.
     const refusals = await scanRefusals(portal);
     for (const r of refusals) console.log(`    ${r}`);
-    console.log(`  ${refusals.length ? 'FAIL' : 'ok  '} refusals: ${REFUSAL_SITES.length} places x ${LANGS.length} languages x 4 answers, ${refusals.length} fault(s)`);
+    console.log(`  ${refusals.length ? 'FAIL' : 'ok  '} refusals: ${REFUSAL_SITES.length} places x ${LANGS.length} languages x 4 answers and the maintenance window, ${refusals.length} fault(s)`);
     const faults = [...(bad.length ? [`${bad.length} page(s) show two languages or the wrong one: ${bad.join(', ')}`] : []),
       ...(glosses.length ? [`.bi-en is still used in ${glosses.join(', ')}`] : []),
       ...(said.length ? [`a response's own sentence is shown in ${said.join(', ')}`] : []),
@@ -735,42 +936,56 @@ export default {
     if (bad.length) fail(`<html lang> or the tab title does not follow the choice on ${new Set(bad.map((b) => b.split(' ')[0])).size} page(s): ${bad[0]}`);
   },
 
-  // The same message, sent with the interface in Thai and in English, is the same request.
+  // The same message, sent with the interface in Thai and in English, is the same request: from a PLE and from
+  // the guest trial.
   'portal-language/reply-language-independent': async ({ portal }) => {
-    const chat = pages().find((p) => p.file === 'ple-chat.html');
-    const sent = {};
-    for (const lang of LANGS) {
-      languageApi(portal, { over: (req, res, path) => {
-        if (path === '/ples/p-th/message' && req.method === 'POST') { json(res, 200, { content: 'รับทราบ', refs: [], socratic_question: null, message_id: 'm9', turn_count: 3, token_count: 0 }); return true; }
-      } });
-      const page = await openIn(portal, chat, lang);
-      if (await page.evaluate(() => document.documentElement.lang) !== lang) fail(`the chat opened in ${lang === 'en' ? 'Thai' : 'English'} when ${lang} was stored`);
-      const request = page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/message'));
-      await page.fill('#input', 'What would you check first? ผู้ป่วยมีไข้');
-      await page.click('#sendBtn');
-      const r = await request;
-      const u = new URL(r.url());
-      const body = r.postDataJSON();
-      // The turn's key is random by design; that it is there is what must match.
-      if (typeof body.client_turn_id === 'string') body.client_turn_id = '<key>';
-      sent[lang] = { path: u.pathname, query: u.search, body, headers: await r.allHeaders() };
-      await page.context().close();
-    }
-    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-    if (sent.th.path !== sent.en.path || sent.th.query !== sent.en.query) fail(`the turn goes to ${sent.th.path}${sent.th.query} in Thai and ${sent.en.path}${sent.en.query} in English`);
-    if (!same(sent.th.body, sent.en.body)) fail(`the turn's body differs with the interface language: ${JSON.stringify(sent.th.body)} in Thai, ${JSON.stringify(sent.en.body)} in English`);
-    const names = [...new Set([...Object.keys(sent.th.headers), ...Object.keys(sent.en.headers)])];
-    const differ = names.filter((n) => sent.th.headers[n] !== sent.en.headers[n]);
-    if (differ.length) fail(`the turn's headers differ with the interface language: ${differ.join(', ')}`);
-    for (const [where, text] of [['query', sent.en.query], ['headers', JSON.stringify(sent.en.headers)], ['body', JSON.stringify(Object.keys(sent.en.body))]]) {
-      if (/clics_lang|interface|ui_lang|locale/i.test(text)) fail(`the turn's ${where} names the interface language: ${text}`);
+    for (const [file, endpoint] of [['ple-chat.html', '/ples/p-th/message'], ['guest-chat.html', '/guest/message']]) {
+      const chat = pages().find((p) => p.file === file);
+      const sent = {};
+      for (const lang of LANGS) {
+        languageApi(portal, { over: (req, res, path) => {
+          if (path === '/ples/p-th/message' && req.method === 'POST') { json(res, 200, { content: 'รับทราบ', refs: [], socratic_question: null, message_id: 'm9', turn_count: 3, token_count: 0 }); return true; }
+          if (path === '/guest/message' && req.method === 'POST') { json(res, 200, { content: 'รับทราบ', refs: [], socratic_question: null, prompts_remaining: 1, session_ended: false }); return true; }
+        } });
+        const page = await openIn(portal, chat, lang);
+        if (await page.evaluate(() => document.documentElement.lang) !== lang) fail(`${chat.path} opened in ${lang === 'en' ? 'Thai' : 'English'} when ${lang} was stored`);
+        const request = page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname.endsWith(endpoint));
+        await page.locator('#input:not([disabled])').waitFor({ timeout: 8000 });
+        await page.fill('#input', 'What would you check first? ผู้ป่วยมีไข้');
+        await page.click('#sendBtn');
+        const r = await request;
+        const u = new URL(r.url());
+        const body = r.postDataJSON();
+        // The turn's key is random by design; that it is there is what must match.
+        if (typeof body.client_turn_id === 'string') body.client_turn_id = '<key>';
+        sent[lang] = { path: u.pathname, query: u.search, body, headers: await r.allHeaders() };
+        await page.context().close();
+      }
+      const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+      if (sent.th.path !== sent.en.path || sent.th.query !== sent.en.query) fail(`${chat.path}: the turn goes to ${sent.th.path}${sent.th.query} in Thai and ${sent.en.path}${sent.en.query} in English`);
+      if (!same(sent.th.body, sent.en.body)) fail(`${chat.path}: the turn's body differs with the interface language: ${JSON.stringify(sent.th.body)} in Thai, ${JSON.stringify(sent.en.body)} in English`);
+      const names = [...new Set([...Object.keys(sent.th.headers), ...Object.keys(sent.en.headers)])];
+      const differ = names.filter((n) => sent.th.headers[n] !== sent.en.headers[n]);
+      if (differ.length) fail(`${chat.path}: the turn's headers differ with the interface language: ${differ.join(', ')}`);
+      for (const [where, text] of [['query', sent.en.query], ['headers', JSON.stringify(sent.en.headers)], ['body', JSON.stringify(Object.keys(sent.en.body))]]) {
+        if (/clics_lang|interface|ui_lang|locale/i.test(text)) fail(`${chat.path}: the turn's ${where} names the interface language: ${text}`);
+      }
     }
   },
 
-  // Protected text: marked fail-closed, and shown in each language exactly as the list holds it.
+  // Protected text: the list is the one generated from master (its sha256 is pinned here, and where the commit
+  // is in the clone the list is generated again and compared), every marked line is a line of it, and every
+  // line of it is shown, in each language, exactly as the list holds it: on the page as it opens, or in the
+  // state that shows it (the questionnaire after it is sent, declined, answered before, or not yet open).
   'portal-language/protected-text': async ({ portal }) => {
     languageApi(portal);
     const bad = [];
+    const sum = PROTECTED_TEXT.digest(PROTECTED);
+    if (sum !== PROTECTED_SHA256) bad.push(`physician-ui/protected-text.json is not the list generated from ${PROTECTED_TEXT.MASTER} (sha256 ${sum.slice(0, 12)}, expected ${PROTECTED_SHA256.slice(0, 12)}): a line is never edited by hand, regenerate it with node scripts/conventions/protected-text.mjs`);
+    if (PROTECTED_TEXT.masterHere()) {
+      try { for (const d of PROTECTED_TEXT.differences(JSON.parse(PROTECTED_TEXT.generate()), PROTECTED)) bad.push(`the list against ${PROTECTED_TEXT.MASTER}: ${d}`); }
+      catch (e) { bad.push(`the list could not be generated from ${PROTECTED_TEXT.MASTER}: ${e.message.split('\n')[0]}`); }
+    } else console.log(`    commit ${PROTECTED_TEXT.MASTER} is not in this clone: the list was held to its pinned sha256 only`);
     const items = PROTECTED.texts.find((t) => t.id === 'acceptability').lines.filter((l) => l.id.startsWith('acceptability/item-'));
     if (items.length !== SURVEY.ITEMS.length) bad.push(`the list holds ${items.length} survey items, the backend ${SURVEY.ITEMS.length}`);
     for (const it of SURVEY.ITEMS) {
@@ -788,33 +1003,41 @@ export default {
       const texts = PROTECTED.texts.filter((t) => t.page === pageOf(pg));
       for (const lang of texts.length ? LANGS : ['th']) {
         const consent = texts.some((t) => t.id === 'consent');
-        if (consent) languageApi(portal, { me: { consented_at: null } });
-        let page;
+        const seen = new Set();   // the lines shown, in any state, in this language
+        // One state of the page: what is marked there is a line of this page, and reads as the list has it.
+        const view = async (page, state) => {
+          const where = `${pg.path} [${lang}]${state ? ' ' + state : ''}`;
+          const marked = await read(page);
+          for (const m of marked) {
+            const line = LINES.get(m.id);
+            const want = line && (lang === 'en' ? (line.en ?? line.th) : (line.th ?? line.en));
+            if (!line) bad.push(`${where}: data-protected="${m.id}" is not a line of physician-ui/protected-text.json`);
+            else if (line.page !== pageOf(pg)) bad.push(`${where}: line ${m.id} belongs to ${line.page}`);
+            else if (m.shown && m.text !== want) bad.push(`${where}: line ${m.id} shows ${JSON.stringify(m.text)}, the list has ${JSON.stringify(want)}`);
+            else if (!m.shown && m.text !== line.th && m.text !== line.en) bad.push(`${where}: the hidden half of ${m.id} is ${JSON.stringify(m.text)}, not the list's wording`);
+            else if (m.shown) seen.add(m.id);
+          }
+        };
         try {
-          page = await openIn(portal, pg, lang, consent ? { user: NO_CONSENT } : {});
+          if (consent) languageApi(portal, { me: { consented_at: null } });
+          const page = await openIn(portal, pg, lang, consent ? { user: NO_CONSENT } : {});
           if (consent) await page.locator('#consentBtn').waitFor();
-        } catch (e) { bad.push(`${pg.path} [${lang}]: ${e.message.split('\n')[0]}`); for (const ctx of portal.browser.contexts()) await ctx.close(); continue; }
-        const marked = await read(page);
-        for (const m of marked) {
-          const line = LINES.get(m.id);
-          if (!line) bad.push(`${pg.path}: data-protected="${m.id}" is not a line of physician-ui/protected-text.json`);
-          else if (line.page !== pageOf(pg)) bad.push(`${pg.path}: line ${m.id} belongs to ${line.page}`);
-        }
-        for (const t of texts) for (const line of t.lines) {
-          const els = marked.filter((m) => m.id === line.id);
-          const want = lang === 'en' ? (line.en ?? line.th) : (line.th ?? line.en);
-          if (!els.length) { bad.push(`${pg.path} [${lang}]: line ${line.id} is not on the page`); continue; }
-          const shown = els.filter((m) => m.shown);
-          if (!shown.length) bad.push(`${pg.path} [${lang}]: line ${line.id} is not shown`);
-          for (const m of shown) if (m.text !== want) bad.push(`${pg.path} [${lang}]: line ${line.id} shows ${JSON.stringify(m.text)}, the list has ${JSON.stringify(want)}`);
-          for (const m of els.filter((x) => !x.shown)) if (m.text !== line.th && m.text !== line.en) bad.push(`${pg.path} [${lang}]: the hidden half of ${line.id} is ${JSON.stringify(m.text)}, not the list's wording`);
-        }
-        if (texts.some((t) => t.id === 'acceptability')) {
-          // The answer labels, at the text floors in this language (master: 13.6px Thai, about 11.4px English).
-          try { await assertTextFloor(page.locator('#content label:has(input[type=radio])')); } catch (e) { bad.push(`${pg.path} [${lang}]: ${e.message.split('; ')[0]}`); }
-        }
-        await page.context().close();
-        if (consent) languageApi(portal);
+          await view(page, '');
+          if (texts.some((t) => t.id === 'acceptability')) {
+            // The answer labels, at the text floors in this language (master: 13.6px Thai, about 11.4px English).
+            try { await assertTextFloor(page.locator('#content label:has(input[type=radio])')); } catch (e) { bad.push(`${pg.path} [${lang}]: ${e.message.split('; ')[0]}`); }
+          }
+          await page.context().close();
+          for (const v of texts.length ? VARIANTS[pg.file] || [] : []) {
+            const at = await openVariant(portal, pg, v, lang);
+            await view(at, `(${v.name})`);
+            for (const [name, enter] of v.steps || []) { await enter(at); await view(at, `(${v.name}: ${name})`); }
+            await at.context().close();
+          }
+        } catch (e) { bad.push(`${pg.path} [${lang}]: ${e.message.split('\n')[0]}`); }
+        for (const ctx of portal.browser.contexts()) await ctx.close();
+        languageApi(portal);
+        for (const t of texts) for (const line of t.lines) if (!seen.has(line.id)) bad.push(`${pg.path} [${lang}]: line ${line.id} is not shown, on the page or in any of its states`);
       }
     }
     for (const b of bad) console.log('    ' + b);

@@ -17,8 +17,13 @@
  *   ไทย<span class="bi-en">English</span> the text before the gloss, and the gloss
  *   { th, en }                           a table in a script: read as data
  *   <span data-lang="th">…</span><span data-lang="en">…</span>   the two spans
+ *   ไทย <span style="…">/ English</span>   a page heading: the text before the span, and the span's after its "/"
+ *
+ * checks/portal-language.mjs pins digest() of the list, so the list and a page cannot be edited together
+ * unseen: a deliberate change to the approved wording changes that constant too.
  */
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
@@ -54,6 +59,18 @@ function splitGloss(html, what) {
   if (!m) die(`${what}: no .bi-en gloss in "${html}"`);
   return { th: text(m[1]).trim(), en: text(m[2]).trim() };
 }
+// A page's eyebrow ("ไทย · English") and its heading (ไทย <span>/ English</span>), in its <header class="page-intro">.
+function pageHead(page, id, what) {
+  const head = one(page, /<header class="page-intro">([\s\S]*?)<\/header>/, `${what} header`)[1];
+  const h1 = one(head, /<h1>([^<]*)<span[^>]*>\/ ([^<]*)<\/span><\/h1>/, `${what} heading`);
+  return [
+    { id: `${id}/eyebrow`, ...splitAt(text(one(head, /<p class="eyebrow">(.*?)<\/p>/, `${what} eyebrow`)[1]), ' · ', `${what} eyebrow`) },
+    { id: `${id}/heading`, th: text(h1[1]).trim(), en: text(h1[2]).trim() },
+  ];
+}
+// A button's label, ไทย<span class="bi-en">English</span>.
+const button = (page, id, what) => splitGloss(one(page, new RegExp(`<button [^>]*id="${id}"[^>]*>(.*?)</button>`), what)[1], what);
+
 // A `const NAME = [ ... ];` table of plain literals, read as data.
 function table(source, name) {
   const m = one(source, new RegExp(`const ${name} = (\\[[\\s\\S]*?\\n\\s*\\]);`), `table ${name}`);
@@ -131,20 +148,33 @@ function privacy() {
 function acceptability() {
   const page = show('physician-ui/public/acceptability.html');
   const lib = show('backend/src/lib/acceptability.js');
-  const lines = [];
+  const lines = pageHead(page, 'acceptability', 'survey');
   lines.push({ id: 'acceptability/intro', ...splitAt(text(one(page, /<header class="page-intro">[\s\S]*?<p class="sub">(.*?)<\/p>/, 'survey intro')[1]), ' / ', 'survey intro') });
   for (const it of table(lib, 'ITEMS')) lines.push({ id: `acceptability/item-${it.key}`, th: it.th, en: it.en });
   for (const a of table(page, 'ANCHORS')) lines.push({ id: `acceptability/anchor-${a.v}`, th: a.th, en: a.en });
   lines.push({ id: 'acceptability/comments', ...splitGloss(one(page, /<label for="comments">(.*?)<\/label>/, 'survey comments label')[1], 'survey comments label') });
+  lines.push({ id: 'acceptability/submit', ...button(page, 'saveBtn', 'survey submit button') });
+  lines.push({ id: 'acceptability/decline', ...button(page, 'skipBtn', 'survey decline button') });
   lines.push({ id: 'acceptability/note', ...splitAt(text(one(page, /<p class="note"[^>]*>(.*?)<\/p>/, 'survey note')[1]), ' / ', 'survey note') });
+  // What the page says once the survey is answered or declined, was answered before, or is not open yet.
+  const bands = [...page.matchAll(/<div class="status-band is-pass"[^>]*>\$\{icon\('checkCircle', 24\)\}<span>(.*?<span class="bi-en">.*?<\/span>)<\/span><\/div>/g)];
+  if (bands.length !== 2) die(`survey: expected 2 status bands, found ${bands.length}`);
+  lines.push({ id: 'acceptability/thanks', ...splitGloss(bands[0][1], 'survey thank-you') });
+  const recorded = one(page, /\$\{skipped \? '([^']*)' : '([^']*)'\}/, 'survey recorded lines');
+  lines.push({ id: 'acceptability/recorded-declined', ...splitAt(recorded[1], ' / ', 'survey declined line') });
+  lines.push({ id: 'acceptability/recorded-answered', ...splitAt(recorded[2], ' / ', 'survey answered line') });
+  lines.push({ id: 'acceptability/already-answered', ...splitGloss(bands[1][1], 'survey already-answered') });
+  lines.push({ id: 'acceptability/eligibility', ...splitAt(text(one(page, /if \(!d\.eligible\) \{\s*content\.innerHTML =\s*`<p class="sub" style="margin:0">(.*?)<\/p>`/, 'survey eligibility line')[1]), ' / ', 'survey eligibility line') });
   return { id: 'acceptability', page: '/acceptability', source: 'physician-ui/public/acceptability.html, backend/src/lib/acceptability.js', lines };
 }
 
 function reflection() {
   const page = show('physician-ui/public/ple-reflect.html');
-  const lines = [];
+  const lines = pageHead(page, 'reflection', 'reflection');
   lines.push({ id: 'reflection/intro', ...splitAt(text(one(page, /<header class="page-intro">[\s\S]*?<p class="sub">(.*?)<\/p>/, 'reflection intro')[1]), ' / ', 'reflection intro') });
   for (const p of table(page, 'PROMPTS')) lines.push({ id: `reflection/${p.key}`, th: p.th, en: p.en });
+  lines.push({ id: 'reflection/save', ...button(page, 'saveBtn', 'reflection save button') });
+  lines.push({ id: 'reflection/skip', ...button(page, 'skipBtn', 'reflection skip button') });
   lines.push({ id: 'reflection/note', ...splitAt(text(one(page, /<p class="note"[^>]*>(.*?)<\/p>/, 'reflection note')[1]), ' / ', 'reflection note') });
   return { id: 'reflection', page: '/ple-reflect', source: 'physician-ui/public/ple-reflect.html', lines };
 }
@@ -161,12 +191,20 @@ export function generate() {
   return JSON.stringify({ master: MASTER, texts }, null, 2) + '\n';
 }
 
-export function readList() {
-  return JSON.parse(readFileSync(LIST, 'utf8'));
+// The sha256 of what a list protects: its commit, and each text's id, page and lines (id, th, en), in order.
+// Spacing and key order of the file are not part of it.
+export function digest(list) {
+  const content = [list.master, (list.texts || []).map((t) => [t.id, t.page, (t.lines || []).map((l) => [l.id, l.th ?? null, l.en ?? null])])];
+  return createHash('sha256').update(JSON.stringify(content)).digest('hex');
+}
+
+// Is MASTER in the local history? (A shallow clone may not hold it.)
+export function masterHere() {
+  try { execFileSync('git', ['cat-file', '-e', `${MASTER}^{commit}`], { cwd: ROOT, stdio: 'ignore' }); return true; } catch { return false; }
 }
 
 // Where two lists differ, by line id.
-function differences(want, have) {
+export function differences(want, have) {
   const flat = (list) => new Map((list.texts || []).flatMap((t) => (t.lines || []).map((l) => [l.id, { ...l, page: t.page }])));
   const out = [];
   const [w, h] = [flat(want), flat(have)];
@@ -195,4 +233,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   writeFileSync(LIST, fresh);
   const list = JSON.parse(fresh);
   console.log(`protected-text: wrote ${list.texts.map((t) => `${t.id} ${t.lines.length}`).join(', ')} lines`);
+  console.log(`protected-text: sha256 ${digest(list)} (PROTECTED_SHA256 in scripts/conventions/checks/portal-language.mjs)`);
 }

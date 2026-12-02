@@ -8,12 +8,15 @@ const REQUEST_TIMEOUT_MS = 130000;
 // A sentence the backend or rimpl wrote (an error, a refusal, a status line) is interface text, not stored
 // data: it is never shown as it came and never marked data-content. serverCopy.line() turns an answer into
 // one line of copy, { th, en }, which the page renders as a pair so it follows a live language switch:
+//   0. the maintenance window's line, when the answer says `maintenance: true` (backend/src/lib/maintenance.js:
+//      a 503 with no code, on every route), whatever the page was doing
 //   1. the page's own line for the answer's code (`own`), when the page has one
 //   2. the line below for the code (backend routes/*.js and middleware/auth.js `code:` values)
 //   3. the line below for the exact sentence (their `error:` strings, and the rate limiters' in index.js)
 //   4. a validation object (zod's { formErrors, fieldErrors }): the page's validation line; its field names
 //      are not prose and are not shown
-//   5. anything else, in any language: the page's generic line
+//   5. anything else, in any language: the page's generic line. A generic line says what did not happen
+//      ("Could not save"), never why: the cause of an answer no table names is not known here.
 const SERVER_CODES = {
   network_error: { th: 'เครือข่ายขัดข้อง กรุณาลองใหม่', en: 'Network error — please try again.' },
   bad_response: { th: 'เซิร์ฟเวอร์ขัดข้องชั่วคราว กรุณาลองใหม่', en: 'Server error — please try again.' },
@@ -62,12 +65,14 @@ const serverCopy = {
   // The fallbacks a page may leave out.
   GENERIC: { th: 'เกิดข้อผิดพลาด กรุณาลองใหม่', en: 'Something went wrong. Please try again.' },
   VALIDATION: { th: 'กรุณาตรวจสอบข้อมูล', en: 'Please check what you entered.' },
+  MAINTENANCE: { th: 'ระบบปิดปรับปรุงชั่วคราว กรุณากลับมาใหม่ภายหลัง', en: 'CLICS is closed for maintenance. Please come back later.' },
   // res: the answer's body ({ error, code }), or null. opts: { own: { code: { th, en } }, validation: { th, en } }.
   // Returns { th, en, known }: `known` is false when the line is a fallback.
   line(res, generic, opts = {}) {
     const code = res && typeof res.code === 'string' ? res.code : null;
     const error = res ? res.error : null;
     const has = (table, key) => !!table && Object.prototype.hasOwnProperty.call(table, key);
+    if (res && res.maintenance === true) return { ...serverCopy.MAINTENANCE, known: true };
     if (code && has(opts.own, code)) return { ...opts.own[code], known: true };
     if (code && has(SERVER_CODES, code)) return { ...SERVER_CODES[code], known: true };
     if (typeof error === 'string' && has(SERVER_SENTENCES, error.trim())) return { ...SERVER_SENTENCES[error.trim()], known: true };

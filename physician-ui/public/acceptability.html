@@ -29,8 +29,8 @@
   <main id="main" tabindex="-1">
   <div class="container" style="max-width:680px">
     <header class="page-intro">
-      <p class="eyebrow"><span data-lang="th">แบบสอบถาม</span><span data-lang="en">Questionnaire</span></p>
-      <h1><span data-lang="th">ความคิดเห็นต่อระบบ</span><span data-lang="en">How was this for you?</span></h1>
+      <p class="eyebrow"><span data-lang="th" data-protected="acceptability/eyebrow">แบบสอบถาม</span><span data-lang="en" data-protected="acceptability/eyebrow">Questionnaire</span></p>
+      <h1><span data-lang="th" data-protected="acceptability/heading">ความคิดเห็นต่อระบบ</span><span data-lang="en" data-protected="acceptability/heading">How was this for you?</span></h1>
       <p class="sub"><span data-lang="th" data-protected="acceptability/intro">แบบสอบถามสั้น ๆ ครั้งเดียว ประมาณ 10 นาที เกี่ยวกับความยอมรับของระบบ ภาระเวลา และความเป็นส่วนตัว</span><span data-lang="en" data-protected="acceptability/intro">A short one-time questionnaire, about 10 minutes, on how acceptable the system was, the time it took, and how your data was handled.</span></p>
     </header>
 
@@ -57,7 +57,7 @@
     // A line of the instrument (physician-ui/protected-text.json): each language in its own half, both marked
     // with the line's id. The wording is never written here; it comes from the tables and the server.
     const line = (id, th, en) => `<span data-lang="th" data-protected="${id}">${esc(th)}</span><span data-lang="en" data-protected="${id}">${esc(en)}</span>`;
-    const BACK = `<a href="/dashboard" class="btn btn-ghost" style="display:inline-block;margin-top:1rem">← ${L('กลับหน้าเริ่มต้น', 'Back to start')}</a>`;
+    const BACK = `<a href="/dashboard" class="btn btn-ghost" style="display:inline-block;margin-top:1rem">← ${L('กลับหน้าเริ่มต้น', 'Back')}</a>`;
 
     // 1-5 anchors, spelled out rather than bare numbers: an unlabelled Likert scale measures how people read
     // the numbers as much as what they think.
@@ -72,7 +72,9 @@
     // The form's one error line, always a pair. What the server said is never shown as it came: js/api.js
     // (serverCopy) holds the line for each known answer, and anything else reads as this page's own line.
     function showMsg(th, en) { const m = $('formMsg'); m.removeAttribute('data-content'); m.innerHTML = L(th, en); m.style.display = ''; }
-    function showRefusal(res, th, en) { const m = $('formMsg'); window.serverCopy.into(m, res, { th, en }, { own: { no_completed_ple: { th: 'แบบสอบถามนี้จะเปิดให้ตอบหลังจากท่านทำ Learning Episode เสร็จอย่างน้อยหนึ่งครั้ง', en: 'This opens once you have completed at least one PLE.' } } }); m.style.display = ''; }
+    // When the survey is not open yet: the instrument's own line, on the page and for the server's refusal alike.
+    const ELIGIBILITY = { th: 'แบบสอบถามนี้จะเปิดให้ตอบหลังจากท่านทำ Learning Episode เสร็จอย่างน้อยหนึ่งครั้ง', en: 'This opens once you have completed at least one learning episode.' };
+    function showRefusal(res, th, en) { const m = $('formMsg'); window.serverCopy.into(m, res, { th, en }, { own: { no_completed_ple: ELIGIBILITY } }); m.style.display = ''; }
 
     function render(d) {
       // The item wording comes from the server so the portal never holds a second copy that could
@@ -93,8 +95,8 @@
          <textarea id="comments" rows="4" maxlength="5000" style="width:100%"></textarea>
          <p id="formMsg" class="error-msg" role="alert" style="display:none"></p>
          <div style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin-top:.9rem">
-           <button type="button" class="btn btn-primary" id="saveBtn">${L('ส่งแบบสอบถาม', 'Submit')}</button>
-           <button type="button" class="btn btn-ghost" id="skipBtn">${L('ไม่ตอบแบบสอบถาม', 'Decline')}</button>
+           <button type="button" class="btn btn-primary" id="saveBtn">${line('acceptability/submit', 'ส่งแบบสอบถาม', 'Submit')}</button>
+           <button type="button" class="btn btn-ghost" id="skipBtn">${line('acceptability/decline', 'ไม่ตอบแบบสอบถาม', 'Decline')}</button>
          </div>
          <p class="note" style="margin-top:.9rem">${line('acceptability/note', 'การตอบเป็นไปโดยสมัครใจทั้งหมด ท่านข้ามข้อใดก็ได้ หรือไม่ตอบเลยก็ได้ โดยไม่มีผลต่อสิทธิ์ใด ๆ', 'Answering is entirely voluntary — skip any item, or decline altogether, with no effect on anything.')}</p>`;
 
@@ -118,8 +120,8 @@
           return;
         }
         content.innerHTML =
-          `<div class="status-band is-pass" style="margin-bottom:12px">${icon('checkCircle', 24)}<span>${L('ขอบคุณครับ/ค่ะ', 'Thank you')}</span></div>` +
-          `<p class="sub" style="margin:0">${skipped ? L('บันทึกไว้แล้วว่าท่านไม่ประสงค์ตอบ', 'Recorded that you would rather not answer.') : L('บันทึกคำตอบของท่านแล้ว', 'Your answers have been recorded.')}</p>` +
+          `<div class="status-band is-pass" style="margin-bottom:12px">${icon('checkCircle', 24)}<span>${line('acceptability/thanks', 'ขอบคุณครับ/ค่ะ', 'Thank you')}</span></div>` +
+          `<p class="sub" style="margin:0">${skipped ? line('acceptability/recorded-declined', 'บันทึกไว้แล้วว่าท่านไม่ประสงค์ตอบ', 'Recorded that you would rather not answer.') : line('acceptability/recorded-answered', 'บันทึกคำตอบของท่านแล้ว', 'Your answers have been recorded.')}</p>` +
           BACK;
       } catch {
         showMsg('ส่งไม่สำเร็จ กรุณาลองใหม่', 'Could not submit. Please try again.');
@@ -133,13 +135,13 @@
       if (!d || d.error) { content.innerHTML = `<p class="sub" style="margin:0">${L('โหลดไม่สำเร็จ', 'Could not load.')}</p>`; return; }
       if (d.response) {
         content.innerHTML =
-          `<div class="status-band is-pass">${icon('checkCircle', 24)}<span>${L('ตอบแบบสอบถามแล้ว', 'Already answered')}</span></div>` +
+          `<div class="status-band is-pass">${icon('checkCircle', 24)}<span>${line('acceptability/already-answered', 'ตอบแบบสอบถามแล้ว', 'Already answered')}</span></div>` +
           BACK;
         return;
       }
       if (!d.eligible) {
         content.innerHTML =
-          `<p class="sub" style="margin:0">${L('แบบสอบถามนี้จะเปิดให้ตอบหลังจากท่านทำ Learning Episode เสร็จอย่างน้อยหนึ่งครั้ง', 'This opens once you have completed at least one PLE.')}</p>` +
+          `<p class="sub" style="margin:0">${line('acceptability/eligibility', ELIGIBILITY.th, ELIGIBILITY.en)}</p>` +
           BACK;
         return;
       }

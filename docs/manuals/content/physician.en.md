@@ -181,7 +181,7 @@ Submitting closes the episode and sends it straight to assessment. You cannot co
 
 After submitting, you are taken to the reflection page. Take five to ten minutes over three questions: what you learned, what you are still unsure about, and how you will check or apply it.
 
-Press [[Save and submit]] or [[~ Skip]]
+Press [[Save & submit]] or [[~ Skip]]
 
 ::: warn "Skip" is a final submission, not a postponement
 Skipping closes the episode and sends it to assessment immediately. **You cannot return and fill it in later.**

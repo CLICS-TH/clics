@@ -20,8 +20,8 @@
   <main id="main" tabindex="-1">
   <div class="container" style="max-width:640px">
     <header class="page-intro">
-      <p class="eyebrow"><span data-lang="th">สะท้อนการเรียนรู้</span><span data-lang="en">Reflection</span></p>
-      <h1><span data-lang="th">ก่อนปิด Learning Episode</span><span data-lang="en">Before we close this episode</span></h1>
+      <p class="eyebrow"><span data-lang="th" data-protected="reflection/eyebrow">สะท้อนการเรียนรู้</span><span data-lang="en" data-protected="reflection/eyebrow">Reflection</span></p>
+      <h1><span data-lang="th" data-protected="reflection/heading">ก่อนปิด Learning Episode</span><span data-lang="en" data-protected="reflection/heading">Before we close this episode</span></h1>
       <p class="sub"><span data-lang="th" data-protected="reflection/intro">ใช้เวลาสัก 5–10 นาที บันทึกสิ่งที่ได้จากการสนทนาครั้งนี้ — เป็นส่วนหนึ่งของสิ่งที่ถูกประเมิน</span><span data-lang="en" data-protected="reflection/intro">Take 5–10 minutes to record what you took from this conversation. It forms part of what is assessed.</span></p>
     </header>
 
@@ -47,12 +47,14 @@
     const L = clicsLang.pair;
     // A line of the protected text (physician-ui/protected-text.json): each language in its own half, both
     // marked with the line's id.
-    const line = (id, th, en) => `<span data-lang="th" data-protected="${id}">${th}</span><span data-lang="en" data-protected="${id}">${en}</span>`;
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    const line = (id, th, en) => `<span data-lang="th" data-protected="${id}">${esc(th)}</span><span data-lang="en" data-protected="${id}">${esc(en)}</span>`;
     const NOT_FOUND = `<p class="sub" style="margin:0">${L('ไม่พบ session', 'Session not found.')}</p>`;
     // The form's one error line, always a pair. What the server said is never shown as it came: js/api.js
     // (serverCopy) holds the line for each known answer, and anything else reads as this page's own line.
+    // The page adds no sentence of its own for a refusal: every line here is one master showed.
     function showMsg(th, en) { const m = $('formMsg'); m.removeAttribute('data-content'); m.innerHTML = L(th, en); m.style.display = ''; }
-    function showRefusal(res, th, en) { const m = $('formMsg'); window.serverCopy.into(m, res, { th, en }, { own: { not_awaiting_reflection: { th: 'เซสชันนี้ไม่ได้รอการสะท้อนการเรียนรู้แล้ว', en: 'This session is no longer waiting for a reflection.' } } }); m.style.display = ''; }
+    function showRefusal(res, th, en) { const m = $('formMsg'); window.serverCopy.into(m, res, { th, en }); m.style.display = ''; }
 
     // The protocol's own three prompts (PLE Instruction Sheet §3): "จบด้วย reflection ว่าเรียนรู้อะไร
     // ความไม่แน่นอนอะไร และจะตรวจสอบ/นำไปใช้อย่างไร".
@@ -71,8 +73,8 @@
           <textarea id="${p.key}" rows="4" maxlength="5000" style="width:100%"></textarea>`).join('') +
         `<p id="formMsg" class="error-msg" role="alert" style="display:none"></p>
          <div style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin-top:.75rem">
-           <button type="button" class="btn btn-primary" id="saveBtn">${L('บันทึกและส่ง', 'Save and submit')}</button>
-           <button type="button" class="btn btn-ghost" id="skipBtn">${L('ข้ามขั้นตอนนี้', 'Skip')}</button>
+           <button type="button" class="btn btn-primary" id="saveBtn">${line('reflection/save', 'บันทึกและส่ง', 'Save & submit')}</button>
+           <button type="button" class="btn btn-ghost" id="skipBtn">${line('reflection/skip', 'ข้ามขั้นตอนนี้', 'Skip')}</button>
          </div>
          <p class="note" style="margin-top:.9rem">${line('reflection/note', 'การตอบเป็นไปโดยสมัครใจ ท่านข้ามได้โดยไม่มีผลใด ๆ แต่การสะท้อนคิดเป็นหนึ่งในเจ็ดด้านที่ถูกประเมิน', 'Answering is voluntary and skipping has no consequence — though reflective synthesis is one of the seven assessed domains.')}</p>`;
 

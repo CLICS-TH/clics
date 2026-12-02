@@ -46,13 +46,18 @@ function renderMessage(role, content, refs, socratic, opts) {
     div.innerHTML = pair(opts.notice[0], opts.notice[1]);
     spoken = pick(opts.notice[0], opts.notice[1]);
   } else {
-    div.setAttribute('data-content', '');
+    // The reply's text sits in its own element marked data-content (.msg-body), as in js/ple-chat.js: the
+    // bubble also holds the AI chip, which is interface text.
+    const body = document.createElement('div');
+    body.className = 'msg-body';
+    body.setAttribute('data-content', '');
+    div.appendChild(body);
     const main = (content || '').replace(/\n❓[^\n]*$/, '').trim();
     // AI output is untrusted HTML once marked.parse runs it. markdownFragment (js/ui.js) sanitises and hardens
     // it; null means the libs did not load, and then we fail SAFE to plain text.
     const mdFrag = markdownFragment(main);
-    if (mdFrag) div.appendChild(mdFrag); else div.textContent = main;
-    spoken = plainTextOf(div) + (socratic ? ' ' + socratic : '');
+    if (mdFrag) body.appendChild(mdFrag); else body.textContent = main;
+    spoken = plainTextOf(body) + (socratic ? ' ' + socratic : '');
     if (refs?.length) {
       const r = document.createElement('div');
       r.className = 'msg-refs';
@@ -61,6 +66,7 @@ function renderMessage(role, content, refs, socratic, opts) {
       refs.forEach((ref, i) => {
         if (i) r.append(' · ');
         const em = document.createElement('em');
+        em.setAttribute('data-content', '');
         em.textContent = ref.source ?? ref.title ?? ref;
         r.appendChild(em);
       });
@@ -71,6 +77,7 @@ function renderMessage(role, content, refs, socratic, opts) {
       sq.className = 'msg-socratic';
       sq.insertAdjacentHTML('beforeend', icon('help', 16));
       const sqt = document.createElement('span');
+      sqt.setAttribute('data-content', '');
       sqt.textContent = ' ' + socratic;
       sq.appendChild(sqt);
       div.appendChild(sq);
@@ -88,7 +95,7 @@ function renderMessage(role, content, refs, socratic, opts) {
   messagesEl.appendChild(div);
   messagesEl.scrollTop = messagesEl.scrollHeight;
   // Every assistant bubble here is new (the guest chat has no stored history): announce speaker + text only.
-  if (role !== 'physician') announceChat(opts.system ? pick('ระบบ', 'System') : aiSpeakerLabel(), spoken);
+  if (role !== 'physician') announceChat(opts.system ? pick('ระบบ', 'System') : aiSpeakerLabel(), spoken, opts.notice ? undefined : { content: true });
   return div;
 }
 
@@ -107,7 +114,7 @@ const GUEST_REFUSALS = {
 };
 // The line for a refused guest turn, as [th, en].
 function refusalNotice(body) {
-  const line = window.serverCopy.line(body ? { error: body.error, code: body.code || body.reason } : null,
+  const line = window.serverCopy.line(body ? { error: body.error, code: body.code || body.reason, maintenance: body.maintenance } : null,
     { th: 'เกิดข้อผิดพลาด กรุณาลองใหม่', en: 'Something went wrong. Please try again.' }, { own: GUEST_REFUSALS });
   return [line.th, line.en];
 }
@@ -148,7 +155,8 @@ async function start() {
   } else {
     // Don't dead-end with the send button stuck disabled and no session — tell the guest how to retry.
     const busy = res.status === 429 || res.status === 503;
-    renderMessage('assistant', '', null, null, { system: true, notice: busy
+    const closed = !!res.body && res.body.maintenance === true;
+    renderMessage('assistant', '', null, null, { system: true, notice: closed ? refusalNotice(res.body) : busy
       ? ['ระบบทดลองใช้งานไม่ว่างขณะนี้ กรุณารีเฟรชเพื่อลองใหม่', 'The trial is busy right now. Please refresh to try again.']
       : ['ไม่สามารถเริ่มเซสชันผู้เยี่ยมชมได้ กรุณารีเฟรช', 'Could not start a guest session. Please refresh to try again.'] });
   }

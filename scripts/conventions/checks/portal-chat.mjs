@@ -200,11 +200,11 @@ const lastNotice = async (page) => ((await page.locator('#messages .msg-system')
 
 // Every refusal POST /ples/:id/message can answer with (backend routes/ples.js: the route, replayKeyedTurn,
 // requireConsent; middleware/auth.js), as the server sends it. `own` is a piece of the page's own line for the
-// code, in each language; `retry` whether the notice offers Retry; `link` where its action leads; `locks` the composer; `settles`
+// code, in each language (`whole`: the notice's whole sentence, compared for equality); `retry` whether the notice offers Retry; `link` where its action leads; `locks` the composer; `settles`
 // = an unknown outcome, which the page reads back instead of showing a refusal (answered before a stream opens).
 const SERVER = (code) => `SERVER SENTENCE FOR ${code}`;
 const REFUSALS = [
-  { code: 'consent_required', status: 403, own: { th: 'จึงจะส่งข้อความได้', en: 'Informed consent is needed before you can send a message.' }, retry: false, link: '/dashboard' },
+  { code: 'consent_required', status: 403, own: { th: 'ต้องให้ความยินยอมเข้าร่วมโครงการก่อนจึงจะส่งข้อความได้', en: 'Informed consent is needed before you can send a message.' }, whole: true, retry: false, link: '/dashboard' },
   { code: 'budget_exceeded', status: 403, extra: { reason: 'cost' }, own: { th: 'ถึงขีดจำกัดการใช้งาน AI แล้ว', en: 'AI usage limit reached' }, retry: false },
   { code: 'transcript_limit_reached', status: 403, extra: { used: 100, limit: 100 }, own: { th: 'บทสนทนานี้ยาวถึงขีดจำกัดแล้ว', en: 'This conversation has reached its length limit' }, retry: false, locks: true },
   { code: 'ai_busy', status: 503, extra: { retry_after_s: 20 }, own: { th: 'ลองอีกครั้งใน 20 วินาที', en: 'AI is busy. Try again in 20 s.' }, retry: false },
@@ -537,6 +537,10 @@ export default {
       const text = await lastNotice(p);
       const other = lang === 'en' ? 'th' : 'en';
       if (!text.includes(r.own[lang])) fail(`${how}: shown "${text}", expected its own line ("${r.own[lang]}")`);
+      if (r.whole) {
+        const sentence = (await p.locator('#messages .msg-system').last().locator('.msg-notice').innerText()).replace(/\s+/g, ' ').trim();
+        if (sentence !== r.own[lang]) fail(`${how}: its sentence reads "${sentence}", expected exactly "${r.own[lang]}"`);
+      }
       // One language: the notice is in the page's language and does not carry the other one's line.
       if (text.includes(r.own[other]) || (lang === 'en' ? /[฀-๿]/.test(text) : !/[฀-๿]/.test(text))) fail(`${how}: "${text}" is not in the page's language alone (${lang})`);
       if (text.includes(COPY.generic[lang]) || text.includes(SERVER(r.code))) fail(`${how}: shown the generic error or the server's sentence: "${text}"`);

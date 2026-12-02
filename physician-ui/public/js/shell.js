@@ -191,13 +191,15 @@
   // ---- render ----
   function line(html, id) { return el('p', { class: 'shell-line', id: id }, html); }
 
-  function menuButton(kind, id, name) {
+  function menuButton(kind, id, nameId) {
     var open = !!state.openMenu && state.openMenu.kind === kind && state.openMenu.id === id;
     var b = el('button', { type: 'button', class: 'shell-icon-btn', 'data-menu': kind, 'data-id': id,
       'aria-haspopup': 'menu', 'aria-expanded': String(open) }, ic('more', 18));
-    // Its name holds the title or folder name as stored, so the button is marked as content too.
-    b.setAttribute('data-content', '');
-    return label(b, 'ตัวเลือกของ ' + name, 'Options for ' + name);
+    // Its name is this file's words (its own aria-label, in the page's language) and then the title or folder
+    // name where the row already shows it: the stored name is in no attribute, and on screen once.
+    b.id = 'shellOptions-' + kind + '-' + id;
+    b.setAttribute('aria-labelledby', b.id + ' ' + nameId);
+    return label(b, 'ตัวเลือกของ', 'Options for');
   }
   function editField(kind, id, value, max) {
     var input = el('input', { class: 'shell-field', type: 'text', maxlength: max, 'data-edit': kind, 'data-id': id });
@@ -213,9 +215,9 @@
     }
     var a = el('a', { class: 'shell-entry-link', href: '/ple-chat?id=' + encodeURIComponent(p.id) });
     if (p.id === currentPle) a.setAttribute('aria-current', 'page');
-    a.append(content(el('span', { class: 'shell-entry-title' }), title(p)),
+    a.append(content(el('span', { class: 'shell-entry-title', id: 'shellName-ple-' + p.id }), title(p)),
       el('span', { class: 'shell-entry-state' }, p.status === 'active' ? bi('เปิดอยู่', 'Open') : bi('สิ้นสุดแล้ว', 'Ended')));
-    row.append(a, menuButton('ple', p.id, title(p)));
+    row.append(a, menuButton('ple', p.id, 'shellName-ple-' + p.id));
     return row;
   }
   function folderNode(key, folder, items, forceOpen) {
@@ -227,13 +229,13 @@
     } else {
       var toggle = el('button', { type: 'button', class: 'shell-folder-toggle', 'data-toggle': key, 'aria-expanded': String(!shut) },
         '<span class="shell-caret">' + ic('caret', 16) + '</span>');
-      var name = el('span', { class: 'shell-folder-name' });
+      var name = el('span', { class: 'shell-folder-name', id: 'shellName-folder-' + key });
       if (folder) content(name, folder.name); else name.innerHTML = bi('ไม่จัดหมวด', 'Uncategorized');
       var count = el('span', { class: 'shell-count' });
       count.textContent = String(items.length);
       toggle.append(name, count);
       head.append(toggle);
-      if (folder) head.append(menuButton('folder', key, folder.name));
+      if (folder) head.append(menuButton('folder', key, 'shellName-folder-' + key));
     }
     var body = el('div', { class: 'shell-folder-body' });
     if (items.length) items.forEach(function (p) { body.append(entryNode(p)); });

@@ -148,6 +148,7 @@ export default {
       await sendAndWait(page, posted);
       const said = await errorText(page);
       if (!want.test(said)) fail(`status ${a.status}: shown "${said}", expected "${want.source}"`);
+      lines.set(said, String(a.status));
     }
     for (const said of lines.keys()) if (/\[object Object\]|undefined/.test(said)) fail(`a refusal reads "${said}"`);
     // Desktop: Shift+Enter adds a line, Enter sends the same body master sent, and the chat opens.

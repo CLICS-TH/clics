@@ -17,8 +17,7 @@
 export function detector() {
   const THAI = /[฀-๿]/;
   const WORD = /[A-Za-z][A-Za-z'’-]*/g;
-  // What separates a label from its gloss inside one string. A newline separates too.
-  const SEPARATOR = /\s+(\/|·|\||—|–)\s+|\s*\n+\s*/;
+  // What separates a label from its English inside one string. A newline separates too.
   const SPLIT = /(\s+(?:\/|·|\||—|–)\s+|\s*\n+\s*)/;
   const endsInThai = (s) => {
     const m = s.replace(/[\s.,:;!?…"'’”)\]]+$/, '').match(/.$/u);
@@ -48,7 +47,7 @@ export function detector() {
     return null;
   }
 
-  return { pair, inText, SEPARATOR };
+  return { pair, inText };
 }
 
 export const { pair: stackedPair, inText: stackedInText } = detector();

@@ -409,8 +409,11 @@ function renderMessage(role, content, refs, socratic, opts) {
         const label = ref.source ?? ref.title ?? ref;
         const c = document.createElement('a');
         c.className = 'ref-chip';
-        c.setAttribute('data-content', '');
-        c.textContent = label;
+        // The source's name is stored content, in its own element; the chip's title is this page's.
+        const name = document.createElement('span');
+        name.setAttribute('data-content', '');
+        name.textContent = label;
+        c.appendChild(name);
         c.href = 'https://www.google.com/search?q=' + encodeURIComponent(String(label));
         c.target = '_blank';
         c.rel = 'noopener noreferrer';
@@ -463,7 +466,7 @@ function renderMessage(role, content, refs, socratic, opts) {
   t.setAttribute('aria-hidden', 'true');
   // Announce a NEW reply or notice (never the history draw): speaker label + plain text, nothing else.
   if (role !== 'physician' && (opts.live || opts.announce)) {
-    announceChat(opts.system ? SYSTEM_SPEAKER : aiSpeakerLabel(), spoken);
+    announceChat(opts.system ? SYSTEM_SPEAKER : aiSpeakerLabel(), spoken, opts.system ? undefined : { content: true });
   }
   t.textContent = fmtClock(opts.at ? new Date(opts.at) : new Date());
   div.appendChild(t);

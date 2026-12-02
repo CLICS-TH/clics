@@ -401,6 +401,16 @@
       "source": "physician-ui/public/acceptability.html, backend/src/lib/acceptability.js",
       "lines": [
         {
+          "id": "acceptability/eyebrow",
+          "th": "แบบสอบถาม",
+          "en": "Questionnaire"
+        },
+        {
+          "id": "acceptability/heading",
+          "th": "ความคิดเห็นต่อระบบ",
+          "en": "How was this for you?"
+        },
+        {
           "id": "acceptability/intro",
           "th": "แบบสอบถามสั้น ๆ ครั้งเดียว ประมาณ 10 นาที เกี่ยวกับความยอมรับของระบบ ภาระเวลา และความเป็นส่วนตัว",
           "en": "A short one-time questionnaire, about 10 minutes, on how acceptable the system was, the time it took, and how your data was handled."
@@ -471,9 +481,44 @@
           "en": "Anything else you would like to tell us"
         },
         {
+          "id": "acceptability/submit",
+          "th": "ส่งแบบสอบถาม",
+          "en": "Submit"
+        },
+        {
+          "id": "acceptability/decline",
+          "th": "ไม่ตอบแบบสอบถาม",
+          "en": "Decline"
+        },
+        {
           "id": "acceptability/note",
           "th": "การตอบเป็นไปโดยสมัครใจทั้งหมด ท่านข้ามข้อใดก็ได้ หรือไม่ตอบเลยก็ได้ โดยไม่มีผลต่อสิทธิ์ใด ๆ",
           "en": "Answering is entirely voluntary — skip any item, or decline altogether, with no effect on anything."
+        },
+        {
+          "id": "acceptability/thanks",
+          "th": "ขอบคุณครับ/ค่ะ",
+          "en": "Thank you"
+        },
+        {
+          "id": "acceptability/recorded-declined",
+          "th": "บันทึกไว้แล้วว่าท่านไม่ประสงค์ตอบ",
+          "en": "Recorded that you would rather not answer."
+        },
+        {
+          "id": "acceptability/recorded-answered",
+          "th": "บันทึกคำตอบของท่านแล้ว",
+          "en": "Your answers have been recorded."
+        },
+        {
+          "id": "acceptability/already-answered",
+          "th": "ตอบแบบสอบถามแล้ว",
+          "en": "Already answered"
+        },
+        {
+          "id": "acceptability/eligibility",
+          "th": "แบบสอบถามนี้จะเปิดให้ตอบหลังจากท่านทำ Learning Episode เสร็จอย่างน้อยหนึ่งครั้ง",
+          "en": "This opens once you have completed at least one learning episode."
         }
       ]
     },
@@ -482,6 +527,16 @@
       "page": "/ple-reflect",
       "source": "physician-ui/public/ple-reflect.html",
       "lines": [
+        {
+          "id": "reflection/eyebrow",
+          "th": "สะท้อนการเรียนรู้",
+          "en": "Reflection"
+        },
+        {
+          "id": "reflection/heading",
+          "th": "ก่อนปิด Learning Episode",
+          "en": "Before we close this episode"
+        },
         {
           "id": "reflection/intro",
           "th": "ใช้เวลาสัก 5–10 นาที บันทึกสิ่งที่ได้จากการสนทนาครั้งนี้ — เป็นส่วนหนึ่งของสิ่งที่ถูกประเมิน",
@@ -501,6 +556,16 @@
           "id": "reflection/application",
           "th": "ท่านจะตรวจสอบหรือนำไปใช้อย่างไร",
           "en": "How will you verify or apply it?"
+        },
+        {
+          "id": "reflection/save",
+          "th": "บันทึกและส่ง",
+          "en": "Save & submit"
+        },
+        {
+          "id": "reflection/skip",
+          "th": "ข้ามขั้นตอนนี้",
+          "en": "Skip"
         },
         {
           "id": "reflection/note",

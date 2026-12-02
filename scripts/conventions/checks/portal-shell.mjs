@@ -1,4 +1,5 @@
 // Portal sidebar shell (every signed-in Portal page). Rows: docs/convention-checklist.md, ids portal-shell/*.
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { json, PORTAL_PAGES, PUBLIC } from '../lib/portal.mjs';
@@ -7,6 +8,9 @@ import { assertControlFloors, assertTextFloor, assertTouchTarget } from '../lib/
 // The stacked-label detector portal-language uses too (its unit controls: scripts/conventions/portal-language.test.mjs).
 const { stackedInText } = await import(pathToFileURL(join(PUBLIC, '..', '..', 'scripts', 'conventions', 'portal-language-detect.mjs')).href);
 
+// The ids of the protected lines (physician-ui/protected-text.json): a data-protected mark counts only with one.
+const PROTECTED_IDS = JSON.parse(readFileSync(join(PUBLIC, '..', 'protected-text.json'), 'utf8')).texts.flatMap((t) => t.lines.map((l) => l.id));
+
 // A refused rename: #shellNotice says the page's own line, exactly, and nothing of the server's sentence.
 const RENAME_REFUSED = { th: 'เปลี่ยนชื่อไม่สำเร็จ', en: 'Could not rename the conversation' };
 async function refusedLine(page) {
@@ -14,7 +18,7 @@ async function refusedLine(page) {
   await notice.waitFor();
   const lang = await page.evaluate(() => (document.documentElement.lang === 'en' ? 'en' : 'th'));
   const said = (await notice.innerText()).replace(/\s+/g, ' ').trim();
-  if (!said.startsWith(RENAME_REFUSED[lang]) || said.includes('ทดสอบ') || said.includes(RENAME_REFUSED[lang === 'en' ? 'th' : 'en'])) throw new Error(`a refused rename reads "${said}", expected "${RENAME_REFUSED[lang]}" alone`);
+  if (said !== RENAME_REFUSED[lang]) throw new Error(`a refused rename reads "${said}", expected "${RENAME_REFUSED[lang]}" alone`);
 }
 
 export const USER = { id: 'u-conv', role: 'physician', full_name_th: 'แพทย์ ทดสอบ', full_name_en: 'Test Physician', consented_at: '2026-11-01T00:00:00Z', can_audit: false };
@@ -123,12 +127,14 @@ const COPY = {
 // One language at a time. Copy is a pair, <span data-lang="th"> and <span data-lang="en">: inside `locator`
 // every pair that is on screen shows the half in the page's language and not the other, the shown half is at
 // the text floors (Thai 15.36px, any text 12px), no stacked gloss (.bi-en) is rendered, and no string outside
-// stored data (data-content) and protected lines (data-protected) is in the other language: Thai script on an
+// stored data (data-content) and protected lines (data-protected with an id the list names) is in the other language: Thai script on an
 // English page, or a Thai label with its English after it on a Thai one (portal-language-detect.mjs). A locator
 // that shows no pair throws.
 export async function assertOneLanguage(locator, what) {
-  const got = await locator.evaluateAll((roots) => {
+  const got = await locator.evaluateAll((roots, ids) => {
     const lang = document.documentElement.lang === 'en' ? 'en' : 'th';
+    const named = new Set(ids);
+    const protectedLine = (el) => { const p = el.closest('[data-protected]'); return !!p && named.has(p.getAttribute('data-protected')); };
     const THAI = /[\u0E00-\u0E7F]/;
     const shown = (n) => n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden';
     const say = (n) => `"${n.textContent.trim().replace(/\s+/g, ' ').slice(0, 40)}"`;
@@ -152,44 +158,16 @@ export async function assertOneLanguage(locator, what) {
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       for (let node; (node = walker.nextNode());) {
         const el = node.parentElement;
-        if (!el || !node.textContent.trim() || !shown(el) || el.closest('[data-content], [data-protected], script, style')) continue;
+        if (!el || !node.textContent.trim() || !shown(el) || el.closest('[data-content], script, style') || protectedLine(el)) continue;
         if (lang === 'th') thai.push(node.textContent);
         else if (THAI.test(node.textContent)) bad.push(`${say(el)} is not in the page's language (${lang})`);
       }
     }
     return { bad, seen, lang, thai };
-  });
+  }, PROTECTED_IDS);
   for (const text of got.thai) if (stackedInText(text)) got.bad.push(`"${text.trim().replace(/\s+/g, ' ').slice(0, 40)}" is not in the page's language (th)`);
   if (!got.seen) fail(`one language: ${what} shows no line of copy to measure`);
   if (got.bad.length) fail(`one language: in ${what}, ${got.bad.join('; ')}`);
-}
-
-// Before one language at a time (#550) a label was Thai followed by its English gloss (.bi-en). Kept for
-// checks/portal-chat.mjs until the chat's rows are converted; the rows in this file and in start-screen.mjs
-// use assertOneLanguage. A bilingual label is Thai followed by its English gloss (.bi-en). Where the two share a line, the gloss
-// starts clear of the Thai: "ดูความก้าวหน้าของคุณSee your progress" is one word to a reader. A locator that
-// holds no gloss throws.
-export async function assertGlossGap(locator, what) {
-  const got = await locator.evaluateAll((roots) => {
-    const bad = [];
-    let seen = 0;
-    for (const root of roots) for (const g of root.querySelectorAll('.bi-en')) {
-      const gr = g.getClientRects()[0];
-      let prev = g.previousSibling;
-      while (prev && !(prev.textContent || '').trim()) prev = prev.previousSibling;
-      if (!gr || gr.width < 1 || !prev) continue;
-      const range = document.createRange();
-      range.selectNodeContents(prev);
-      const pr = [...range.getClientRects()].filter((r) => r.width > 0).pop();
-      if (!pr) continue;
-      seen++;
-      const sameLine = pr.top < gr.bottom - 2 && gr.top < pr.bottom - 2;
-      if (sameLine && gr.left - pr.right < 3) bad.push(`"${prev.textContent.trim().slice(-20)}${g.textContent.slice(0, 20)}" (${(gr.left - pr.right).toFixed(1)}px apart)`);
-    }
-    return { bad, seen };
-  });
-  if (!got.seen) fail(`gloss gap: ${what} holds no bilingual label to measure`);
-  if (got.bad.length) fail(`gloss gap: in ${what} the English runs into the Thai: ${got.bad.join('; ')}`);
 }
 
 const SIGNED_IN = Object.entries(PORTAL_PAGES).filter(([, who]) => who === 'signed-in')

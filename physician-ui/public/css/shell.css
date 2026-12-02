@@ -176,14 +176,8 @@ html[data-mobile] .shell-opener {
 /* The language switch, a row under the toggles: its label, then TH and EN at the touch floor. */
 .shell-lang { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .shell-lang-label { font-size: var(--fs-body-th); color: var(--ink); }
-/* Its own class, not .toggle-btn: the menu's display toggles are the two in #shellToggles. */
-.lang-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 7px 11px;
-  font-family: var(--font-body); font-size: var(--fs-body-th); font-weight: 600; line-height: 1; color: var(--ink);
-  border: 1px solid var(--hairline); border-radius: var(--r-pill); background: var(--surface-soft); cursor: pointer;
-  transition: background .15s, color .15s, border-color .15s; }
-.lang-btn:hover { border-color: var(--muted-soft); }
-.lang-btn:active { background: var(--surface-card); }
-.lang-btn.is-on { background: var(--coral-ring); border-color: var(--coral); color: var(--coral-on-card); }
+/* The switch's look is css/main.css's (.lang-switch [data-set-lang]); here only its size in the menu, as the toggles above. */
+.shell-lang .lang-btn { min-height: 44px; min-width: 44px; font-size: var(--fs-body-th); color: var(--ink); }
 .shell-usage .usage-compact { margin: 0; }
 .shell-usage .uc-row { font-size: var(--fs-body-th); color: var(--ink); flex-wrap: wrap; }
 .shell-profile-menu .btn { width: 100%; }

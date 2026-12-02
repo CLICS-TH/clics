@@ -37,8 +37,9 @@
       else { body = after; consumed = rest.length; truncated = true; }   // unclosed (max-tokens cut) → to end
       body = body.replace(/\s+$/, '');
       var type = (attrs.match(/type\s*=\s*"([^"]*)"/i) || [])[1] || 'clinical';
-      var title = (attrs.match(/title\s*=\s*"([^"]*)"/i) || [])[1] || kindOf(type).label;
-      artifacts.push({ id: 'art-' + msgIndex + '-' + (k++) + '-' + djb2(body), type: type, title: title, body: body, truncated: truncated });
+      var own = (attrs.match(/title\s*=\s*"([^"]*)"/i) || [])[1];
+      // `titled`: the title is the AI's own (stored content), not this file's label for the kind.
+      artifacts.push({ id: 'art-' + msgIndex + '-' + (k++) + '-' + djb2(body), type: type, title: own || kindOf(type).label, titled: !!own, body: body, truncated: truncated });
       rest = rest.slice(consumed);
     }
     clean += rest;
@@ -56,7 +57,7 @@
     b.dataset.artifactId = a.id;
     b.insertAdjacentHTML('beforeend', window.icon ? icon(kindOf(a.type).icon, 15) : '');
     var span = document.createElement('span');
-    span.setAttribute('data-content', '');   // the AI's own title, shown as written
+    if (a.titled) span.setAttribute('data-content', '');   // the AI's own title, shown as written
     span.textContent = a.title;
     b.appendChild(span);
     b.addEventListener('click', function () { open(a.id); });
@@ -68,7 +69,9 @@
     var a = registry.get(id);
     var p = panel();
     if (!a || !p) return;
-    document.getElementById('artifactTitle').textContent = a.title;
+    var titleEl = document.getElementById('artifactTitle');
+    titleEl.textContent = a.title;
+    titleEl.toggleAttribute('data-content', !!a.titled);
     var kindEl = document.getElementById('artifactKind');
     if (kindEl) kindEl.textContent = kindOf(a.type).label;
     // Same hardened, sanitised markdown as the chat bubbles (js/ui.js); plain text if the libs did not load.

@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#faf9f5" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#181715" media="(prefers-color-scheme: dark)" />
   <title>CLICS — เข้าสู่ระบบ</title>
-  <meta name="description" content="CLICS — ฝึกให้เหตุผลทางคลินิกกับ AI แล้วรับผลประเมิน PIS-7 · Case-based Learning Intelligence Credit System" />
+  <meta name="description" content="CLICS — ฝึกให้เหตุผลทางคลินิกกับ AI แล้วรับผลประเมิน PIS-7" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <!-- Logout endpoint: the dashboard (a different origin) sends staff to ?logout=1 (on / or here) to
        clear the PORTAL-origin token too — otherwise js/forward.js would re-log them straight back in.
@@ -211,10 +211,12 @@
         if (data.user.role === 'physician') window.location.replace('/dashboard');
         else window.location.replace((window.CLICS_DASHBOARD_URL || '/audit') + '/login');
       } else {
-        // The line for what the server answered (js/api.js serverCopy); a refusal it has no line for, and a
-        // malformed email or short password (a validation object), read as the page's own line.
+        // The line for what the server answered (js/api.js serverCopy). "Wrong email or password" is said only
+        // for the answers that mean it: a 401 from the sign-in itself, and a 400 (a malformed email or a short
+        // password, a validation object). Any other answer it has no line for reads as the generic line.
         const WRONG = { th: 'อีเมลหรือรหัสผ่านไม่ถูกต้อง', en: 'Invalid email or password.' };
-        window.serverCopy.into(errEl, data, WRONG, { validation: WRONG, own: { pending: { th: 'บัญชีของคุณอยู่ระหว่างรอการอนุมัติ', en: 'Your account is waiting for approval.' } } });
+        const refused = !!data && (data.httpStatus === 400 || data.httpStatus === 401);
+        window.serverCopy.into(errEl, data, refused ? WRONG : window.serverCopy.GENERIC, { validation: WRONG, own: { pending: { th: 'บัญชีของคุณอยู่ระหว่างรอการอนุมัติ', en: 'Your account is waiting for approval.' } } });
         errEl.style.display = 'block';
       }
     });

@@ -119,7 +119,7 @@
       // landed and what the next band needs — but it is labelled as not-yet-credit, in each language.
       return `<div style="margin-top:10px">
           <div class="badge" style="display:inline-flex;align-items:center;gap:5px">${icon('hourglass', 14)} ${L(`ระดับ: ${band}`, `Band: ${bandEn}`)}</div>
-          <p style="font-size:13px;color:var(--muted);margin-top:8px;line-height:1.5">
+          <p style="font-size:var(--fs-body-th);color:var(--muted);margin-top:8px;line-height:1.5">
             ${L('ยังไม่นับเป็นหน่วยกิต CME — ระยะนี้คือการปรับเทียบเครื่องมือ', 'Not yet CME credit. This phase calibrates the instrument.')}
           </p>
         </div>`;
@@ -286,7 +286,7 @@
               <div style="background:var(--surface-card);border-radius:4px;height:6px">
                 <div style="background:var(--coral);height:6px;border-radius:4px;width:${scores[i]/5*100}%"></div>
               </div>
-              <p data-content style="font-size:13px;color:var(--muted);margin-top:4px">${escapeHtml(eval_.domain_rationale?.['d'+(i+1)] ?? '')}</p>
+              <p data-content style="font-size:var(--fs-body-th);color:var(--muted);margin-top:4px">${escapeHtml(eval_.domain_rationale?.['d'+(i+1)] ?? '')}</p>
             </div>`).join('')}
         </div>` + transcriptSection(ple);
 

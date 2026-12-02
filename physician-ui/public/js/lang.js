@@ -60,8 +60,6 @@
   }
   function applyAll() {
     doc.setAttribute('lang', lang);
-    // The manual's own tooling still reads this attribute (scripts/manuals); nothing in the Portal keys on it.
-    if (lang === 'en') doc.setAttribute('data-manual-lang', 'en'); else doc.removeAttribute('data-manual-lang');
     applyTo(doc);
     apply(document);
   }

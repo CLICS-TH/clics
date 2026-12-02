@@ -10,15 +10,28 @@
  *
  * Run: node scripts/chat/turn-settle-smoke.mjs   (from repo root; ~30 s, the long waits use a fake clock)
  *
- * The page shows one language at a time (#550). The smoke runs in Thai, the default, or with SMOKE_LANG=en in
- * English: a control is found by its class or id, and where copy is read it is the wording of that language,
- * with the other language's wording absent.
+ * The page shows one language at a time (#550). One run covers both: with SMOKE_LANG unset the script runs
+ * every scenario in Thai, then again in English (itself, once per language), and fails if either does.
+ * SMOKE_LANG=th or SMOKE_LANG=en narrows the run to one. A control is found by its class or id, and where copy
+ * is read it is the wording of that language, with the other language's wording absent.
  */
+import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { join, extname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+
+if (!process.env.SMOKE_LANG) {
+  const failed = [];
+  for (const lang of ['th', 'en']) {
+    console.log(`\n===== interface language: ${lang} =====`);
+    const run = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], { stdio: 'inherit', env: { ...process.env, SMOKE_LANG: lang } });
+    if (run.status !== 0) failed.push(lang);
+  }
+  console.log(failed.length ? `\nFAILED in: ${failed.join(', ')}` : '\nALL PASS in th and en');
+  process.exit(failed.length ? 1 : 0);
+}
 
 const ROOT = fileURLToPath(new URL('../../physician-ui/public', import.meta.url));
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' };

@@ -35,7 +35,7 @@
       <!-- The ONE announcer for this chat (js/ui.js announceChat). The log above stays navigable but silent: read live it
            also announced every Copy / Report button inside each new bubble. This node only ever holds speaker + plain text:
            it is not rendered, and what it speaks is the AI's reply or a notice in the language being read. -->
-      <div id="chatLive" class="sr-only" role="status" aria-live="polite" aria-atomic="true" data-content></div>
+      <div id="chatLive" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
       <div style="padding:12px 16px;border-top:1px solid var(--hairline)">
         <!-- Same .composer primitive as /ple-chat: field border, focus ring and 16px type come with it. (.chat-input-row had no CSS, so this textarea was an unstyled UA box.) -->
         <div class="composer">

@@ -11,7 +11,7 @@ import { EventEmitter } from 'node:events';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { CHECKLIST, CHECKS_DIR, parseChecklist, loadRegistry, validate } from './lib/checklist.mjs';
+import { CHECKLIST, CHECKS_DIR, PENDING, parseChecklist, loadRegistry, validate } from './lib/checklist.mjs';
 import { assertTextFloor, assertTouchTarget } from './lib/floors.mjs';
 
 const RUN = fileURLToPath(new URL('./run.mjs', import.meta.url));
@@ -51,13 +51,14 @@ test('a check with no row fails the run', async () => {
   assert.match(r.stdout, /check portal-chat\/no-stop has no checklist row/);
 });
 
+// No row of the committed checklist is pending now, so these two make their own example from an active row.
 test('a pending row that names no ticket fails the run', async () => {
-  const line = original.split('\n').find((l) => l.includes('`dashboard-language/one-language`'));
-  const broken = original.replace(line, line.replace(/pending #\d+/, 'pending'));
+  const line = original.split('\n').find((l) => l.includes('`portal-chat/no-stop`'));
+  const broken = original.replace(line, line.replace('| active |', '| pending |'));
   assert.notEqual(broken, original);
   const r = await runOn(broken);
   assert.equal(r.code, 1);
-  assert.match(r.stdout, /dashboard-language\/one-language\): pending row names no ticket/);
+  assert.match(r.stdout, /portal-chat\/no-stop\): pending row names no ticket/);
 });
 
 test('a row whose state disagrees with its check fails the run', () => {
@@ -66,8 +67,7 @@ test('a row whose state disagrees with its check fails the run', () => {
 });
 
 test('an active row whose check is still PENDING fails the run', () => {
-  const rows = parseChecklist(original).map((r) => (r.check === 'dashboard-language/shared-choice' ? { ...r, state: 'active' } : r));
-  assert.match(validate(rows, registry).join('\n'), /shared-choice\): row is active but its check is PENDING/);
+  assert.match(validate(parseChecklist(original), { ...registry, 'portal-chat/no-stop': PENDING }).join('\n'), /no-stop\): row is active but its check is PENDING/);
 });
 
 test('a row with a stray "|" in a cell fails to parse', () => {

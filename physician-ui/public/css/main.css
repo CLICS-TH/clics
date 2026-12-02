@@ -674,15 +674,15 @@ html[data-mobile] .artifact-panel.open { transform:translateX(0); }
 /* ===== Dark / view toggle controls (injected by boot.js) ===== */
 .toggle-cluster { display:inline-flex; align-items:center; gap:6px; margin-left:16px; }
 .toggle-cluster-float { position:fixed; top:max(14px, var(--safe-t)); right:max(14px, var(--safe-r)); margin:0; z-index:50; }
-.toggle-btn {
+.toggle-btn, .lang-btn {
   display:inline-flex; align-items:center; gap:5px;
   font-family:var(--font-body); font-size:12px; font-weight:600; line-height:1;
   padding:7px 11px; border-radius:var(--r-pill);
   border:1px solid var(--hairline); background:var(--surface-soft); color:var(--muted);
   cursor:pointer; transition:background .15s, color .15s, border-color .15s;
 }
-.toggle-btn:hover { color:var(--ink); border-color:var(--muted-soft); }
-.toggle-btn:active { background:var(--surface-card); color:var(--ink); }  /* 15.26:1 light, 14.88:1 dark */
+.toggle-btn:hover, .lang-btn:hover { color:var(--ink); border-color:var(--muted-soft); }
+.toggle-btn:active, .lang-btn:active { background:var(--surface-card); color:var(--ink); }  /* 15.26:1 light, 14.88:1 dark */
 .toggle-btn svg { width:15px; height:15px; flex-shrink:0; }
 /* Icon-only on phones (label would crowd the nav), text shows ≥640px — mirrors the auditor toggle. */
 @media (max-width:639px) { .toggle-btn .toggle-label { display:none; } }
@@ -692,14 +692,16 @@ html[data-mobile] .artifact-panel.open { transform:translateX(0); }
    and <html lang> picks the half that shows. display:none also takes the other half out of the accessibility
    tree and in-page find. The switch's buttons carry data-set-lang, not data-lang, so the rule never hides them. */
 html:not([lang="en"]) [data-lang="en"], html[lang="en"] [data-lang="th"] { display:none !important; }
-/* The switch: TH and EN, the page's language pressed. */
+/* The switch: TH and EN, the page's language pressed. One look for every switch, keyed on its buttons'
+   data-set-lang: a public page's are .toggle-btn (js/boot.js), the profile menu's are .lang-btn, which shares
+   .toggle-btn's base above but not its class (the menu's display toggles are counted by .toggle-btn). */
 .lang-switch { display:inline-flex; align-items:center; gap:6px; }
-.lang-switch .toggle-btn { justify-content:center; font-size:0.8125rem; }
+.lang-switch [data-set-lang] { justify-content:center; font-size:0.8125rem; }
 /* --coral-on-card, not --coral-text: the tint sits on --surface-soft on the sign-in pages, where --coral-text is 4.2:1. */
-.lang-switch .toggle-btn.is-on { background:var(--coral-ring); border-color:var(--coral); color:var(--coral-on-card); }
-.lang-switch .toggle-btn.is-on:hover { color:var(--ink); }
-.lang-switch .toggle-btn.is-on:active { background:var(--surface-card); color:var(--ink); }
-html[data-mobile] .lang-switch .toggle-btn { min-height:var(--tap-min); min-width:var(--tap-min); }
+.lang-switch [data-set-lang].is-on { background:var(--coral-ring); border-color:var(--coral); color:var(--coral-on-card); }
+.lang-switch [data-set-lang].is-on:hover { color:var(--ink); }
+.lang-switch [data-set-lang].is-on:active { background:var(--surface-card); color:var(--ink); }
+html[data-mobile] .lang-switch [data-set-lang] { min-height:var(--tap-min); min-width:var(--tap-min); }
 
 /* ===== Shared responsive primitives (utilities + coarse-pointer floors) ===== */
 /* ONE coarse-pointer rule replaces the scattered per-class `@media (hover:none)` bumps: every

@@ -52,21 +52,32 @@
   };
 
   // The chat announcer: the same cut as js/ui.js makes, ending in a line in the language being read.
+  // #chatLive itself is interface text (the speaker's name, a status line). `opts.content` says the text is a
+  // stored reply: it then sits in its own element marked data-content, and the region is never marked.
   var ANNOUNCE_MAX = 600;
   var announceTimer = null;
-  window.announceChat = function (speaker, text) {
+  window.announceChat = function (speaker, text, opts) {
     var n = document.getElementById('chatLive');
     if (!n) return;
     var t = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+    var more = '';
     if (t.length > ANNOUNCE_MAX) {
       var cut = t.slice(0, ANNOUNCE_MAX);
       var sp = cut.lastIndexOf(' ');
       if (sp > ANNOUNCE_MAX - 80) cut = cut.slice(0, sp);
-      t = cut + '… (' + lang.pick('อ่านต่อในแชต', 'continue in the chat') + ')';
+      t = cut;
+      more = '… (' + lang.pick('อ่านต่อในแชต', 'continue in the chat') + ')';
     }
+    var stored = !!(opts && opts.content);
     n.textContent = '';
     clearTimeout(announceTimer);
-    announceTimer = setTimeout(function () { n.textContent = speaker + ': ' + t; }, 120);
+    announceTimer = setTimeout(function () {
+      if (!stored) { n.textContent = speaker + ': ' + t + more; return; }
+      var body = document.createElement('span');
+      body.setAttribute('data-content', '');
+      body.textContent = t;
+      n.replaceChildren(document.createTextNode(speaker + ': '), body, document.createTextNode(more));
+    }, 120);
   };
   // A spoken line is in the language it was spoken in: after a switch the announcer holds nothing stale.
   window.addEventListener('clics:langchange', function () { var n = document.getElementById('chatLive'); if (n) n.textContent = ''; });
