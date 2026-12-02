@@ -4,6 +4,9 @@ const BASE = window.CLICS_API_URL || 'http://localhost:3001';
 // (~100s) so the server's own timeout normally fires first.
 const REQUEST_TIMEOUT_MS = 130000;
 
+// One string in the reader's language (js/lang.js), for an error line that is set again each time it shows.
+const langPick = (th, en) => window.clicsLang.pick(th, en);
+
 function getToken() { return localStorage.getItem('clics_token'); }
 
 // A chat page keeps the key of an unsettled turn in sessionStorage ('clics_turn_<pleId>', js/ple-chat.js)
@@ -18,20 +21,20 @@ function clearChatTurnState() {
 }
 window.clearChatTurnState = clearChatTurnState;
 
-// Display prefs (theme, view, manual language, and the collapsed sidebar of the Portal and of the dashboard, which
+// Display prefs (theme, view, language, and the collapsed sidebar of the Portal and of the dashboard, which
 // shares this origin's storage) survive the wipe: ending a session shouldn't reset a dark-mode user to light.
 // clics_dash_sidebar is the dashboard's key; its own sign-out keeps it too (audit-dashboard/lib/auth.ts KEPT_PREFS).
 function clearPortalSession() {
   clearChatTurnState();
   try {
-    const keep = ['clics_theme', 'clics_view', 'clics_manual_lang', 'clics_sidebar_collapsed', 'clics_dash_sidebar']
+    const keep = ['clics_theme', 'clics_view', 'clics_manual_lang', 'clics_lang', 'clics_sidebar_collapsed', 'clics_dash_sidebar']
       .map(k => [k, localStorage.getItem(k)]).filter(([, v]) => v);
     localStorage.clear();
     keep.forEach(([k, v]) => localStorage.setItem(k, v));
   } catch {}
 }
 
-function expireSession(msg = 'เซสชันหมดอายุ — กรุณาเข้าสู่ระบบอีกครั้ง / Session expired — please sign in again.') {
+function expireSession(msg = langPick('เซสชันหมดอายุ — กรุณาเข้าสู่ระบบอีกครั้ง', 'Session expired — please sign in again.')) {
   try { sessionStorage.setItem('clics_auth_msg', msg); } catch {}
   clearPortalSession();
   window.location.replace('/login');
@@ -78,7 +81,7 @@ async function apiFetch(path, options = {}) {
     // `code` lets a caller tell "the request never got an answer" (the server may still have acted on it,
     // and a chat turn is the case that matters) from a definite server refusal. Additive: callers that
     // only read `.error` are unaffected.
-    return { error: 'เครือข่ายขัดข้อง กรุณาลองใหม่ / Network error — please try again.', code: 'network_error' };
+    return { error: langPick('เครือข่ายขัดข้อง กรุณาลองใหม่', 'Network error — please try again.'), code: 'network_error' };
   }
   // Session-expiry handling — ONLY when a token was attached. An unauthenticated 401
   // (e.g. a wrong password on /auth/login) must fall through so the page shows the
@@ -94,7 +97,7 @@ async function apiFetch(path, options = {}) {
   try {
     return withHttpStatus(await res.json(), res.status);
   } catch {
-    return { error: 'เซิร์ฟเวอร์ขัดข้องชั่วคราว กรุณาลองใหม่ / Server error — please try again.', code: 'bad_response' };
+    return { error: langPick('เซิร์ฟเวอร์ขัดข้องชั่วคราว กรุณาลองใหม่', 'Server error — please try again.'), code: 'bad_response' };
   }
 }
 
@@ -116,7 +119,7 @@ function withHttpStatus(body, status) {
 // the turn may or may not have been stored, and the caller settles it the same way.
 async function readEventStream(res, onEvent) {
   const reader = res.body && res.body.getReader ? res.body.getReader() : null;
-  if (!reader) return { error: 'เซิร์ฟเวอร์ขัดข้องชั่วคราว กรุณาลองใหม่ / Server error — please try again.', code: 'bad_response' };
+  if (!reader) return { error: langPick('เซิร์ฟเวอร์ขัดข้องชั่วคราว กรุณาลองใหม่', 'Server error — please try again.'), code: 'bad_response' };
   const decoder = new TextDecoder();
   let buf = '';
   try {
@@ -136,13 +139,13 @@ async function readEventStream(res, onEvent) {
         if (name === 'done') {
           try { reader.cancel(); } catch {}
           if (data && data.body) return withHttpStatus(data.body, Number(data.status));
-          return { error: 'เซิร์ฟเวอร์ขัดข้องชั่วคราว กรุณาลองใหม่ / Server error — please try again.', code: 'bad_response' };
+          return { error: langPick('เซิร์ฟเวอร์ขัดข้องชั่วคราว กรุณาลองใหม่', 'Server error — please try again.'), code: 'bad_response' };
         }
         try { onEvent(name, data); } catch {}   // a rendering slip must never lose the turn's outcome
       }
     }
   } catch { /* the connection dropped mid-reply */ }
-  return { error: 'เครือข่ายขัดข้อง กรุณาลองใหม่ / Network error — please try again.', code: 'network_error' };
+  return { error: langPick('เครือข่ายขัดข้อง กรุณาลองใหม่', 'Network error — please try again.'), code: 'network_error' };
 }
 
 // Public / unauthenticated calls (sign-up requests, OAuth, guest). These must NOT
@@ -163,7 +166,7 @@ async function publicFetch(path, options = {}) {
   } catch {
     // Network rejection — synthetic envelope (status 0) so callers' { ok, status, body }
     // branches fall through to their error display and re-enable their buttons.
-    return { ok: false, status: 0, body: { error: 'เครือข่ายขัดข้อง กรุณาลองใหม่ / Network error — please try again.' } };
+    return { ok: false, status: 0, body: { error: langPick('เครือข่ายขัดข้อง กรุณาลองใหม่', 'Network error — please try again.') } };
   }
   let body = null;
   try { body = await res.json(); } catch { /* empty body */ }

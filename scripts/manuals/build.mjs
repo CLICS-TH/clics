@@ -36,7 +36,7 @@ const BOOT = `<script>(function(){var d=document.documentElement,p,dk;try{p=loca
 
 // Same no-FOUC discipline as the theme snippet above, for the same reason: without it a reader who
 // chose English watches the Thai copy paint first and then vanish.
-const LANG_BOOT = `<script>(function(){try{var l=localStorage.getItem('clics_manual_lang');if(l==='en')document.documentElement.setAttribute('data-manual-lang','en');}catch(e){}})();</script>`;
+const LANG_BOOT = `<script>(function(){try{var l=localStorage.getItem('clics_lang')||localStorage.getItem('clics_manual_lang');if(l==='en')document.documentElement.setAttribute('data-manual-lang','en');}catch(e){}})();</script>`;
 
 const FONTS = `<link rel="stylesheet" href="/css/fonts.css" />`;
 
@@ -81,8 +81,8 @@ function portalPage({ th, en }) {
   const langs = en ? ['th', 'en'] : ['th'];
   const toggle = en ? `
       <div class="lang-switch" role="group" aria-label="เลือกภาษา" data-label-th="เลือกภาษา" data-label-en="Choose language">
-        <button type="button" data-set-lang="th" class="toggle-btn is-on" aria-pressed="true">ไทย</button>
-        <button type="button" data-set-lang="en" class="toggle-btn" aria-pressed="false">English</button>
+        <button type="button" data-set-lang="th" class="toggle-btn is-on" aria-pressed="true">TH</button>
+        <button type="button" data-set-lang="en" class="toggle-btn" aria-pressed="false">EN</button>
       </div>` : '';
 
   const sections = { th, en };
@@ -99,6 +99,7 @@ function portalPage({ th, en }) {
   <!-- ${GENERATED} -->
   ${BOOT}
   ${LANG_BOOT}
+  <script src="/js/lang.js"></script>
   ${FONTS}
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/css/main.css" />
@@ -126,7 +127,6 @@ ${langs.map((l) => renderBody(sections[l], l)).join('\n')}
   <script src="/js/ui.js"></script>
   <script src="/js/portal-copy.js"></script>
   <script src="/js/usage.js"></script>
-  <script src="/js/lang.js"></script>
   <script src="/js/shell.js"></script>
   <script src="/js/boot.js" defer></script>
 </body>

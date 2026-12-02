@@ -69,7 +69,7 @@
     if (html != null) n.innerHTML = html;       // static markup written in this file only
     return n;
   }
-  var bi = window.portalCopy.bi;   // Thai + English gloss, as HTML (js/portal-copy.js)
+  var bi = window.portalCopy.bi;   // one line of copy in both languages, as HTML (js/portal-copy.js)
   function $(id) { return document.getElementById(id); }
   function isMobile() { return root.hasAttribute('data-mobile'); }
   function content(node, text) { node.setAttribute('data-content', ''); node.textContent = text; return node; }
@@ -117,7 +117,12 @@
           '<div class="shell-profile-id"><b id="shellProfileName"></b><span id="shellProfileLine"></span></div>' +
           // js/boot.js mounts the theme and layout-view toggles here.
           '<div class="shell-menu-block shell-toggles" id="shellToggles"></div>' +
-          // #550: the language switch mounts here, under the toggles.
+          // The language switch: js/lang.js presses the page's language and answers the clicks.
+          '<div class="shell-menu-block shell-lang"><span class="shell-lang-label" id="shellLangLabel">' + bi('ภาษา', 'Language') + '</span>' +
+            '<div class="lang-switch" role="group" aria-label="เลือกภาษา" data-label-th="เลือกภาษา" data-label-en="Choose language">' +
+              '<button type="button" class="lang-btn" data-set-lang="th" aria-pressed="false">TH</button>' +
+              '<button type="button" class="lang-btn" data-set-lang="en" aria-pressed="false">EN</button>' +
+            '</div></div>' +
           '<div class="shell-menu-block shell-usage"><div id="shellUsage"></div></div>' +
           '<div class="shell-menu-block" id="linkGoogleWrap" hidden>' +
             '<button class="btn btn-ghost" id="linkGoogleBtn" type="button">' + bi('เชื่อมบัญชี Google', 'Link Google account') + '</button>' +

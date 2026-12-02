@@ -1,0 +1,513 @@
+{
+  "master": "19b35bac",
+  "texts": [
+    {
+      "id": "consent",
+      "page": "/dashboard",
+      "source": "physician-ui/public/js/dashboard.js",
+      "lines": [
+        {
+          "id": "consent/eyebrow",
+          "th": "ยินดีต้อนรับสู่โครงการนำร่อง",
+          "en": "Welcome"
+        },
+        {
+          "id": "consent/title",
+          "th": "ก่อนเริ่ม มีสามเรื่องที่อยากให้มั่นใจ",
+          "en": "Three things, before you begin"
+        },
+        {
+          "id": "consent/point-1-head",
+          "th": "ใช้เฉพาะเคสที่ไม่ระบุตัวตน",
+          "en": "Use de-identified cases only"
+        },
+        {
+          "id": "consent/point-1-body",
+          "th": "ไม่ต้องใส่ชื่อหรือรหัสผู้ป่วย — ระบบเก็บเฉพาะการให้เหตุผลของคุณ",
+          "en": "No patient names or IDs — we keep only your reasoning."
+        },
+        {
+          "id": "consent/point-2-head",
+          "th": "คะแนนระยะนี้เป็นการทดลอง",
+          "en": "Scores are provisional for now"
+        },
+        {
+          "id": "consent/point-2-body",
+          "th": "ยังไม่นับเป็นหน่วยกิต CME — ระยะนี้คือการปรับเทียบเครื่องมือ",
+          "en": "Not yet CME credit — this phase calibrates the instrument."
+        },
+        {
+          "id": "consent/point-3-head",
+          "th": "บันทึกและตรวจโดย AI และผู้ตรวจประเมิน",
+          "en": "Recorded & reviewed by AI + auditors"
+        },
+        {
+          "id": "consent/point-3-body",
+          "th": "เพื่อตรวจสอบความเที่ยงตรงและเป็นธรรมของการให้คะแนน",
+          "en": "To validate that scoring is accurate and fair."
+        },
+        {
+          "id": "consent/check-voluntary",
+          "th": "เข้าร่วมโดยสมัครใจ ถอนตัวได้ทุกเมื่อ",
+          "en": "I take part voluntarily and may withdraw anytime."
+        },
+        {
+          "id": "consent/check-no_patient_data",
+          "th": "จะไม่กรอกข้อมูลที่ระบุตัวผู้ป่วย",
+          "en": "I will not enter patient-identifiable data."
+        },
+        {
+          "id": "consent/check-research_only",
+          "th": "เข้าใจว่าคะแนนเป็นข้อมูลวิจัย ไม่ใช้ตัดสินใบอนุญาต",
+          "en": "Scores are research data, not used for licensure."
+        },
+        {
+          "id": "consent/check-ai_expert_review",
+          "th": "ยินยอมให้ AI และผู้เชี่ยวชาญประเมินแบบไม่ระบุตัวตน",
+          "en": "I consent to de-identified AI + expert evaluation."
+        },
+        {
+          "id": "consent/button",
+          "th": "ยอมรับและเริ่มใช้งาน",
+          "en": "I consent — let's begin"
+        }
+      ]
+    },
+    {
+      "id": "privacy",
+      "page": "/privacy",
+      "source": "physician-ui/public/privacy.html",
+      "lines": [
+        {
+          "id": "privacy/head-01",
+          "th": "ความเป็นส่วนตัวของข้อมูล",
+          "en": "Privacy"
+        },
+        {
+          "id": "privacy/head-02",
+          "th": "หน้านี้อธิบายว่า CLICS เก็บข้อมูลอะไรของคุณ ใช้ทำอะไร ใครเห็นได้บ้าง และส่งให้บริการภายนอกรายใด ทุกข้อเขียนตามการทำงานของระบบในปัจจุบัน",
+          "en": "This page explains what CLICS collects about you, what it is used for, who can see it, and which outside services handle it. Every statement describes how the system works today."
+        },
+        {
+          "id": "privacy/head-03",
+          "th": "ฉบับร่าง ลงวันที่ 29 ตุลาคม 2569 รอผู้วิจัยหลักตรวจและลงนาม ข้อที่มีป้าย รอผู้วิจัยหลักยืนยัน ยังไม่ได้กำหนด",
+          "en": "Draft of 29 October 2026, awaiting review and sign-off by the principal investigator (PI). Items marked Pending PI sign-off are not yet decided."
+        },
+        {
+          "id": "privacy/who-01",
+          "th": "ผู้รับผิดชอบข้อมูล",
+          "en": "Who is responsible"
+        },
+        {
+          "id": "privacy/who-02",
+          "th": "ผู้ควบคุมข้อมูลส่วนบุคคล",
+          "en": "Data controller"
+        },
+        {
+          "id": "privacy/who-03",
+          "th": "รอผู้วิจัยหลักยืนยัน",
+          "en": "Pending PI sign-off"
+        },
+        {
+          "id": "privacy/who-04",
+          "th": "ช่องทางติดต่อเรื่องข้อมูลส่วนบุคคล",
+          "en": "Contact for data requests"
+        },
+        {
+          "id": "privacy/who-05",
+          "th": "รอผู้วิจัยหลักยืนยัน",
+          "en": "Pending PI sign-off"
+        },
+        {
+          "id": "privacy/who-06",
+          "th": "ฐานทางกฎหมายในการประมวลผล",
+          "en": "Lawful basis for processing"
+        },
+        {
+          "id": "privacy/who-07",
+          "th": "รอผู้วิจัยหลักยืนยัน",
+          "en": "Pending PI sign-off"
+        },
+        {
+          "id": "privacy/who-08",
+          "th": "ระยะเวลาเก็บรักษา",
+          "en": "Retention period"
+        },
+        {
+          "id": "privacy/who-09",
+          "th": "รอผู้วิจัยหลักยืนยัน ปัจจุบันระบบไม่ลบข้อมูลอัตโนมัติ",
+          "en": "Pending PI sign-off Today the system deletes nothing automatically."
+        },
+        {
+          "id": "privacy/collect-01",
+          "th": "ข้อมูลที่เก็บและเหตุผล",
+          "en": "What CLICS collects, and why"
+        },
+        {
+          "id": "privacy/collect-02",
+          "th": "ข้อมูลบัญชี",
+          "en": "Your account"
+        },
+        {
+          "id": "privacy/collect-03",
+          "th": "ชื่อภาษาไทยและอังกฤษ บทบาท สภาที่สังกัด สาขาเฉพาะทาง ตำแหน่ง และรหัสประจำตัวในการศึกษา เช่น P-001 ส่วนอีเมลเก็บไว้กับบริการยืนยันตัวตนที่ใช้เข้าสู่ระบบ และในบันทึกคำเชิญหรือคำขอสมัครถ้าคุณได้รับเชิญหรือขอสมัครไว้ ใช้เพื่อให้คุณเข้าสู่ระบบ จัดคุณเข้าสภาที่ถูกต้อง และให้ข้อมูลวิจัยอ้างถึงคุณด้วยรหัสแทนชื่อในบัญชีของคุณ",
+          "en": "Your name in Thai and English, your role, council, specialty, position, and your study code, such as P-001. Your email is kept by the sign-in service, and in the invitation or sign-up request record if you were invited or asked to join. These let you sign in, place you in the right council, and let the research data refer to you by a code in place of the name on your account."
+        },
+        {
+          "id": "privacy/collect-04",
+          "th": "ข้อมูลบัญชี Google",
+          "en": "Google sign-in identity"
+        },
+        {
+          "id": "privacy/collect-05",
+          "th": "ถ้าคุณเข้าสู่ระบบด้วย Google ชื่อจากบัญชี Google จะกลายเป็นชื่อในบัญชี CLICS ของคุณ และบริการยืนยันตัวตนเก็บอีเมลกับข้อมูลโปรไฟล์ Google ไว้ นอกจากนี้ระบบยังเก็บสำเนาชื่อและอีเมลไว้ในคลังข้อมูลที่เข้ารหัส โดยกุญแจถอดรหัสอยู่ที่เซิร์ฟเวอร์ของ CLICS",
+          "en": "If you sign in with Google, the name on your Google account becomes the name on your CLICS account, and the sign-in service keeps your email and Google profile. The system also keeps a copy of the name and email in an encrypted vault. The decryption key is held by the CLICS server."
+        },
+        {
+          "id": "privacy/collect-06",
+          "th": "เลขประจำตัวประชาชนและเลขใบอนุญาต",
+          "en": "National ID and licence number"
+        },
+        {
+          "id": "privacy/collect-07",
+          "th": "เลขประจำตัวประชาชนเก็บเฉพาะเมื่อระบบขอให้คุณยืนยันตัวตน และถูกเข้ารหัส ส่วนเลข 4 ตัวท้ายเก็บไว้แบบไม่เข้ารหัส เลขใบอนุญาตอาจถูกเก็บเมื่อคุณยืนยันตัวตน หรือเมื่อผู้ดูแลระบบ CLICS ใส่ไว้ในบัญชีของคุณตอนสร้างหรือแก้ไขบัญชี และเก็บไว้แบบไม่เข้ารหัส ผู้ดูแลสภาที่คุณสังกัด และผู้ดูแลระบบ CLICS ซึ่งดูแลทุกสภา จะเห็นเลข 4 ตัวท้ายและเลขใบอนุญาตเมื่อตรวจคำขอยืนยันตัวตน",
+          "en": "The national ID number is collected only if the system asks you to verify your identity, and it is encrypted; its last four digits are kept unencrypted. Your licence number may be stored when you verify, or when a CLICS system administrator enters it on your account while creating or editing it; it is kept unencrypted. Administrators of your council, and the CLICS system administrators across all councils, see the last four digits and the licence number when they review the request."
+        },
+        {
+          "id": "privacy/collect-08",
+          "th": "บันทึกความยินยอม",
+          "en": "Consent records"
+        },
+        {
+          "id": "privacy/collect-09",
+          "th": "ฉบับของเอกสารที่คุณยินยอม คำตอบในแต่ละข้อ คำตอบเรื่องผลประโยชน์ทับซ้อน และเวลาที่ยินยอม เพื่อเป็นหลักฐานว่าคุณยินยอมอะไรไว้เมื่อใด",
+          "en": "The version of the document you agreed to, your answer to each item, your conflict-of-interest answers, and the time you agreed. This is the record of what you agreed to and when."
+        },
+        {
+          "id": "privacy/collect-10",
+          "th": "บทสนทนา PLE และการสะท้อนการเรียนรู้",
+          "en": "PLE conversations and reflections"
+        },
+        {
+          "id": "privacy/collect-11",
+          "th": "ข้อความที่คุณพิมพ์ในบทสนทนาถูกเก็บตามที่พิมพ์ทุกตัวอักษร พร้อมคำตอบสะท้อนการเรียนรู้ คะแนน และแบบสอบถามความพึงพอใจหลังใช้งาน ใช้เพื่อให้ผลป้อนกลับ ให้ผู้ตรวจประเมิน และวิเคราะห์ในการศึกษา คุณลบ PLE ของตัวเองได้ทุกเมื่อ รวมถึง PLE ที่ได้คะแนนแล้ว และการลบจะลบบทสนทนากับคะแนนของ PLE นั้นด้วย แต่รายการในบันทึกการตรวจสอบที่เกี่ยวกับ PLE นั้นยังคงอยู่",
+          "en": "What you type in a conversation is stored exactly as typed, together with your reflection answers, your scores, and the short feedback survey. These are used to give you feedback, for auditors to score, and for the study's analysis. You can delete any of your own PLEs at any time, including scored ones, and deleting one removes its conversation and scores. Audit-log entries about it remain."
+        },
+        {
+          "id": "privacy/collect-12",
+          "th": "ข้อมูลบัญชีรับเงิน",
+          "en": "Payment details"
+        },
+        {
+          "id": "privacy/collect-13",
+          "th": "ชื่อบัญชี ธนาคาร เลขบัญชี และพร้อมเพย์ ถูกเข้ารหัสและเก็บแยกจากข้อมูลวิจัย ใช้เพื่อจ่ายค่าตอบแทน คุณเปิดดูของตัวเองได้ และการเปิดดูของคุณเองไม่ถูกบันทึก ผู้ดูแลระบบ CLICS เปิดดูและส่งออกเพื่อทำจ่ายได้ ทุกครั้งที่ผู้ดูแลเปิดดูหรือส่งออก ระบบพยายามบันทึกไว้ในบันทึกการตรวจสอบ โดยบันทึกจำนวนรายการ ไม่ได้บันทึกว่าเป็นข้อมูลของใคร ข้อมูลนี้ไม่ถูกส่งให้ AI",
+          "en": "Account name, bank, account number and PromptPay are encrypted and kept apart from the research data. They are used to pay compensation. You can view your own, and your own views are not recorded. The CLICS system administrators can view and export them to make payments. Each time they do, the system tries to record it in the audit log, as a count of entries rather than whose details were seen. They are never sent to the AI."
+        },
+        {
+          "id": "privacy/collect-14",
+          "th": "การใช้งานและบันทึกการตรวจสอบ",
+          "en": "Usage and the audit log"
+        },
+        {
+          "id": "privacy/collect-15",
+          "th": "ระบบนับจำนวนโทเคนและค่าใช้จ่าย AI ต่อผู้ใช้ เพื่อคุมงบไม่ให้เกินวงเงิน บันทึกการตรวจสอบเก็บการกระทำบางประเภท เช่น การให้ความยินยอม การเปิดดูหรือส่งออกข้อมูลบัญชีรับเงิน การเปิดดูค่าจริงที่ตัวกรองแทนด้วยป้าย การส่งออกข้อมูลวิจัย การให้คะแนนของผู้ตรวจ และการเปลี่ยนการตั้งค่าบางรายการ เช่น ผู้ให้บริการ AI และการล็อกเครื่องมือให้คะแนน ส่วนการตั้งค่าอื่น เช่น งบประมาณ ไม่ถูกบันทึก บันทึกนี้ไม่ได้เก็บทุกการกระทำ เช่น การที่ผู้ดูแลเปิดอ่านบทสนทนา และการลบบัญชี จะไม่ถูกบันทึก ถ้าระบบบันทึกไม่สำเร็จ การกระทำส่วนใหญ่ยังดำเนินต่อไป ยกเว้นการล็อกหรือปลดล็อกเครื่องมือให้คะแนน ซึ่งจะถูกยกเลิก บันทึกนี้ไม่เก็บหมายเลข IP และยังคงอยู่แม้บัญชีถูกลบ",
+          "en": "The system counts AI tokens and cost per user, to keep spending within a limit. The audit log records some kinds of action, such as giving consent, viewing or exporting payment details, revealing the real values behind the filter's placeholders, exporting research data, auditors' scores, and some settings changes, such as the AI provider and locking the scoring instrument. Other settings, such as budgets, are not recorded. The log does not record every action: an administrator opening a conversation, and deleting an account, are not recorded. If writing the log fails, most actions still go ahead; locking or unlocking the scoring instrument is undone instead. The log does not store IP addresses, and its rows stay after an account is deleted."
+        },
+        {
+          "id": "privacy/ai-01",
+          "th": "ข้อมูลที่ส่งถึง AI",
+          "en": "What reaches the AI"
+        },
+        {
+          "id": "privacy/ai-02",
+          "th": "ก่อนส่งให้ AI บทสนทนา อาการสำคัญของเคส และคำตอบสะท้อนการเรียนรู้จะผ่านตัวกรองที่ตรวจหาชื่อ เลขประจำตัว เบอร์โทรศัพท์ และข้อมูลระบุตัวตนอื่น แล้วแทนด้วยป้าย เช่น [NAME-1] ชื่อและอีเมลในบัญชีของคุณและข้อมูลบัญชีรับเงินไม่ถูกส่งให้ AI",
+          "en": "Before they go to the AI, the conversation, the case's chief complaint and your reflection pass through a filter that replaces names, ID numbers, phone numbers and other identifying details it detects with placeholders such as [NAME-1]. The name and email on your account and your payment details are not sent to the AI."
+        },
+        {
+          "id": "privacy/ai-03",
+          "th": "ตัวกรองตรวจไม่พบทุกอย่าง เช่น ชื่อภาษาอังกฤษที่ไม่มีคำนำหน้า หรือนามสกุลภาษาไทยที่ไม่ได้ระบุว่าเป็นนามสกุล โปรดใช้เคสสมมติ และอย่าพิมพ์ชื่อของคุณหรือของผู้ป่วยลงในบทสนทนา",
+          "en": "The filter does not catch everything, for example an English name with no title, or a Thai surname that is not labelled as one. Use a hypothetical case, and never type your own or a patient's name into the conversation."
+        },
+        {
+          "id": "privacy/ai-04",
+          "th": "ค่าเริ่มต้นของระบบใช้ AI ของ Anthropic ผู้ดูแลระบบ CLICS สลับงานบางอย่างไปใช้ผู้ให้บริการ AI รายอื่นได้ และผู้ให้บริการทุกรายได้รับข้อความที่ผ่านตัวกรองแล้วแบบเดียวกัน",
+          "en": "By default the system uses Anthropic's AI. The CLICS system administrators can switch some tasks to another AI provider, and every provider gets the same filtered text."
+        },
+        {
+          "id": "privacy/see-01",
+          "th": "ใครเห็นข้อมูลของคุณ",
+          "en": "Who can see your data"
+        },
+        {
+          "id": "privacy/see-02",
+          "th": "ผู้ตรวจที่เป็นผู้เชี่ยวชาญเห็นบทสนทนาที่ผ่านตัวกรองแล้วในหน้าจอ CLICS แต่ไม่เห็นชื่อหรือข้อมูลอื่นในบัญชีของคุณ",
+          "en": "Expert auditors see the conversation after the filter in the CLICS screens, but not the name or any other details on your account."
+        },
+        {
+          "id": "privacy/see-03",
+          "th": "ผู้ดูแลสภาที่คุณสังกัดและผู้ดูแลระบบ CLICS เปิดอ่านบทสนทนาทั้งหมดตามที่พิมพ์พร้อมชื่อของคุณได้",
+          "en": "Administrators of your council and the CLICS system administrators can open the whole conversation as typed, together with your name."
+        },
+        {
+          "id": "privacy/see-04",
+          "th": "ผู้ดูแลระบบ CLICS เปิดดูค่าจริงที่ตัวกรองแทนด้วยป้ายได้ และระบบพยายามบันทึกการเปิดดูทุกครั้งไว้ในบันทึกการตรวจสอบ",
+          "en": "The CLICS system administrators can reveal the original values behind the filter's placeholders, and the system tries to record each reveal in the audit log."
+        },
+        {
+          "id": "privacy/see-05",
+          "th": "ผู้กำกับดูแลด้านจริยธรรมอ่านบันทึกความยินยอม รวมถึงคำตอบเรื่องผลประโยชน์ทับซ้อน และอ่านบันทึกการตรวจสอบได้ทั้งหมด แต่เปิดบทสนทนาไม่ได้ อย่างไรก็ตาม ถ้าคำตอบของ AI หยุดกลางคัน ข้อความส่วนแรกที่แสดงบนหน้าจอคุณจะถูกเก็บไว้ในบันทึกการตรวจสอบ ผู้กำกับดูแลด้านจริยธรรมจึงอาจอ่านข้อความส่วนนั้นได้",
+          "en": "The ethics oversight role can read consent records, including conflict-of-interest answers, and every row of the audit log, but cannot open conversations. However, when an AI reply stops partway, the first words shown on your screen are kept in the audit log, so the ethics role may read that reply text."
+        },
+        {
+          "id": "privacy/see-06",
+          "th": "ผู้ดูแลสภาที่คุณสังกัด และผู้ดูแลระบบ CLICS ซึ่งดูแลทุกสภา เห็นเลข 4 ตัวท้ายของเลขประจำตัวประชาชนและเลขใบอนุญาตในคำขอยืนยันตัวตน",
+          "en": "Administrators of your council, and the CLICS system administrators across all councils, see the last four digits of your national ID and your licence number in identity requests."
+        },
+        {
+          "id": "privacy/see-07",
+          "th": "ไฟล์ข้อมูลวิจัยที่ส่งออกใช้รหัสแทนชื่อในบัญชีของคุณ ในไฟล์มีสภา สาขาเฉพาะทาง ตำแหน่ง คะแนน และบันทึกข้อความของผู้ตรวจ แต่ไม่มีบทสนทนา",
+          "en": "The research data export uses a code in place of the name on your account. It holds your council, specialty, position and scores, and the auditors' written notes, but no conversations."
+        },
+        {
+          "id": "privacy/proc-01",
+          "th": "บริการภายนอกที่ประมวลผลข้อมูล",
+          "en": "Outside services that handle your data"
+        },
+        {
+          "id": "privacy/proc-02",
+          "th": null,
+          "en": "Vercel"
+        },
+        {
+          "id": "privacy/proc-03",
+          "th": "ให้บริการหน้าเว็บของ CLICS รวมถึงหน้านี้ จึงได้รับหมายเลข IP ของคุณทุกครั้งที่เปิดหน้า",
+          "en": "Serves the CLICS web pages, including this one, so it receives your IP address with every page request."
+        },
+        {
+          "id": "privacy/proc-04",
+          "th": null,
+          "en": "CME (vm1)"
+        },
+        {
+          "id": "privacy/proc-05",
+          "th": "เซิร์ฟเวอร์ของ CME รันเซิร์ฟเวอร์ของ CLICS และตัวกรองข้อมูลระบุตัวตน จึงได้รับหมายเลข IP ของคุณทุกครั้งที่หน้าเว็บติดต่อเซิร์ฟเวอร์",
+          "en": "CME's own server (vm1) runs the CLICS server and the de-identification filter, so it receives your IP address with every request the pages make to the server."
+        },
+        {
+          "id": "privacy/proc-06",
+          "th": null,
+          "en": "Supabase"
+        },
+        {
+          "id": "privacy/proc-07",
+          "th": "ฐานข้อมูลและระบบเข้าสู่ระบบ รวมถึงส่งอีเมลรีเซ็ตรหัสผ่านและรหัสเข้าสู่ระบบ เบราว์เซอร์ของคุณติดต่อ Supabase โดยตรงเมื่อเข้าสู่ระบบ รีเซ็ตรหัสผ่าน หรือตอบรับคำเชิญ Supabase จึงได้รับหมายเลข IP ของคุณ และเก็บไว้คู่กับการเข้าสู่ระบบของคุณ",
+          "en": "The database and the sign-in service. It also sends password-reset and sign-in code emails. Your browser talks to Supabase directly when you sign in, reset your password or accept an invitation, so Supabase receives your IP address and stores it with your sign-in session."
+        },
+        {
+          "id": "privacy/proc-08",
+          "th": null,
+          "en": "Anthropic"
+        },
+        {
+          "id": "privacy/proc-09",
+          "th": "ผู้ให้บริการ AI ตามค่าเริ่มต้น ได้รับข้อความที่ผ่านตัวกรองแล้ว",
+          "en": "The default AI provider. It receives the filtered text."
+        },
+        {
+          "id": "privacy/proc-10",
+          "th": null,
+          "en": "Resend"
+        },
+        {
+          "id": "privacy/proc-11",
+          "th": "ส่งอีเมลคำเชิญ ได้รับอีเมลผู้รับ ลิงก์ตอบรับ บทบาท และชื่อสภา",
+          "en": "Sends invitation emails. It receives the recipient's email, the accept link, the role and the council name."
+        },
+        {
+          "id": "privacy/proc-12",
+          "th": null,
+          "en": "Google"
+        },
+        {
+          "id": "privacy/proc-13",
+          "th": "เฉพาะเมื่อคุณเลือกเข้าสู่ระบบด้วย Google เมื่อเลือก เบราว์เซอร์ของคุณจะโหลดโค้ดเข้าสู่ระบบจาก Google จึงทำให้ Google ได้รับหมายเลข IP และข้อมูลเบราว์เซอร์ของคุณ",
+          "en": "Only if you choose to sign in with Google. When you do, your browser loads Google's sign-in code from Google, so Google receives your IP address and browser details."
+        },
+        {
+          "id": "privacy/proc-14",
+          "th": null,
+          "en": "jsDelivr, esm.sh"
+        },
+        {
+          "id": "privacy/proc-15",
+          "th": "หน้าเว็บบางหน้า รวมถึงหน้าเข้าสู่ระบบ โหลดโค้ดโอเพนซอร์สจากสองบริการนี้ ซึ่งจะเห็นหมายเลข IP และข้อมูลเบราว์เซอร์ของคุณ",
+          "en": "Some pages, including the sign-in page, load open-source code from these two services, which see your IP address and browser details."
+        },
+        {
+          "id": "privacy/track-01",
+          "th": "คุกกี้และการติดตาม",
+          "en": "Cookies and tracking"
+        },
+        {
+          "id": "privacy/track-02",
+          "th": "CLICS ไม่ใช้เครื่องมือวิเคราะห์การใช้งานและไม่ใช้คุกกี้ติดตาม พื้นที่จัดเก็บของเบราว์เซอร์คุณเก็บข้อมูลการเข้าสู่ระบบ ชื่อและอีเมลในบัญชีเพื่อแสดงบนหน้าจอ ข้อความที่พิมพ์ค้างไว้แต่ยังไม่ได้ส่ง และการตั้งค่าธีม ภาษา และมุมมอง",
+          "en": "CLICS uses no analytics and no tracking cookies. Your browser's own storage keeps your sign-in session, the name and email on your account for display, a message you have typed but not yet sent, and your theme, language and view settings."
+        },
+        {
+          "id": "privacy/rights-01",
+          "th": "สิทธิของคุณ",
+          "en": "Your rights"
+        },
+        {
+          "id": "privacy/rights-02",
+          "th": "ตามพระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 (PDPA) คุณมีสิทธิดังนี้",
+          "en": "Under Thailand's Personal Data Protection Act B.E. 2562 (PDPA), you have the right to:"
+        },
+        {
+          "id": "privacy/rights-03",
+          "th": "ขอเข้าถึงและขอรับสำเนาข้อมูลของคุณ",
+          "en": "access your data and get a copy of it"
+        },
+        {
+          "id": "privacy/rights-04",
+          "th": "ขอให้แก้ไขข้อมูลที่ไม่ถูกต้อง",
+          "en": "have inaccurate data corrected"
+        },
+        {
+          "id": "privacy/rights-05",
+          "th": "ขอให้ลบข้อมูล หรือระงับการใช้ข้อมูล",
+          "en": "have your data deleted, or its use restricted"
+        },
+        {
+          "id": "privacy/rights-06",
+          "th": "คัดค้านการประมวลผล และถอนความยินยอม",
+          "en": "object to processing, and withdraw your consent"
+        },
+        {
+          "id": "privacy/rights-07",
+          "th": "ร้องเรียนต่อสำนักงานคณะกรรมการคุ้มครองข้อมูลส่วนบุคคล",
+          "en": "complain to the Office of the Personal Data Protection Committee"
+        },
+        {
+          "id": "privacy/rights-08",
+          "th": "ยื่นคำขอได้ที่ช่องทางติดต่อเรื่องข้อมูลส่วนบุคคล รอผู้วิจัยหลักยืนยัน คุณลบ PLE ของตัวเองได้เอง ส่วนการลบทั้งบัญชี ผู้ดูแลระบบ CLICS ทำได้เมื่อได้รับคำขอ เพราะยังไม่มีปุ่มให้คุณลบบัญชีเอง",
+          "en": "Send a request to the data-request contact: Pending PI sign-off. You can delete your own PLEs yourself. To delete your whole account, a CLICS system administrator does it on request; there is no button to do it yourself yet."
+        }
+      ]
+    },
+    {
+      "id": "acceptability",
+      "page": "/acceptability",
+      "source": "physician-ui/public/acceptability.html, backend/src/lib/acceptability.js",
+      "lines": [
+        {
+          "id": "acceptability/intro",
+          "th": "แบบสอบถามสั้น ๆ ครั้งเดียว ประมาณ 10 นาที เกี่ยวกับความยอมรับของระบบ ภาระเวลา และความเป็นส่วนตัว",
+          "en": "A short one-time questionnaire, about 10 minutes, on how acceptable the system was, the time it took, and how your data was handled."
+        },
+        {
+          "id": "acceptability/item-acceptable",
+          "th": "โดยรวมแล้ว ระบบนี้เป็นวิธีที่ยอมรับได้สำหรับการเก็บหน่วยกิตการศึกษาต่อเนื่อง",
+          "en": "Overall, this is an acceptable way to earn continuing-education credit."
+        },
+        {
+          "id": "acceptability/item-fair",
+          "th": "การประเมินสะท้อนการคิดเชิงคลินิกของข้าพเจ้าได้อย่างเป็นธรรม",
+          "en": "The assessment reflected my clinical reasoning fairly."
+        },
+        {
+          "id": "acceptability/item-time_burden",
+          "th": "เวลาที่ใช้ต่อหนึ่ง Learning Episode เหมาะสม",
+          "en": "The time each learning episode took was reasonable."
+        },
+        {
+          "id": "acceptability/item-workload_fit",
+          "th": "ข้าพเจ้าสามารถทำกิจกรรมนี้ควบคู่กับภาระงานปกติได้",
+          "en": "I could fit this alongside my normal workload."
+        },
+        {
+          "id": "acceptability/item-privacy_ok",
+          "th": "ข้าพเจ้ามั่นใจว่าข้อมูลของข้าพเจ้าและของผู้ป่วยได้รับการคุ้มครอง",
+          "en": "I was confident my data, and any patient data, was protected."
+        },
+        {
+          "id": "acceptability/item-privacy_clear",
+          "th": "ระบบอธิบายชัดเจนว่าข้อมูลใดถูกเก็บและถูกส่งไปที่ใด",
+          "en": "It was clear what data was collected and where it went."
+        },
+        {
+          "id": "acceptability/item-would_use",
+          "th": "ข้าพเจ้าจะใช้ระบบนี้อีก หากมีให้ใช้จริง",
+          "en": "I would use this again if it were available."
+        },
+        {
+          "id": "acceptability/anchor-1",
+          "th": "ไม่เห็นด้วยอย่างยิ่ง",
+          "en": "Strongly disagree"
+        },
+        {
+          "id": "acceptability/anchor-2",
+          "th": "ไม่เห็นด้วย",
+          "en": "Disagree"
+        },
+        {
+          "id": "acceptability/anchor-3",
+          "th": "เฉย ๆ",
+          "en": "Neutral"
+        },
+        {
+          "id": "acceptability/anchor-4",
+          "th": "เห็นด้วย",
+          "en": "Agree"
+        },
+        {
+          "id": "acceptability/anchor-5",
+          "th": "เห็นด้วยอย่างยิ่ง",
+          "en": "Strongly agree"
+        },
+        {
+          "id": "acceptability/comments",
+          "th": "ข้อเสนอแนะเพิ่มเติม",
+          "en": "Anything else you would like to tell us"
+        },
+        {
+          "id": "acceptability/note",
+          "th": "การตอบเป็นไปโดยสมัครใจทั้งหมด ท่านข้ามข้อใดก็ได้ หรือไม่ตอบเลยก็ได้ โดยไม่มีผลต่อสิทธิ์ใด ๆ",
+          "en": "Answering is entirely voluntary — skip any item, or decline altogether, with no effect on anything."
+        }
+      ]
+    },
+    {
+      "id": "reflection",
+      "page": "/ple-reflect",
+      "source": "physician-ui/public/ple-reflect.html",
+      "lines": [
+        {
+          "id": "reflection/intro",
+          "th": "ใช้เวลาสัก 5–10 นาที บันทึกสิ่งที่ได้จากการสนทนาครั้งนี้ — เป็นส่วนหนึ่งของสิ่งที่ถูกประเมิน",
+          "en": "Take 5–10 minutes to record what you took from this conversation. It forms part of what is assessed."
+        },
+        {
+          "id": "reflection/learned",
+          "th": "ท่านได้เรียนรู้อะไรจากการสนทนานี้",
+          "en": "What did you learn from this conversation?"
+        },
+        {
+          "id": "reflection/uncertainty",
+          "th": "ยังมีความไม่แน่นอนหรือข้อสงสัยอะไรเหลืออยู่",
+          "en": "What remains uncertain or unresolved?"
+        },
+        {
+          "id": "reflection/application",
+          "th": "ท่านจะตรวจสอบหรือนำไปใช้อย่างไร",
+          "en": "How will you verify or apply it?"
+        },
+        {
+          "id": "reflection/note",
+          "th": "การตอบเป็นไปโดยสมัครใจ ท่านข้ามได้โดยไม่มีผลใด ๆ แต่การสะท้อนคิดเป็นหนึ่งในเจ็ดด้านที่ถูกประเมิน",
+          "en": "Answering is voluntary and skipping has no consequence — though reflective synthesis is one of the seven assessed domains."
+        }
+      ]
+    }
+  ]
+}

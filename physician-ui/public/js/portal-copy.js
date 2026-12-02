@@ -4,9 +4,9 @@
 (function () {
   'use strict';
 
-  // Thai, then its English gloss (.bi-en). The result is HTML: for static copy written in a script only,
-  // never for a title, a complaint or a sentence the server sent.
-  function bi(th, en) { return th + '<span class="bi-en">' + en + '</span>'; }
+  // One line of copy in both languages, as the pair js/lang.js shows one half of. The result is HTML: for
+  // static copy written in a script only, never for a title, a complaint or a sentence the server sent.
+  function bi(th, en) { return window.clicsLang.pair(th, en); }
 
   // The refusals both POST /ples and POST /ples/:id/message can answer with (backend middleware/auth.js and
   // the budget check), as the part of each line that is the same wherever it shows. A page's own table

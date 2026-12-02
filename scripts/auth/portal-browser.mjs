@@ -308,7 +308,7 @@ async function dualRoleToConsole(page) {
   await emailSignIn(page, USERS.dualRole);
   await page.waitForURL(`${PORTAL}/dashboard`);
   await settle(page);
-  await page.getByRole('link', { name: /Auditor console/ }).click();
+  await page.locator('#shellAuditorLink').click();
   await page.waitForURL(`${DASH}/auditor/queue`);
   await settle(page);
 }
@@ -737,7 +737,7 @@ const SCENARIOS = [
       await emailSignIn(page, USERS.dualRole);
       await page.waitForURL(`${PORTAL}/dashboard`);
       await settle(page);
-      await page.getByRole('link', { name: /Auditor console/ }).click();
+      await page.locator('#shellAuditorLink').click();
       await page.waitForURL(`${DASH}/auditor/queue`);
       await settle(page);
       await openAccountMenu(page);
@@ -1574,15 +1574,15 @@ const SCENARIOS = [
       t.check(THAI.test((await pageStrings(page)).join('\n')), 'the Thai Landing page shows no Thai');
       t.check(THAI.test(await page.title()), `the Thai Landing page's title is not Thai: ${await page.title()}`);
       const group = page.getByRole('group', { name: /Choose language|เลือกภาษา/ });
-      t.check(await group.getByRole('button', { name: 'ไทย', pressed: true }).isVisible(), 'the Thai button is not pressed by default');
+      t.check(await group.getByRole('button', { name: 'TH', pressed: true }).isVisible(), 'the Thai button is not pressed by default');
       t.check(await tabTo(page, '[data-set-lang="en"]'), 'Tab never reached the English button');
       await page.keyboard.press('Enter');
       const checkEnglish = async (where) => {
         t.check(await page.evaluate(() => document.documentElement.lang) === 'en', `${where}: html[lang] is not en`);
         const thai = (await pageStrings(page)).filter((l) => THAI.test(l));
         t.check(thai.length === 0, `${where}: Thai still seen or heard: ${thai.slice(0, 4).join(' | ')}`);
-        t.check(await group.getByRole('button', { name: 'English', pressed: true }).isVisible(), `${where}: English is not pressed`);
-        t.check(await group.getByRole('button', { name: 'ไทย', pressed: false }).isVisible(), `${where}: Thai is still pressed`);
+        t.check(await group.getByRole('button', { name: 'EN', pressed: true }).isVisible(), `${where}: English is not pressed`);
+        t.check(await group.getByRole('button', { name: 'TH', pressed: false }).isVisible(), `${where}: Thai is still pressed`);
         const alts = await page.locator('img[data-alt-en]').evaluateAll((imgs) => imgs.map((i) => [i.alt, i.dataset.altEn]));
         t.check(alts.length > 0 && alts.every(([a, en]) => a === en && !/[฀-๿]/.test(a)), `${where}: image alts did not switch to English`);
       };
@@ -1609,7 +1609,7 @@ const SCENARIOS = [
       for (const [path, least] of [['/', 15], ['/privacy', 6]]) for (const scheme of ['light', 'dark']) for (const lang of ['th', 'en']) {
         await page.emulateMedia({ colorScheme: scheme });
         await page.goto(`${PORTAL}/forgot`);
-        await page.evaluate((l) => localStorage.setItem('clics_manual_lang', l), lang);
+        await page.evaluate((l) => localStorage.setItem('clics_lang', l), lang);
         await page.goto(`${PORTAL}${path}`);
         await settle(page);
         const labels = await page.evaluate(() => {
@@ -1710,7 +1710,7 @@ const SCENARIOS = [
       for (const line of AUDIT_OVERCLAIM_SAMPLES.passed) t.check(!AUDIT_OVERCLAIM.test(line), `AUDIT_OVERCLAIM rejects the accurate "${line}"`);
       for (const [path, lang] of [['/', 'th'], ['/', 'en'], ['/privacy', 'th'], ['/privacy', 'en'], ['/login', 'th'], ['/login', 'en']]) {
         await page.goto(`${PORTAL}/forgot`);
-        await page.evaluate((l) => localStorage.setItem('clics_manual_lang', l), lang);
+        await page.evaluate((l) => localStorage.setItem('clics_lang', l), lang);
         await page.goto(`${PORTAL}${path}`);
         await settle(page);
         const text = await page.evaluate(() => { document.querySelectorAll('details').forEach((d) => { d.open = true; }); return document.body.innerText; });

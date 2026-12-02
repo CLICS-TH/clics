@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th" data-public>
+<html lang="th" data-public data-title-th="CLICS — เข้าสู่ระบบ" data-title-en="CLICS — Sign in">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -11,10 +11,11 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <!-- Logout endpoint: the dashboard (a different origin) sends staff to ?logout=1 (on / or here) to
        clear the PORTAL-origin token too — otherwise js/forward.js would re-log them straight back in.
-       Runs FIRST, before any storage is read; keeps the theme/view display prefs across logout. -->
-  <script>(function(){try{if(location.search.indexOf('logout=1')!==-1){var t=localStorage.getItem('clics_theme'),v=localStorage.getItem('clics_view');localStorage.clear();sessionStorage.clear();if(t)localStorage.setItem('clics_theme',t);if(v)localStorage.setItem('clics_view',v);if(history.replaceState)history.replaceState(null,'',location.pathname);}}catch(e){}})();</script>
+       Runs FIRST, before any storage is read; keeps the theme, view and language prefs across logout. -->
+  <script>(function(){try{if(location.search.indexOf('logout=1')!==-1){var t=localStorage.getItem('clics_theme'),v=localStorage.getItem('clics_view'),l=localStorage.getItem('clics_lang'),m=localStorage.getItem('clics_manual_lang');localStorage.clear();sessionStorage.clear();if(t)localStorage.setItem('clics_theme',t);if(v)localStorage.setItem('clics_view',v);if(l)localStorage.setItem('clics_lang',l);if(m)localStorage.setItem('clics_manual_lang',m);if(history.replaceState)history.replaceState(null,'',location.pathname);}}catch(e){}})();</script>
   <script>(function(){try{var h=location.hash,s=location.search;if(h.indexOf('access_token')!==-1||h.indexOf('error_description')!==-1||s.indexOf('code=')!==-1){location.replace('/auth/callback'+s+h);}}catch(e){}})();</script>
   <script>(function(){var d=document.documentElement,p,dk;try{p=localStorage.getItem('clics_theme')}catch(e){}if(p!=='light'&&p!=='dark')p='system';d.setAttribute('data-theme-pref',p);try{dk=p==='dark'||(p==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);if(dk)d.setAttribute('data-theme','dark');if(p!=='system'){var m=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<m.length;i++)m[i].setAttribute('content',dk?'#181715':'#faf9f5');}var v=localStorage.getItem('clics_view');if(v==='mobile'||v==='desktop')d.setAttribute('data-view',v);if(v==='mobile'||(v!=='desktop'&&matchMedia('(max-width:767px)').matches))d.setAttribute('data-mobile','');if(!d.hasAttribute('data-public')&&!localStorage.getItem('clics_token'))location.replace('/login');}catch(e){}})();</script>
+  <script src="/js/lang.js"></script>
   <link rel="stylesheet" href="/css/fonts.css" />
   <link rel="stylesheet" href="/css/main.css" />
   <style>
@@ -35,10 +36,8 @@
     .login-box .card { box-shadow: 0 6px 26px rgba(20,20,19,0.08); }
     .hero-points { grid-area: points; }
     .hero-lede { font-family: var(--font-display); font-size: var(--text-2xl); font-weight: 600; color: var(--ink); line-height: 1.4; }
-    .hero-lede-en { display: block; font-family: var(--font-body); font-size: 14px; font-weight: 400; color: var(--muted); margin-top: 8px; line-height: 1.5; }
     .hero-bullets { list-style: none; margin-top: 18px; display: grid; gap: 14px; }
     .hero-bullets li { display: flex; gap: 12px; align-items: flex-start; font-size: 15px; color: var(--body-color); line-height: 1.55; }
-    .hero-bullets .bi-en { white-space: normal; }
     .hero-bullets svg { flex: none; width: 20px; height: 20px; color: var(--coral-active); margin-top: 2px; }
     .trust-foot { grid-area: foot; text-align: center; }
     .trust-chips { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
@@ -80,72 +79,70 @@
               d="M84 28 L89 34 L96 6 L102 33 L106 28"/>
       </svg>
       <p class="logo-sub">Case-based Learning Intelligence Credit System</p>
-      <div class="hero-badge"><span class="role-badge">แพทย์อาสา · Physician Portal</span></div>
+      <div class="hero-badge"><span class="role-badge"><span data-lang="th">แพทย์อาสา</span><span data-lang="en">Physician Portal</span></span></div>
     </div>
 
     <div class="login-box">
       <div class="card">
         <form id="loginForm" novalidate>
           <div class="form-group">
-            <label for="email">อีเมล<span class="bi-en">Email</span></label>
+            <label for="email"><span data-lang="th">อีเมล</span><span data-lang="en">Email</span></label>
             <input type="email" id="email" placeholder="doctor@hospital.th" autocomplete="email" />
           </div>
           <div class="form-group">
-            <label for="password">รหัสผ่าน<span class="bi-en">Password</span></label>
+            <label for="password"><span data-lang="th">รหัสผ่าน</span><span data-lang="en">Password</span></label>
             <div style="position:relative">
               <input type="password" id="password" autocomplete="current-password" style="padding-right:44px" />
-              <button type="button" class="pw-toggle" aria-label="แสดงรหัสผ่าน / Show password" onclick="var i=document.getElementById('password');var s=i.type==='password';i.type=s?'text':'password';this.classList.toggle('pw-on',s)"><svg class="pw-eye" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg><svg class="pw-eye-off" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.5 13.5 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg></button>
+              <button type="button" class="pw-toggle" aria-label="แสดงรหัสผ่าน" data-label-th="แสดงรหัสผ่าน" data-label-en="Show password" onclick="var i=document.getElementById('password');var s=i.type==='password';i.type=s?'text':'password';this.classList.toggle('pw-on',s)"><svg class="pw-eye" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg><svg class="pw-eye-off" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.5 13.5 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg></button>
             </div>
           </div>
           <div id="error" class="error-msg" role="alert" aria-live="assertive" style="display:none"></div>
-          <button type="submit" class="btn btn-primary" style="width:100%" id="loginBtn">เข้าสู่ระบบ<span class="bi-en">Login</span></button>
+          <button type="submit" class="btn btn-primary" style="width:100%" id="loginBtn"><span data-lang="th">เข้าสู่ระบบ</span><span data-lang="en">Sign in</span></button>
         </form>
 
         <p class="auth-links" style="margin-top:12px">
-          <a href="/forgot">ลืมรหัสผ่าน?<span class="bi-en">Forgot password?</span></a>
+          <a href="/forgot"><span data-lang="th">ลืมรหัสผ่าน?</span><span data-lang="en">Forgot password?</span></a>
         </p>
 
         <!-- Google self-service sign-up / sign-in (shown only when Supabase OAuth is configured) -->
         <div id="googleWrap" style="display:none">
-          <div class="auth-divider">ยังไม่มีบัญชี?<span class="bi-en">New here?</span></div>
+          <div class="auth-divider"><span data-lang="th">ยังไม่มีบัญชี?</span><span data-lang="en">New here?</span></div>
           <div class="auth-oauth">
-            <button type="button" class="btn btn-ghost" style="width:100%" id="googleBtn"><svg class="oauth-g" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg> เข้าสู่ระบบด้วย Google / Sign in with Google</button>
+            <button type="button" class="btn btn-ghost" style="width:100%" id="googleBtn"><svg class="oauth-g" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg> <span data-lang="th">เข้าสู่ระบบด้วย Google</span><span data-lang="en">Sign in with Google</span></button>
           </div>
         </div>
 
         <p class="auth-links">
-          <a href="/guest-chat">ลองใช้แบบผู้เยี่ยมชม<span class="bi-en">Try as guest</span></a>
+          <a href="/guest-chat"><span data-lang="th">ลองใช้แบบผู้เยี่ยมชม</span><span data-lang="en">Try as guest</span></a>
         </p>
       </div>
     </div>
 
     <div class="hero-points">
-      <p class="hero-lede">ฝึกให้เหตุผลทางคลินิกกับ AI แล้วดูว่าการให้เหตุผลของคุณได้รับการประเมินอย่างไร
-        <span class="hero-lede-en">Practise clinical reasoning with AI, and see how your reasoning is assessed.</span>
-      </p>
+      <p class="hero-lede"><span data-lang="th">ฝึกให้เหตุผลทางคลินิกกับ AI แล้วดูว่าการให้เหตุผลของคุณได้รับการประเมินอย่างไร</span><span data-lang="en">Practise clinical reasoning with AI, and see how your reasoning is assessed.</span></p>
       <ul class="hero-bullets">
         <li>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
-          <span class="bi-stack">คุยเคสสมมติกับ AI แล้วรับผลประเมิน PIS-7<span class="bi-en">Talk a hypothetical case through with AI, get PIS-7 feedback</span></span>
+          <span><span data-lang="th">คุยเคสสมมติกับ AI แล้วรับผลประเมิน PIS-7</span><span data-lang="en">Talk a hypothetical case through with AI, get PIS-7 feedback</span></span>
         </li>
         <li>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
-          <span class="bi-stack">ผู้ตรวจผู้เชี่ยวชาญประเมินแบบปกปิดเพื่อเทียบกับ AI<span class="bi-en">Expert auditors score blind, to check the AI</span></span>
+          <span><span data-lang="th">ผู้ตรวจผู้เชี่ยวชาญประเมินแบบปกปิดเพื่อเทียบกับ AI</span><span data-lang="en">Expert auditors score blind, to check the AI</span></span>
         </li>
         <li>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>
-          <span class="bi-stack">ระบบจะไม่ส่งชื่อและอีเมลในบัญชีให้ AI และบทสนทนาจะผ่านตัวกรองข้อมูลระบุตัวตนก่อนถึง AI<span class="bi-en">Your account name and email never go to the AI, and your conversation is filtered before it reaches the AI</span></span>
+          <span><span data-lang="th">ระบบจะไม่ส่งชื่อและอีเมลในบัญชีให้ AI และบทสนทนาจะผ่านตัวกรองข้อมูลระบุตัวตนก่อนถึง AI</span><span data-lang="en">Your account name and email never go to the AI, and your conversation is filtered before it reaches the AI</span></span>
         </li>
       </ul>
     </div>
 
     <footer class="trust-foot">
       <div class="trust-chips">
-        <span class="trust-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>กรองข้อมูลระบุตัวตนก่อนถึง AI · Identifying details filtered before AI</span>
-        <span class="trust-chip">โครงการนำร่องยังไม่เริ่ม · Pilot not yet started</span>
+        <span class="trust-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg><span data-lang="th">กรองข้อมูลระบุตัวตนก่อนถึง AI</span><span data-lang="en">Identifying details filtered before AI</span></span>
+        <span class="trust-chip"><span data-lang="th">โครงการนำร่องยังไม่เริ่ม</span><span data-lang="en">Pilot not yet started</span></span>
       </div>
-      <p class="login-foot">ผู้ดูแลระบบและผู้ตรวจประเมินเข้าสู่ระบบที่นี่เช่นกัน · Admins & auditors sign in here too.</p>
-      <a class="foot-privacy" href="/privacy">ความเป็นส่วนตัว · Privacy</a>
+      <p class="login-foot"><span data-lang="th">ผู้ดูแลระบบและผู้ตรวจประเมินเข้าสู่ระบบที่นี่เช่นกัน</span><span data-lang="en">Admins and auditors sign in here too.</span></p>
+      <a class="foot-privacy" href="/privacy"><span data-lang="th">ความเป็นส่วนตัว</span><span data-lang="en">Privacy</span></a>
     </footer>
   </main>
   <script src="/js/config.js"></script>
@@ -156,14 +153,23 @@
   <script type="module" src="/js/supabase-client.js"></script>
   <script src="/js/boot.js" defer></script>
   <script>
-    // Surface why the user was just signed out (written by auth.js / api.js before redirecting).
+    // The page's one error line. A line written here is a pair, so it follows the language switch; a sentence
+    // the server or Google sent is shown as it came, marked as content.
+    var errEl = document.getElementById('error');
+    function half(lang, text) { var s = document.createElement('span'); s.setAttribute('data-lang', lang); s.textContent = text; return s; }
+    function setPair(el, th, en) { el.removeAttribute('data-content'); el.replaceChildren(half('th', th), half('en', en)); }
+    function showError(th, en) { setPair(errEl, th, en); errEl.style.display = 'block'; }
+    function showSentence(text) { errEl.setAttribute('data-content', ''); errEl.textContent = text; errEl.style.display = 'block'; }
+
+    // Surface why the user was just signed out (written by auth.js / api.js before redirecting, in the language
+    // the reader had then).
     try {
       var authMsg = sessionStorage.getItem('clics_auth_msg');
       if (authMsg) {
         sessionStorage.removeItem('clics_auth_msg');
-        var authErrEl = document.getElementById('error');
-        authErrEl.textContent = authMsg;
-        authErrEl.style.display = 'block';
+        errEl.removeAttribute('data-content');
+        errEl.textContent = authMsg;
+        errEl.style.display = 'block';
       }
     } catch (e) {}
 
@@ -176,7 +182,7 @@
           flow: 'login',
           marker: { kind: 'signup' },
           onError: (message) => {
-            const errEl = document.getElementById('error');
+            errEl.removeAttribute('data-content');
             errEl.textContent = message;
             errEl.style.display = 'block';
           },
@@ -186,51 +192,43 @@
       else window.addEventListener('clics:sbready', setup, { once: true });
     })();
 
-    // Restore the bilingual button label with DOM methods (static strings only — avoids innerHTML).
-    function setLoginBtnLabel(btn) {
-      btn.textContent = 'เข้าสู่ระบบ';
-      var en = document.createElement('span');
-      en.className = 'bi-en';
-      en.textContent = 'Login';
-      btn.appendChild(en);
-    }
     // Native form submit: covers the button click AND Enter from either field, and the real <form>
     // (with autocomplete attributes) lets password managers offer to save credentials.
     document.getElementById('loginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const email = document.getElementById('email').value.trim();
       const password = document.getElementById('password').value;
-      const errEl = document.getElementById('error');
       errEl.style.display = 'none';
       if (!email || !password) {
-        errEl.textContent = 'กรุณากรอกอีเมลและรหัสผ่าน / Please enter your email and password.';
-        errEl.style.display = 'block';
+        showError('กรุณากรอกอีเมลและรหัสผ่าน', 'Please enter your email and password.');
         return;
       }
       const btn = document.getElementById('loginBtn');
-      btn.textContent = 'กำลังเข้าสู่ระบบ... / Signing in…'; btn.disabled = true;
+      setPair(btn, 'กำลังเข้าสู่ระบบ...', 'Signing in…'); btn.disabled = true;
       const data = await api.login(email, password);
-      setLoginBtnLabel(btn); btn.disabled = false;
+      setPair(btn, 'เข้าสู่ระบบ', 'Sign in'); btn.disabled = false;
       if (data?.access_token) {
         localStorage.setItem('clics_token', data.access_token);
         localStorage.setItem('clics_user', JSON.stringify(data.user));
         if (data.user.role === 'physician') window.location.replace('/dashboard');
         else window.location.replace((window.CLICS_DASHBOARD_URL || '/audit') + '/login');
       } else {
-        // data.error may be a zod flatten OBJECT (invalid email / short password) — assigning it to
-        // textContent shows "[object Object]". Pull a readable string out.
-        errEl.textContent = errText(data?.error);
-        errEl.style.display = 'block';
+        // data.error may be a zod flatten OBJECT (invalid email / short password): pull a readable sentence out
+        // of it, and fall back to the page's own line.
+        const sentence = errText(data?.error);
+        if (data?.code === 'network_error' || data?.code === 'bad_response') { errEl.removeAttribute('data-content'); errEl.textContent = sentence; errEl.style.display = 'block'; }
+        else if (sentence) showSentence(sentence);
+        else showError('อีเมลหรือรหัสผ่านไม่ถูกต้อง', 'Invalid email or password.');
       }
     });
-    // Turn a zod flatten ({fieldErrors, formErrors}) or a string into a displayable message.
+    // A zod flatten ({fieldErrors, formErrors}) or a string, as one sentence; null when there is none.
     function errText(e) {
       if (typeof e === 'string') return e;
       if (e && typeof e === 'object') {
         const first = Object.values(e.fieldErrors || {}).flat()[0] || (e.formErrors || [])[0];
         if (first) return first;
       }
-      return 'อีเมลหรือรหัสผ่านไม่ถูกต้อง / Invalid email or password.';
+      return null;
     }
   </script>
 </body>

@@ -52,6 +52,8 @@ body.ws {
 html[lang="th"] .bi > [lang="en"], html[lang="en"] .bi > [lang="th"] { display: none; }
 .ph { display: inline-block; max-width: 100%; }
 .vh { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* The Portal's own pair (js/lang.js), for copy written as data-lang halves: this page does not load main.css. */
+html:not([lang="en"]) [data-lang="en"], html[lang="en"] [data-lang="th"] { display: none !important; }
 /* A figure's label pair is two <tspan lang> in one <text>: the same switch, inside the SVG. */
 html[lang="th"] svg [lang="en"], html[lang="en"] svg [lang="th"] { display: none; }
 

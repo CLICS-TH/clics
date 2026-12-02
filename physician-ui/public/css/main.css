@@ -689,10 +689,20 @@ html[data-mobile] .artifact-panel.open { transform:translateX(0); }
 .toggle-btn svg { width:15px; height:15px; flex-shrink:0; }
 /* Icon-only on phones (label would crowd the nav), text shows ≥640px — mirrors the auditor toggle. */
 @media (max-width:639px) { .toggle-btn .toggle-label { display:none; } }
-/* On a page with the TH/EN switch (js/lang.js) boot.js labels the toggles in both languages; show one. */
-.toggle-label [data-lang="en"],
-html[data-manual-lang="en"] .toggle-label [data-lang="th"] { display:none; }
-html[data-manual-lang="en"] .toggle-label [data-lang="en"] { display:inline; }
+
+/* ===== Language (js/lang.js) =====
+   One language at a time. Copy is in the document as a pair, <span data-lang="th"> and <span data-lang="en">,
+   and <html lang> picks the half that shows. display:none also takes the other half out of the accessibility
+   tree and in-page find. The switch's buttons carry data-set-lang, not data-lang, so the rule never hides them. */
+html:not([lang="en"]) [data-lang="en"], html[lang="en"] [data-lang="th"] { display:none !important; }
+/* The switch: TH and EN, the page's language pressed. */
+.lang-switch { display:inline-flex; align-items:center; gap:6px; }
+.lang-switch .toggle-btn { justify-content:center; font-size:0.8125rem; }
+/* --coral-on-card, not --coral-text: the tint sits on --surface-soft on the sign-in pages, where --coral-text is 4.2:1. */
+.lang-switch .toggle-btn.is-on { background:var(--coral-ring); border-color:var(--coral); color:var(--coral-on-card); }
+.lang-switch .toggle-btn.is-on:hover { color:var(--ink); }
+.lang-switch .toggle-btn.is-on:active { background:var(--surface-card); color:var(--ink); }
+html[data-mobile] .lang-switch .toggle-btn { min-height:var(--tap-min); min-width:var(--tap-min); }
 
 /* ===== Shared responsive primitives (utilities + coarse-pointer floors) ===== */
 /* ONE coarse-pointer rule replaces the scattered per-class `@media (hover:none)` bumps: every
@@ -847,8 +857,6 @@ html[data-view="desktop"] body { min-width: 1040px; }
    in nav (3.80:1) and on the is-pass/is-review status bands (4.36 / 4.22). Size and weight already
    make English read as secondary; the fade only ever cost contrast. */
 .bi-en { font-size:0.84em; font-weight:400; margin-left:0.4em; white-space:nowrap; }
-.bi-stack { display:inline-flex; flex-direction:column; align-items:flex-start; line-height:1.15; }
-.bi-stack .bi-en { margin-left:0; }
 
 /* ===== Report-an-AI-reply dialog (js/ple-chat.js openReportDialog) ===== */
 .report-card { max-width:480px; }

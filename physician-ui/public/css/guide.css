@@ -21,21 +21,9 @@
  */
 
 /* ===== Language ===================================================================
- * Both languages are in the document and one is hidden. The alternative — fetching the other
- * language — needs an endpoint the no-build portal does not have. Hiding with `display:none`
- * (not visibility/opacity) also takes the hidden copy out of the accessibility tree and out of
- * in-page find, which is what a reader expects from a language switch. */
-/* NB the switch's own buttons carry `data-set-lang`, not `data-lang` — a button labelled English
- * marked data-lang="en" is matched by the rule below and hides itself, leaving a one-language
- * language switch. */
-.guide [data-lang="en"] { display: none; }
-html[data-manual-lang="en"] .guide [data-lang="th"] { display: none; }
-html[data-manual-lang="en"] .guide [data-lang="en"] { display: revert; }
-
-.lang-switch { display: inline-flex; gap: 6px; margin-top: 16px; }
-.lang-switch .toggle-btn.is-on {
-  background: var(--coral-ring); border-color: var(--coral); color: var(--coral-text);
-}
+ * Both languages are in the document and one is hidden: the rule, and the switch's look, are in main.css
+ * ("Language"). Here only the switch's place under the manual's title. */
+.guide .lang-switch { margin-top: 16px; }
 
 /* ===== Shell ====================================================================== */
 /* Wider than the app's 860px: running prose with a section index beside it needs the room, and the

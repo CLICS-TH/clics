@@ -16,14 +16,14 @@ function redirectToLogin(msg) {
 }
 
 function guardPage() {
-  if (!localStorage.getItem('clics_token')) redirectToLogin('กรุณาเข้าสู่ระบบ / Please sign in.');
+  if (!localStorage.getItem('clics_token')) redirectToLogin(window.clicsLang.pick('กรุณาเข้าสู่ระบบ', 'Please sign in.'));
 }
 
 // Returns the verified user so pages can `const user = auth.guardRole(...)`.
 function guardRole(...roles) {
   const user = getUser();
   if (!localStorage.getItem('clics_token') || !user || !roles.includes(user.role)) {
-    redirectToLogin('เซสชันไม่สมบูรณ์ — กรุณาเข้าสู่ระบบอีกครั้ง / Session was incomplete — please sign in again.');
+    redirectToLogin(window.clicsLang.pick('เซสชันไม่สมบูรณ์ — กรุณาเข้าสู่ระบบอีกครั้ง', 'Session was incomplete — please sign in again.'));
   }
   return user;
 }

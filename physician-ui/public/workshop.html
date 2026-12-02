@@ -1,14 +1,15 @@
 <!doctype html>
 <!--
   CLICS Calibration Workshop, World's First Cohort: an invitation, linked from the booth result page and the kiosk's
-  invitation QR. Its own head, like booth-result.html: no js/boot.js and no storage. Scripts are this site's own only:
+  invitation QR. Its own head, like booth-result.html: no js/boot.js; the one stored value it reads and writes is the
+  Portal's language choice (js/lang.js, `clics_lang`). Scripts are this site's own only: js/lang.js,
   js/scrollcraft.js (the scroll engine, copied unmodified, MIT, see js/scrollcraft.LICENSE) and js/workshop.js (the
   language switch, the convergence figure and the seven-domain radar). The CSP still lets the page send nothing
   (connect-src 'none', form-action 'none'); Register your interest is a plain link to the owner's Google Form, opened in a
   new tab. The workshop is held alongside each specialty's Specialty Audit (owner, 2026-11-23).
 
   One language at a time, Thai by default (owner, 2026-11-22): every pair is a .bi holding a [lang="th"] and a
-  [lang="en"] span, and <html lang> picks which one shows. The event's name stays English in both. Thai lines break
+  [lang="en"] span, and <html lang> (set by js/lang.js, the Portal's switch) picks which one shows. The event's name stays English in both. Thai lines break
   between phrases only: each Thai phrase is a .ph span (as booth-dom.js does). The figures are illustrations, labelled
   so: no score on this page is a real one.
 
@@ -28,6 +29,7 @@
   <link rel="stylesheet" href="/css/fonts.css">
   <link rel="stylesheet" href="/css/scrollcraft.css">
   <link rel="stylesheet" href="/css/workshop.css">
+  <script src="/js/lang.js"></script>
   <script src="/js/scrollcraft.js" defer></script>
   <script src="/js/workshop.js" defer></script>
 </head>
@@ -36,9 +38,9 @@
     <div class="ws-wrap ws-top-row">
       <img class="ccme-logo" src="/img/ccme-logo.png" width="900" height="301" alt="CCME">
       <div class="top-end">
-        <div class="lang" role="group" aria-label="ภาษา / Language">
-          <button type="button" data-set-lang="th" aria-pressed="true" lang="th">ไทย</button>
-          <button type="button" data-set-lang="en" aria-pressed="false" lang="en">EN</button>
+        <div class="lang lang-switch" role="group" aria-label="เลือกภาษา" data-label-th="เลือกภาษา" data-label-en="Choose language">
+          <button type="button" data-set-lang="th" aria-pressed="true">TH</button>
+          <button type="button" data-set-lang="en" aria-pressed="false">EN</button>
         </div>
         <a class="clics-mark" href="/" aria-label="CLICS"><img src="/favicon.svg" width="32" height="32" alt=""><span>CLICS</span></a>
       </div>
