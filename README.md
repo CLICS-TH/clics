@@ -39,7 +39,7 @@ cloud AI. Full request flow and the planned-vs-as-built picture are in
 
 | Path | What it is | Deployed to |
 |------|------------|-------------|
-| [`physician-ui/`](physician-ui/) | Static HTML/JS physician portal (phone-first, bilingual, no build step) | Vercel |
+| [`physician-ui/`](physician-ui/) | Static HTML/JS physician portal (phone-first, Thai or English one language at a time, no build step) | Vercel |
 | [`audit-dashboard/`](audit-dashboard/) | Next.js 16 dashboard — Admin / Superadmin / Auditor consoles | Vercel |
 | [`backend/`](backend/) | Node.js/Express REST API + Supabase SDK; the only caller of RIMPL | Railway |
 | [`rimpl/`](rimpl/) | On-premise RIMPL middleware — PII boundary + AI calls (internal-only) | Railway |

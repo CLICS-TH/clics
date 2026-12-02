@@ -5,9 +5,9 @@
   because the language toggle keys on them and a reordered translation lands the reader in the wrong
   place.
 
-  [[labels]] stay IDENTICAL to the Thai file. They are quotations of what is on screen, and the
-  product renders every control bilingually — so an English reader looking for the button still sees
-  "จบและส่ง / End" on it. Translating the quotation would break the one thing it is for.
+  Every quoted label is the ENGLISH label, as the Portal shows it to a reader in English. The Portal
+  shows one language at a time, so scripts/manuals/verify-labels.mjs checks each one against the English
+  half of the Portal's copy (physician-ui/public). A Thai label here fails the check.
 -->
 
 ## what-is-clics | What CLICS is — and what you get from it
@@ -41,13 +41,15 @@ Each step is covered in detail below, quoting the actual button text you will se
 
 Open the physician portal. You will land on the sign-in page, which is the **single front door** for the whole system — administrators and expert auditors sign in here too.
 
+The portal shows one language at a time, Thai unless you choose otherwise. The TH and EN buttons on this page switch it, and your choice is remembered on this device. This manual quotes the English labels.
+
 ![The CLICS sign-in page](img/login.png "The real sign-in screen of the physician portal")
 
 ### How to sign in
 
-1. **Email and password** — fill in [[อีเมล / Email]] and [[รหัสผ่าน / Password]], then press [[เข้าสู่ระบบ / Login]]. The eye icon shows what you have typed.
-2. **A Google account** — press [[เข้าสู่ระบบด้วย Google / Sign in with Google]].
-3. **Forgotten password** — press [[~ ลืมรหัสผ่าน? / Forgot password?]], enter your email, and a reset link will be sent to you.
+1. **Email and password** — fill in [[Email]] and [[Password]], then press [[Sign in]]. The eye icon shows what you have typed.
+2. **A Google account** — press [[Sign in with Google]].
+3. **Forgotten password** — press [[~ Forgot password?]], enter your email, and a reset link will be sent to you.
 4. **An invitation** — if an administrator sent you an invite link, open it, set your name and a password, then confirm the 6-digit code emailed to you.
 
 ![The consent panel shown on your first visit](img/consent.png "The consent panel — all four boxes must be ticked before you can begin")
@@ -58,14 +60,14 @@ There are exactly two ways in: sign yourself up with a Google account, or use an
 
 ### Registering your professional details (first Google sign-up only)
 
-1. Choose your [[สภาวิชาชีพ / Professional council]]
-2. Medical Council only: choose your [[ระดับการฝึกอบรมสูงสุด / Highest medical training level]] — extern, intern, resident, fellow, or staff
-3. Choose your [[ความเชี่ยวชาญ / Specialty]] (the field is searchable)
-4. Press [[ดำเนินการต่อ / Continue]] — you will be taken straight to the start screen
+1. Choose your [[Professional council]]
+2. Medical Council only: choose your [[Highest level of medical training]] — extern, intern, resident, fellow, or staff
+3. Choose your [[Specialty]] (the field is searchable)
+4. Press [[Continue]] — you will be taken straight to the start screen
 
 ### Giving consent
 
-The first time you sign in, a panel appears headed **"ก่อนเริ่ม มีสามเรื่องที่อยากให้มั่นใจ"** (three things to be clear on before you start). Read it and tick all four boxes before you can begin:
+The first time you sign in, a panel appears headed **"Three things, before you begin"**. Read it and tick all four boxes before you can begin:
 
 - Participation is voluntary and you may withdraw at any time
 - You will not enter anything that identifies a patient
@@ -80,11 +82,11 @@ For transparency: during the pilot, scores are **research data** used to calibra
 
 ## identity | Verifying your professional identity
 
-The research protocol requires your identity to be verified before your first episode, using your national ID together with your medical licence number. Press [[~ ยืนยันตัวตน / Identity]] in the sidebar.
+The research protocol requires your identity to be verified before your first episode, using your national ID together with your medical licence number. Press [[~ Identity]] in the sidebar.
 
-1. Enter your [[เลขประจำตัวประชาชน / National ID (13 digits)]] — the number is checked for validity as you type
-2. Enter your [[เลขที่ใบอนุญาตประกอบวิชาชีพเวชกรรม / Medical licence number]]
-3. Press [[ส่งเพื่อตรวจสอบ / Submit for review]]
+1. Enter your [[National ID (13 digits)]] — the number is checked for validity as you type
+2. Enter your [[Medical licence number]]
+3. Press [[Submit for review]]
 
 ![The identity verification page](img/identity.png "The identity page — your national ID and your licence number")
 
@@ -106,13 +108,13 @@ After signing in you land on the **start screen**, where a new PLE begins. Every
 
 From top to bottom:
 
-- **New PLE** — [[เริ่ม PLE ใหม่ / New PLE]] takes you to the start screen.
-- **Search** — type in [[~ ค้นหาประวัติ / Search history]] to narrow the list by title or chief complaint.
-- **History** — under [[~ ประวัติ / History]] are all your PLEs, grouped by folder and marked [[~ เปิดอยู่ / Open]] or [[~ สิ้นสุดแล้ว / Ended]]. Press one to go back to it. Scores are not shown here; they are on the result and progress pages.
-- **A PLE's menu** — the three-dot button beside each PLE offers [[~ เปลี่ยนชื่อ / Rename]], [[~ ย้ายโฟลเดอร์ / Move to folder]] and [[~ ลบ / Delete]]. Deleting asks you to confirm and cannot be undone.
-- **Folders** — press [[~ โฟลเดอร์ใหม่ / New folder]], type a name, then [[~ สร้าง / Create]]. A folder's own three-dot button offers [[~ เปลี่ยนชื่อ / Rename]] and [[~ ลบโฟลเดอร์ / Delete folder]]. Deleting a folder keeps its PLEs and moves them to [[~ ไม่จัดหมวด / Uncategorized]], which is also where a new PLE starts.
-- **Section links** — [[~ ความก้าวหน้า / Progress]] · [[~ ยืนยันตัวตน / Identity]] · [[~ การรับเงิน / Payments]] · [[~ คู่มือ / Manual]]. If your account also has the auditor role, [[~ ตรวจประเมิน / Auditor console]] appears below them and opens the audit dashboard.
-- **Profile menu** — your name at the bottom left opens it: the colour theme (system, light or dark), the layout view (automatic, phone or computer), how much of your AI allowance you have used as a percentage, and [[~ ออกจากระบบ / Logout]]. If your account is not yet linked to Google, [[~ เชื่อมบัญชี Google / Link Google account]] appears here too. If you do not have the auditor role, [[~ ขอสิทธิ์ผู้ตรวจ / Request auditor role]] is here as well.
+- **New PLE** — [[New PLE]] takes you to the start screen.
+- **Search** — type in [[~ Search history]] to narrow the list by title or chief complaint.
+- **History** — under [[~ History]] are all your PLEs, grouped by folder and marked [[~ Open]] or [[~ Ended]]. Press one to go back to it. Scores are not shown here; they are on the result and progress pages.
+- **A PLE's menu** — the three-dot button beside each PLE offers [[~ Rename]], [[~ Move to folder]] and [[~ Delete]]. Deleting asks you to confirm and cannot be undone.
+- **Folders** — press [[~ New folder]], type a name, then [[~ Create]]. A folder's own three-dot button offers [[~ Rename]] and [[~ Delete folder]]. Deleting a folder keeps its PLEs and moves them to [[~ Uncategorized]], which is also where a new PLE starts.
+- **Section links** — [[~ Progress]] · [[~ Identity]] · [[~ Payments]] · [[~ Manual]]. If your account also has the auditor role, [[~ Auditor console]] appears below them and opens the audit dashboard.
+- **Profile menu** — your name at the bottom left opens it: the colour theme (system, light or dark), the layout view (automatic, phone or computer), [[~ Language]] with its TH and EN buttons, how much of your AI allowance you have used as a percentage, and [[~ Sign out]]. If your account is not yet linked to Google, [[~ Link Google account]] appears here too. If you do not have the auditor role, [[~ Request auditor role]] is here as well.
 
 On a phone the sidebar stays closed: the menu button at the top left opens it as a drawer over the page. On a computer the button at the top of the sidebar collapses it to a narrow strip and expands it again, and your choice is remembered.
 
@@ -130,8 +132,8 @@ The system does not flag these in advance, and each of them is easy to mistake f
 
 The start screen greets you by name and has one box.
 
-1. Press [[เริ่ม PLE ใหม่ / New PLE]] in the sidebar (after signing in you are already there)
-2. Type the [[อาการสำคัญ / Chief Complaint]] in the box, up to 500 characters — for example "a patient presenting with chest pain". **Use a hypothetical case; never a patient's name.**
+1. Press [[New PLE]] in the sidebar (after signing in you are already there)
+2. Type the [[Chief complaint]] in the box, up to 500 characters — for example "a patient presenting with chest pain". **Use a hypothetical case; never a patient's name.**
 3. For a starting point, press one of the three sentence frames under the box. It fills the box with a sentence that has blanks for you to complete, and sends nothing.
 4. Press the arrow button in the box. The PLE is created and the conversation opens.
 
@@ -156,7 +158,7 @@ You reason through the case with the AI — asking questions, testing ideas, and
 - **While you wait** — a thinking indicator shows until the reply starts to appear
 - **Under each AI reply** — copy it, report it, or give it a thumbs up or thumbs down, which you can change or take back
 - **Code** — each code block has its own copy button
-- **Pausing** — press [[~ พักไว้ / Pause]] to save and return later
+- **Pausing** — press [[~ Pause]] to save and return later
 - **Progress** — the time, exchange and depth gauges show how close you are to the thresholds
 
 ::: tip What a good conversation looks like
@@ -165,21 +167,21 @@ Ask questions specific to the case · rank your hypotheses and say why · follow
 
 ### Ending and submitting
 
-When you are ready, press [[จบและส่ง / End]] at the top right. A summary of your engagement appears: elapsed time, number of exchanges, and length of the conversation.
+When you are ready, press [[End]] at the top right. A summary of your engagement appears: elapsed time, number of exchanges, and length of the conversation.
 
 Those three figures are **recorded, not a pass mark** — a short but substantial episode passes, and a long one without reasoning does not.
 
 What decides the outcome is four qualities of the conversation, assessed at submission: **a meaningful clinical question · developing reasoning · integration of context and evidence · reflective synthesis**.
 
 ::: warn Once submitted, you cannot continue
-Submitting closes the episode and sends it straight to assessment. You cannot come back, edit it, or carry on the conversation. If you are not ready, press [[~ ยังไม่จบ / Keep going]] or [[~ พักไว้ / Pause]] instead.
+Submitting closes the episode and sends it straight to assessment. You cannot come back, edit it, or carry on the conversation. If you are not ready, press [[~ Keep going]] or [[~ Pause]] instead.
 :::
 
 ### Recording your reflection
 
 After submitting, you are taken to the reflection page. Take five to ten minutes over three questions: what you learned, what you are still unsure about, and how you will check or apply it.
 
-Press [[บันทึกและส่ง / Save & submit]] or [[~ ข้ามขั้นตอนนี้ / Skip]]
+Press [[Save and submit]] or [[~ Skip]]
 
 ::: warn "Skip" is a final submission, not a postponement
 Skipping closes the episode and sends it to assessment immediately. **You cannot return and fill it in later.**
@@ -196,14 +198,14 @@ Short answers are enough, and the system uses what you write directly as the evi
 After submission the system takes a moment, then shows your **PIS-7 result**: a total out of 100, a radar chart across the seven domains, per-domain scores with the reasoning behind them, and an expandable copy of the full conversation.
 
 ::: warn In this round, scores appear after expert review
-For impartiality, your score may **not appear immediately**. The result page will show [[อยู่ระหว่างการตรวจประเมิน / Under expert review]] and will open up once **any one** auditor has submitted their score for that episode. How long depends on the auditors' queue; there is no fixed time, and there is nothing further for you to do.
+For impartiality, your score may **not appear immediately**. The result page will show [[Under expert review]] and will open up once **any one** auditor has submitted their score for that episode. How long depends on the auditors' queue; there is no fixed time, and there is nothing further for you to do.
 :::
 
 ::: note The page stops checking after about three minutes
 It refreshes itself for roughly three minutes and then stops. **If you have left it open longer than that and nothing has changed, reload the page** — it is not stuck. While a score is held, that episode also stays off your progress chart.
 :::
 
-If an episode does not meet the entry criteria it will show [[~ ไม่ผ่าน PLE / Failed]] or [[~ รอตรวจสอบ / Under Review]], together with the results of all six screening criteria.
+If an episode does not meet the entry criteria it will show [[~ Failed]] or [[~ Under review]], together with the results of all six screening criteria.
 
 ::: note About CPD credit
 During the pilot the result page shows a **band** rather than a number of credits, alongside a note that it does not yet count towards CME. That is not an error — this phase is about calibrating the instrument.
@@ -233,7 +235,7 @@ Say how the patient's age or comorbidity changes your decision · never accept a
 
 ### Tracking your progress
 
-Press [[~ ความก้าวหน้า / Progress]] in the sidebar to see your PIS-7 scores over time, with your latest score and the change against the one before (▲/▼).
+Press [[~ Progress]] in the sidebar to see your PIS-7 scores over time, with your latest score and the change against the one before (▲/▼).
 
 ![The progress chart](img/progress.png "The progress page — your PIS-7 score over time")
 
@@ -241,12 +243,12 @@ An episode still awaiting expert review does not yet appear on the chart.
 
 ### Receiving compensation
 
-Press [[~ การรับเงิน / Payments]] in the sidebar to enter your bank details. You are compensated per completed episode during the pilot.
+Press [[~ Payments]] in the sidebar to enter your bank details. You are compensated per completed episode during the pilot.
 
-1. Enter the [[ชื่อบัญชี / Account name]]
-2. Enter the [[ธนาคาร / Bank]]
-3. Enter either an [[เลขที่บัญชี / Account number]] **or** a [[พร้อมเพย์ / PromptPay]] — at least one of the two
-4. Press [[บันทึก / Save]]
+1. Enter the [[Account name]]
+2. Enter the [[Bank]]
+3. Enter either an [[Account number]] **or** a [[PromptPay (phone or ID number)]] — at least one of the two
+4. Press [[Save]]
 
 ::: note Your payment details are encrypted
 They are encrypted and held inside the system only. They are never sent to AI, and project administrators see them only partially masked.
@@ -278,7 +280,7 @@ Time is counted only while the window is actually in front of you, and it pauses
 
 Once you have completed at least one episode, the start screen will invite you to answer a short, one-time questionnaire — about ten minutes — on how acceptable you found the system, the time it took, and how your data was handled.
 
-Press [[ส่งแบบสอบถาม / Submit]] when you are done, or [[~ ไม่ตอบแบบสอบถาม / Decline]] at any point. It is entirely voluntary: skip any item, or decline altogether, with no effect on your rights.
+Press [[Submit]] when you are done, or [[~ Decline]] at any point. It is entirely voluntary: skip any item, or decline altogether, with no effect on your rights.
 
 ### Privacy and security
 

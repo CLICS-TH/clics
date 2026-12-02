@@ -45,7 +45,7 @@ const FONTS = `<link rel="stylesheet" href="/css/fonts.css" />`;
 // css/shell.css hides it before that).
 const NAV = `<nav>
     <span class="brand">CLICS</span>
-    <div id="navLinks"><a href="/login">เข้าสู่ระบบ<span class="bi-en">Sign in</span></a></div>
+    <div id="navLinks"><a href="/login"><span data-lang="th">เข้าสู่ระบบ</span><span data-lang="en">Sign in</span></a></div>
   </nav>`;
 
 // Copied verbatim from physician-ui/public/dashboard.html: the sidebar shell's pre-paint snippet and stylesheet.
@@ -63,16 +63,17 @@ const ECG = `<svg class="logo-ecg" viewBox="0 0 220 40" width="220" height="40" 
       </svg>`;
 
 const INTRO = {
-  th: { eyebrow: 'คู่มือการใช้งาน · Manual', h1: 'คู่มือแพทย์ผู้ใช้งาน',
+  th: { eyebrow: 'คู่มือการใช้งาน', h1: 'คู่มือแพทย์ผู้ใช้งาน',
     sub: 'ตั้งแต่เข้าสู่ระบบจนได้รับผลการประเมิน — เขียนสำหรับผู้ใช้ทั่วไป ไม่ต้องมีพื้นฐานเทคนิค' },
-  en: { eyebrow: 'คู่มือการใช้งาน · Manual', h1: 'Physician user manual',
+  en: { eyebrow: 'Manual', h1: 'Physician user manual',
     sub: 'From signing in to receiving your result — written for everyday use, no technical background needed.' },
 };
 
 /**
  * The whole portal page.
  *
- * Both languages are rendered into the document and one is hidden, rather than fetched on demand:
+ * Both languages are rendered into the document, each element marked `data-lang`, and one is hidden by the
+ * Portal's one language rule (css/main.css, keyed on <html lang>; js/lang.js sets it), rather than fetched on demand:
  * the portal has no build step and no bundler, a fetch would need an endpoint that does not exist,
  * and "both complete, neither subordinate" is the whole point of the equal-weight decision. The cost
  * is page weight, which for prose is small.
@@ -95,7 +96,7 @@ function portalPage({ th, en }) {
   <!-- Browser chrome follows the OS; js/boot.js and the snippet below pin both to the chosen theme when the reader overrides it. -->
   <meta name="theme-color" content="#faf9f5" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#181715" media="(prefers-color-scheme: dark)" />
-  <title>CLICS — คู่มือแพทย์ผู้ใช้งาน / Physician manual</title>
+  <title>CLICS — ${esc(INTRO.th.h1)}</title>
   <!-- ${GENERATED} -->
   ${BOOT}
   ${LANG_BOOT}
@@ -112,8 +113,8 @@ function portalPage({ th, en }) {
   <div class="container guide">
     <header class="page-intro guide-cover">
       ${ECG}
-      <p class="eyebrow">${esc(INTRO.th.eyebrow)}</p>
-${langs.map((l) => `      <h1 data-lang="${l}">${esc(INTRO[l].h1)}</h1>
+${langs.map((l) => `      <p class="eyebrow" data-lang="${l}">${esc(INTRO[l].eyebrow)}</p>
+      <h1 data-lang="${l}">${esc(INTRO[l].h1)}</h1>
       <p class="sub" data-lang="${l}">${esc(INTRO[l].sub)}</p>`).join('\n')}
       ${toggle}
     </header>

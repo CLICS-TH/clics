@@ -140,7 +140,7 @@ export const AUDITOR_MANUAL: ManualContent = {
               },
               {
                 "t": "chip",
-                "v": "อีเมล / Email"
+                "v": "อีเมล"
               },
               {
                 "t": "text",
@@ -148,7 +148,7 @@ export const AUDITOR_MANUAL: ManualContent = {
               },
               {
                 "t": "chip",
-                "v": "รหัสผ่าน / Password"
+                "v": "รหัสผ่าน"
               },
               {
                 "t": "text",
@@ -156,7 +156,7 @@ export const AUDITOR_MANUAL: ManualContent = {
               },
               {
                 "t": "chip",
-                "v": "เข้าสู่ระบบ / Login"
+                "v": "เข้าสู่ระบบ"
               }
             ],
             [
@@ -1072,7 +1072,7 @@ export const AUDITOR_MANUAL: ManualContent = {
               },
               {
                 "t": "chip",
-                "v": "อีเมล / Email"
+                "v": "Email"
               },
               {
                 "t": "text",
@@ -1080,7 +1080,7 @@ export const AUDITOR_MANUAL: ManualContent = {
               },
               {
                 "t": "chip",
-                "v": "รหัสผ่าน / Password"
+                "v": "Password"
               },
               {
                 "t": "text",
@@ -1088,7 +1088,7 @@ export const AUDITOR_MANUAL: ManualContent = {
               },
               {
                 "t": "chip",
-                "v": "เข้าสู่ระบบ / Login"
+                "v": "Sign in"
               }
             ],
             [

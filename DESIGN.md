@@ -212,6 +212,13 @@ Each page shows one language at a time, Thai or English. Thai is the default.
 - The AI's reply language does not follow the interface language.
 - English labels are often longer than Thai: a control is sized for the longer of the two, and neither wraps
   a button at 320px.
+- In the Portal both languages stay in the document as a pair, `<span data-lang="th">…</span><span
+  data-lang="en">…</span>` (`clicsLang.pair(th, en)` in a script), and one rule keyed on `<html lang>` shows one
+  half, so a switch redraws nothing and loses no draft. An attribute takes both values (`data-label-th/-en`,
+  `data-placeholder-th/-en`, `data-alt-th/-en`, `data-title-th/-en`) and `js/lang.js` writes the current one.
+- Two markers, and only these, exempt an element from the one-language scan: `data-content` on stored data,
+  and `data-protected="<line id>"` on a line of protected text, valid only when
+  `physician-ui/protected-text.json` names that id.
 
 ## Do's and Don'ts
 

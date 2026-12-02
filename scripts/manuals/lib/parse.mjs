@@ -13,11 +13,12 @@
 // the failure would be silent. This one throws on anything it does not recognise.
 //
 // THE TWO CLICS-SPECIFIC FORMS
-//   [[จบและส่ง / End]]   a UI label quoted VERBATIM from the product. docs/manuals/README.md makes
-//                        this the house rule so a reader can match what is on screen. Rendered as a
-//                        .chip, and greppable — scripts/manuals/verify-labels.mjs checks every one
-//                        against the real front-end source, which is how a manual stops going stale.
-//   [[~ ยกเลิก / Cancel]] the same, marked neutral (a secondary control) so the chip is not tinted
+//   [[จบและส่ง]]         a UI label quoted VERBATIM from the product, in the language of the file it is
+//                        in. docs/manuals/README.md makes this the house rule so a reader can match
+//                        what is on screen. Rendered as a .chip, and greppable —
+//                        scripts/manuals/verify-labels.mjs checks every one against the real
+//                        front-end source, which is how a manual stops going stale.
+//   [[~ ยกเลิก]]          the same, marked neutral (a secondary control) so the chip is not tinted
 //                        as though it were the primary action.
 //
 // DIRECTIVES mirror the `:::artifact{}` fences the PLE chat already uses (rimpl emits them,

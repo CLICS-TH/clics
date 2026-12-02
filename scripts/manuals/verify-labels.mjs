@@ -15,6 +15,10 @@
  * WHAT IT CANNOT CATCH. A label that still exists but moved to a different screen, and a screenshot
  * that went stale. Both are noted in the plan; neither is pretended to be covered here.
  *
+ * THE PORTAL SHOWS ONE LANGUAGE AT A TIME (DESIGN.md "Single-language display"), so the physician manual is
+ * checked per language: a label in physician.th.md must be in the Thai half of the Portal's copy, one in
+ * physician.en.md in the English half. A Thai label that exists only as an English half, or the reverse, fails.
+ *
  *   node scripts/manuals/verify-labels.mjs          # all manuals
  *   node scripts/manuals/verify-labels.mjs physician
  *
@@ -31,7 +35,8 @@ const C = { reset: '\x1b[0m', red: '\x1b[31m', green: '\x1b[32m', dim: '\x1b[2m'
 // Which source tree backs each manual. A physician label must exist in the portal, an auditor label
 // in the dashboard — asserting against BOTH would let a label deleted from one survive on the other.
 const MANUALS = {
-  physician: { dirs: ['physician-ui/public'], exts: ['.html', '.js'] },
+  // `halves`: each copy of this manual quotes its own language, checked against that half of the Portal's copy.
+  physician: { dirs: ['physician-ui/public'], exts: ['.html', '.js'], halves: true },
   // The auditor's journey starts at the PORTAL — there is one login door for every role, and they
   // are handed to the dashboard afterwards. So the sign-in labels an auditor is told to look for
   // legitimately live in physician-ui, and searching only the dashboard would fail them wrongly.
@@ -62,11 +67,12 @@ async function walk(dir, exts, out = []) {
 }
 
 /**
- * Flatten a source file into text a verbatim label can be found in.
+ * Flatten a source file into text a verbatim label can be found in, for a manual whose two copies quote the
+ * same strings (the auditor manual).
  *
- * The product never stores a bilingual label as one string — it renders Thai and English as separate
- * nodes and lets CSS make English secondary. So the two house forms are re-joined into the ` / `
- * shape the manual quotes, and everything else is reduced to plain text.
+ * No front end stores a two-language label as one string: the dashboard renders Thai and English as separate
+ * nodes, the Portal keeps them as a pair and shows one. The house forms are re-joined into `Thai / English`,
+ * and everything else is reduced to plain text.
  */
 function flatten(src) {
   // Text a reader sees that lives in an attribute: a field's placeholder, and the title a dialog is given
@@ -77,10 +83,11 @@ function flatten(src) {
 
 function plain(src) {
   return src
-    // physician-ui scripts: bi('ความก้าวหน้า', 'Progress')  ->  ความก้าวหน้า / Progress
-    // (the helper js/shell.js and js/dashboard.js build every bilingual label with)
-    .replace(/\bbi\(\s*(['"`])((?:(?!\1)[^\n])*)\1\s*,\s*(['"`])((?:(?!\3)[^\n])*)\3\s*\)/g, '$2 / $4')
-    // physician-ui: <a>หน้าหลัก<span class="bi-en">Home</span></a>  ->  หน้าหลัก / Home
+    // physician-ui scripts: bi('ความก้าวหน้า', 'Progress') or clicsLang.pair(…)  ->  ความก้าวหน้า / Progress
+    .replace(/\b(?:bi|pair)\(\s*(['"`])((?:(?!\1)[^\n])*)\1\s*,\s*(['"`])((?:(?!\3)[^\n])*)\3\s*\)/g, '$2 / $4')
+    // physician-ui pages: <span data-lang="th">อีเมล</span><span data-lang="en">Email</span>  ->  อีเมล / Email
+    .replace(/<span data-lang="th">([^<]*)<\/span>\s*<span data-lang="en">([^<]*)<\/span>/g, '$1 / $2')
+    // Booth pages, the one stacked form left: หน้าหลัก<span class="bi-en">Home</span>  ->  หน้าหลัก / Home
     .replace(/<span class="bi-en">([^<]*)<\/span>/g, ' / $1')
     // audit-dashboard: <BiLabel th="ผู้ใช้งาน" en="Users" />  ->  ผู้ใช้งาน / Users
     .replace(/<BiLabel\s+th=\{?["'`]([^"'`]*)["'`]\}?\s+en=\{?["'`]([^"'`]*)["'`]\}?/g, '$1 / $2')
@@ -92,16 +99,80 @@ function plain(src) {
     .replace(/\s+/g, ' ');
 }
 
+const THAI = /[\u0E00-\u0E7F]/;
+// A string literal on one line; group n is its quote, n + 1 its body.
+const lit = (n) => `(['"\`])((?:\\\\.|(?!\\${n})[^\\\\\\n])*)\\${n}`;
+const unescape = (s) => s.replace(/\\(.)/g, '$1');
+const LANG_TAG = /<([a-zA-Z][\w-]*)\b[^<>]*\bdata-lang="(th|en)"[^<>]*>/g;
+const LITERAL_PAIR = new RegExp(`${lit(1)}(?=\\s*,\\s*${lit(3)})`, 'g');
+const LANG_PROP = new RegExp(`\\b(th|en):\\s*${lit(2)}`, 'g');
+const LANG_ATTR = new RegExp(`\\bdata-(?:label|alt|placeholder|title)-(th|en)(?:=|["']\\s*[,:]\\s*)${lit(2)}`, 'g');
+
+/**
+ * One language's half of every pair a Portal file writes: the only text a label of that language may match.
+ *
+ * The Portal keeps both languages in the document and shows one (physician-ui/public/js/lang.js). The forms:
+ *   <span data-lang="th">อีเมล</span><span data-lang="en">Email</span>     an element per language
+ *   pair('สร้าง', 'Create'), pick(…), setPair(el, …), showMsg(…)            two literals side by side, Thai first
+ *   { th: 'ครบ', en: 'Done' }                                               a table entry
+ *   data-placeholder-th="…" data-placeholder-en="…"                         an attribute (label, alt, placeholder, title)
+ * Text outside a pair (a comment, an id, a half written in the wrong place) is in neither half, so it matches nothing.
+ */
+function halves(src, lang) {
+  const out = [];
+  for (const m of src.matchAll(LANG_TAG)) {
+    if (m[2] !== lang) continue;
+    // The element's own closing tag: count nested elements of the same name.
+    const tag = new RegExp(`<(/?)${m[1]}\\b`, 'g');
+    tag.lastIndex = m.index + m[0].length;
+    let depth = 1;
+    let t;
+    while (depth && (t = tag.exec(src))) depth += t[1] ? -1 : 1;
+    if (t) out.push(src.slice(m.index + m[0].length, t.index));
+  }
+  for (const m of src.matchAll(LITERAL_PAIR)) {
+    if (THAI.test(m[2]) && !THAI.test(m[4])) out.push(unescape(lang === 'th' ? m[2] : m[4]));
+  }
+  for (const m of src.matchAll(LANG_PROP)) if (m[1] === lang) out.push(unescape(m[3]));
+  for (const m of src.matchAll(LANG_ATTR)) if (m[1] === lang) out.push(unescape(m[3]));
+  return out.map((s) => norm(plain(s))).filter(Boolean);
+}
+
 // A label is matched on its whitespace-collapsed form: the product wraps and indents its markup, and
 // a line break between two words is not a difference a reader can see.
 const norm = (s) => s.replace(/\s+/g, ' ').trim();
 
+/** A manual whose copies each quote their own language (cfg.halves): <name>.th.md against the Thai halves, <name>.en.md against the English ones. */
+async function verifyHalves(name, cfg) {
+  const files = [];
+  for (const d of cfg.dirs) await walk(d, cfg.exts, files);
+  const sources = (await Promise.all(files.map((f) => readFile(join(ROOT, f), 'utf8'))))
+    .filter((src) => !src.includes(GENERATED_STAMP));
+
+  const missing = [];
+  let total = 0;
+  let any = false;
+  for (const lang of ['th', 'en']) {
+    const t = await readIf(`docs/manuals/content/${name}.${lang}.md`);
+    if (t == null) continue;
+    any = true;
+    const half = sources.flatMap((src) => halves(src, lang));
+    const labels = [...new Set(extractLabels(t))];
+    total += labels.length;
+    for (const l of labels.map(norm)) {
+      if (!half.some((s) => s.includes(l))) missing.push(`${name}.${lang}.md: ${l}`);
+    }
+  }
+  return any ? { name, total, missing, files: sources.length } : { name, skipped: true };
+}
+
+// The auditor manual. Its Portal labels (the sign-in door) are single-language and match inside the re-joined pair.
 async function verify(name) {
   const cfg = MANUALS[name];
   if (!cfg) throw new Error(`unknown manual "${name}" (want ${Object.keys(MANUALS).join(', ')})`);
 
-  // BOTH languages. The English file quotes the SAME on-screen strings — the product renders every
-  // control bilingually, so an English reader still looks for "จบและส่ง / End" on the button. A
+  // BOTH languages. The English file quotes the SAME on-screen strings — the dashboard renders every
+  // control in both languages, so an English reader still looks for "คิวประเมิน / Queue" on the button. A
   // translated quotation would break the one thing a quotation is for, and checking only the Thai
   // file would let that through.
   const srcs = [];
@@ -127,7 +198,7 @@ const names = want.length ? want : Object.keys(MANUALS);
 let failed = false;
 
 for (const name of names) {
-  const r = await verify(name);
+  const r = MANUALS[name]?.halves ? await verifyHalves(name, MANUALS[name]) : await verify(name);
   if (r.skipped) { console.log(`${C.dim}${name}: no content file yet — skipped${C.reset}`); continue; }
   if (r.missing.length) {
     failed = true;
