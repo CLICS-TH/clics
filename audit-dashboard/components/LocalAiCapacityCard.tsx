@@ -25,7 +25,7 @@ import { BiLabel } from '@/components/BiLabel';
 import { Skeleton } from '@/components/Skeleton';
 import { fmtTokens } from '@/lib/labels';
 import { ai } from '@/lib/i18n/messages/ai';
-import { tNow, useT } from '@/lib/i18n/use-t';
+import { lt, useT, type Text } from '@/lib/i18n/use-t';
 import { dateLocale } from '@/lib/i18n/format';
 import { langSnapshot } from '@/lib/i18n/lang';
 import type { Msg } from '@/lib/i18n/types';
@@ -163,11 +163,11 @@ function QueueNow() {
 }
 
 export function LocalAiCapacityCard({ usage, onChange }: { usage: UsageSettings | null; onChange: (next: UsageSettings) => void }) {
-  const { t } = useT();
+  const { t, show } = useT();
   const [drafts, setDrafts] = useState<Partial<Record<FieldKey, string>>>({});
   const [saving, setSaving] = useState<FieldKey | null>(null);
   const [savedKey, setSavedKey] = useState<FieldKey | null>(null);
-  const [err, setErr] = useState('');
+  const [err, setErr] = useState<Text>('');
 
   const serverValue = (current: UsageSettings, key: FieldKey): string => {
     const v = current[key];
@@ -184,7 +184,7 @@ export function LocalAiCapacityCard({ usage, onChange }: { usage: UsageSettings 
     let value: number | string;
     if (key === CODES_KEY) {
       if (raw.length > 200 || !CODES_RE.test(raw)) {
-        setErr(tNow(m.codesInvalid));
+        setErr(lt(m.codesInvalid));
         return;
       }
       value = normaliseCodes(raw);
@@ -192,7 +192,7 @@ export function LocalAiCapacityCard({ usage, onChange }: { usage: UsageSettings 
       const f = NUMERIC.find((x) => x.key === key)!;
       const n = Number(raw);
       if (raw === '' || !Number.isInteger(n) || n < f.min || n > f.max) {
-        setErr(tNow(m.numberInvalid, { field: tNow(ai.capacityField[f.key]), min: fmtTokens(f.min), max: fmtTokens(f.max) }));
+        setErr(lt(m.numberInvalid, { field: lt(ai.capacityField[f.key]), min: fmtTokens(f.min), max: fmtTokens(f.max) }));
         return;
       }
       value = n;
@@ -200,7 +200,7 @@ export function LocalAiCapacityCard({ usage, onChange }: { usage: UsageSettings 
     setSaving(key);
     const res = await apiFetch<ApiResult<UsageSettings>>('/admin/usage-settings', { method: 'PATCH', body: JSON.stringify({ [key]: value }) });
     if (!res || res.error) {
-      setErr(formatApiError(res?.error, tNow(shared.saveFailed)));
+      setErr(formatApiError(res?.error, lt(shared.saveFailed)));
       setSaving(null);
       return;
     }
@@ -286,7 +286,7 @@ export function LocalAiCapacityCard({ usage, onChange }: { usage: UsageSettings 
 
         {err && (
           <p role="alert" className="rounded-lg border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-foreground">
-            {err}
+            {show(err)}
           </p>
         )}
 

@@ -19,7 +19,7 @@ import { BadgeCheck, XCircle, ShieldQuestion } from 'lucide-react';
 import { dateLocale, pickStored } from '@/lib/i18n/format';
 import { people } from '@/lib/i18n/messages/people';
 import { shell } from '@/lib/i18n/messages/shell';
-import { useT } from '@/lib/i18n/use-t';
+import { lt, useT } from '@/lib/i18n/use-t';
 import type { Msg } from '@/lib/i18n/types';
 import { common } from '@/lib/i18n/messages/common';
 import { contentProps } from '@/lib/i18n/content';
@@ -77,7 +77,7 @@ export default function IdentityQueuePage() {
     if (decision === 'rejected' && !why) {
       // Mirrors the server rule. A rejection with no reason sends the physician back to resubmit the
       // same thing, which is a loop rather than a decision.
-      toast(t(m.errReasonRequired), 'error');
+      toast(lt(m.errReasonRequired), 'error');
       return;
     }
     setActing(id);
@@ -85,11 +85,11 @@ export default function IdentityQueuePage() {
       const res = await apiFetch<ApiResult<unknown>>(`/admin/identity/${id}/decide`, {
         method: 'POST', body: JSON.stringify({ decision, reason: why || undefined }),
       });
-      if (res?.error) { toast(t(common.ui.failed, { error: String(res.error) }), 'error'); return; }
-      toast(t(m.recorded), 'success');
+      if (res?.error) { toast(lt(common.ui.failed, { error: String(res.error) }), 'error'); return; }
+      toast(lt(m.recorded), 'success');
       setReason(r => ({ ...r, [id]: '' }));
       load();
-    } catch { toast(t(m.errSaving), 'error'); }
+    } catch { toast(lt(m.errSaving), 'error'); }
     finally { setActing(null); }
   }
 

@@ -110,9 +110,7 @@ function flatten(src) {
   return src
     // physician-ui: <a>หน้าหลัก<span class="bi-en">Home</span></a>  ->  หน้าหลัก / Home
     .replace(/<span class="bi-en">([^<]*)<\/span>/g, ' / $1')
-    // audit-dashboard: <BiLabel th="ผู้ใช้งาน" en="Users" />  ->  ผู้ใช้งาน / Users
-    .replace(/<BiLabel\s+th=\{?["'`]([^"'`]*)["'`]\}?\s+en=\{?["'`]([^"'`]*)["'`]\}?/g, '$1 / $2')
-    // ...and its object form, { th: 'คำเชิญ', en: 'Invites' }
+    // a label kept as an object, { th: 'คำเชิญ', en: 'Invites' }  ->  คำเชิญ / Invites
     .replace(/th:\s*['"`]([^'"`]*)['"`],\s*en:\s*['"`]([^'"`]*)['"`]/g, '$1 / $2')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/&quot;/g, '"')

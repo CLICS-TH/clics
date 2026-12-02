@@ -13,7 +13,7 @@ jest.mock('next/link', () => ({
   __esModule: true,
   default: ({ href, children, ...p }: { href: string; children: React.ReactNode }) => <a href={href} {...p}>{children}</a>,
 }));
-jest.mock('@/components/Overlays', () => ({ toast: (...a: unknown[]) => mockToast(...a) }));
+jest.mock('@/components/Overlays', () => ({ toast: (msg: unknown, ...a: unknown[]) => mockToast(jest.requireActual('./fixtures/worded-toast').worded(msg), ...a) }));
 jest.mock('@/components/TranscriptView', () => ({
   TranscriptView: ({ messages }: { messages: { content: string }[] }) => (
     <div data-testid="transcript">{messages.map((m) => m.content).join('|')}</div>

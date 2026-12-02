@@ -20,7 +20,7 @@ const stat = (icc: number, n = 24) => ({
   lower: icc - 0.1,
   upper: icc + 0.05,
   n,
-  interpretation: icc >= 0.75 ? 'Good' : 'Below target',
+  interpretation: icc >= 0.75 ? 'Good' : 'Below target (< 0.75)',
 });
 // Each domain gets its OWN value so a per-domain cell can never be mistaken for the arm's overall
 // figure (and so the exact-text queries below stay unambiguous).
@@ -181,7 +181,7 @@ describe('ThreeWayIcc', () => {
       ...FULL,
       arms: {
         ai_vs_human: {
-          overall: { icc: null, lower: null, upper: null, n: 3, interpretation: 'Insufficient variance' },
+          overall: { icc: null, lower: null, upper: null, n: 3, interpretation: 'Insufficient variance (identical scores)' },
           per_domain: {},
           n: 3,
         },
@@ -190,7 +190,7 @@ describe('ThreeWayIcc', () => {
       },
     } as ThreeWayIccData);
     render(<ThreeWayIcc />);
-    expect(await screen.findByText('Insufficient variance')).toBeInTheDocument();
+    expect(await screen.findByText('Insufficient variance (identical scores)')).toBeInTheDocument();
     expect(screen.getAllByText('—').length).toBeGreaterThan(0);
   });
 
@@ -282,7 +282,7 @@ describe('ThreeWayIcc — verdicts', () => {
   it('gives fail and insufficient visibly different treatments', async () => {
     apiFetch.mockResolvedValue(withVerdicts({
       shadow_vs_human: { state: 'fail', why: 'the whole interval is below 0.75' },
-      ai_vs_shadow: { state: 'insufficient', why: 'the interval spans 0.75' },
+      ai_vs_shadow: { state: 'insufficient', why: 'the interval spans 0.75 — more pairs are needed to decide' },
     }));
     render(<ThreeWayIcc />);
     const failed = await screen.findByText(/Below ≥ 0\.75/);

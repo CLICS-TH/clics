@@ -4,7 +4,7 @@ import '@testing-library/jest-dom';
 const mockApiFetch = jest.fn();
 const mockToast = jest.fn();
 jest.mock('@/lib/api', () => ({ apiFetch: (...args: unknown[]) => mockApiFetch(...args) }));
-jest.mock('@/components/Overlays', () => ({ toast: (...args: unknown[]) => mockToast(...args) }));
+jest.mock('@/components/Overlays', () => ({ toast: (msg: unknown, ...args: unknown[]) => mockToast(jest.requireActual('./fixtures/worded-toast').worded(msg), ...args) }));
 jest.mock('@/components/PageIntro', () => ({ PageIntro: () => <div>Privacy review</div> }));
 jest.mock('@/components/TranscriptView', () => ({
   TranscriptView: ({ messages }: { messages: { content: string }[] }) => <div>{messages.map(m => m.content).join('|')}</div>,

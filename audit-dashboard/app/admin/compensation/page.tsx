@@ -14,7 +14,7 @@ import { toast } from '@/components/Overlays';
 import type { PayoutReport, PayoutRecipient, ApiResult } from '@/lib/types';
 import { people } from '@/lib/i18n/messages/people';
 import { shell } from '@/lib/i18n/messages/shell';
-import { useT, type T } from '@/lib/i18n/use-t';
+import { lt, useT, type T } from '@/lib/i18n/use-t';
 import { common } from '@/lib/i18n/messages/common';
 import { contentProps } from '@/lib/i18n/content';
 
@@ -66,24 +66,24 @@ export default function CompensationPage() {
   async function saveSettings() {
     const rate = Number(rateInput), cap = Number(capInput);
     if (!Number.isFinite(rate) || rate < 0 || !Number.isInteger(cap) || cap < 0) {
-      toast(t(m.errNumbers), 'error'); return;
+      toast(lt(m.errNumbers), 'error'); return;
     }
     const res = await apiFetch<ApiResult<Settings>>('/admin/usage-settings', {
       method: 'PATCH', body: JSON.stringify({ comp_rate_thb: rate, comp_cap_cles: cap }),
     });
-    if ((res as { error?: unknown })?.error) { toast(t(people.shared.saveFailed), 'error'); return; }
+    if ((res as { error?: unknown })?.error) { toast(lt(people.shared.saveFailed), 'error'); return; }
     setSettings({ comp_rate_thb: rate, comp_cap_cles: cap });
-    toast(t(m.settingsSaved), 'success');
+    toast(lt(m.settingsSaved), 'success');
     loadSuper();
   }
 
   async function markPaid(r: PayoutRecipient, amount: number, ref: string) {
-    if (!Number.isFinite(amount) || amount <= 0) { toast(t(m.errAmount), 'error'); return; }
+    if (!Number.isFinite(amount) || amount <= 0) { toast(lt(m.errAmount), 'error'); return; }
     const res = await apiFetch<ApiResult<unknown>>(`/admin/payouts/${r.physician_id}/pay`, {
       method: 'POST', body: JSON.stringify({ amount_thb: amount, paid_ref: ref }),
     });
-    if ((res as { error?: unknown })?.error) { toast(t(m.payFailed), 'error'); return; }
-    toast(t(m.payRecorded, { amount: baht(amount) }), 'success');
+    if ((res as { error?: unknown })?.error) { toast(lt(m.payFailed), 'error'); return; }
+    toast(lt(m.payRecorded, { amount: lt(m.baht, { n: amount.toLocaleString() }) }), 'success');
     setPayingId(null);
     loadSuper();
   }

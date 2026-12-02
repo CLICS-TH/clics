@@ -9,10 +9,13 @@ import { Button } from "@/components/ui/button";
 import { useDialog } from "@/components/ui/use-dialog";
 import { shell } from "@/lib/i18n/messages/shell";
 import { useT } from "@/lib/i18n/use-t";
+import type { Text } from "@/lib/i18n/text";
 import { cn } from "@/lib/utils";
 
 type ToastType = "success" | "error" | "info";
-type Toast = { id: number; msg: string; type: ToastType };
+// `msg` is kept as given and worded when drawn, so a toast still on screen follows a language switch: pass
+// `lt(msg, vars)` (lib/i18n/text.ts) for this app's own wording, a string for the backend's.
+type Toast = { id: number; msg: Text; type: ToastType };
 type Confirm = {
   id: number;
   title?: string;
@@ -34,7 +37,7 @@ function set(next: typeof state) {
   emit();
 }
 
-export function toast(msg: string, type: ToastType = "info") {
+export function toast(msg: Text, type: ToastType = "info") {
   const t: Toast = { id: seq++, msg, type };
   set({ ...state, toasts: [...state.toasts, t] });
   setTimeout(() => set({ ...state, toasts: state.toasts.filter((x) => x.id !== t.id) }), type === "error" ? 4500 : 3000);
@@ -116,6 +119,7 @@ export function Overlays() {
     () => state,
     () => state
   );
+  const { show } = useT();
   const top = s.confirms[s.confirms.length - 1];
 
   return (
@@ -131,7 +135,7 @@ export function Overlays() {
             )}
           >
             {t.type === "success" && <Check className="size-4" />}
-            {t.msg}
+            {show(t.msg)}
           </div>
         ))}
       </div>

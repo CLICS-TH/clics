@@ -8,7 +8,7 @@ import { toast, confirmDialog } from '@/components/Overlays';
 import type { CleRow, ApiResult } from '@/lib/types';
 import { Check, X } from 'lucide-react';
 import { oversight } from '@/lib/i18n/messages/oversight';
-import { useT } from '@/lib/i18n/use-t';
+import { lt, useT } from '@/lib/i18n/use-t';
 import { common } from '@/lib/i18n/messages/common';
 import { contentProps } from '@/lib/i18n/content';
 
@@ -36,9 +36,9 @@ export default function FlaggedPage() {
       const res = await apiFetch<ApiResult<unknown>>(`/admin/ples/${id}/approve`, { method: 'POST' });
       // A second approve now 409s with { error: 'Already processed' } — surface it, then
       // refresh so the stale row leaves the queue.
-      if (res?.error) { toast(t(common.ui.failed, { error: String(res.error) }), 'error'); load(); return; }
+      if (res?.error) { toast(lt(common.ui.failed, { error: String(res.error) }), 'error'); load(); return; }
       load();
-    } catch { toast(t(m.approveError), 'error'); }
+    } catch { toast(lt(m.approveError), 'error'); }
     finally { setActingId(null); }
   }
 
@@ -53,9 +53,9 @@ export default function FlaggedPage() {
     setActingId(id);
     try {
       const res = await apiFetch<ApiResult<unknown>>(`/admin/ples/${id}/reject`, { method: 'POST' });
-      if (res?.error) { toast(t(common.ui.failed, { error: String(res.error) }), 'error'); load(); return; }
+      if (res?.error) { toast(lt(common.ui.failed, { error: String(res.error) }), 'error'); load(); return; }
       load();
-    } catch { toast(t(m.rejectError), 'error'); }
+    } catch { toast(lt(m.rejectError), 'error'); }
     finally { setActingId(null); }
   }
 

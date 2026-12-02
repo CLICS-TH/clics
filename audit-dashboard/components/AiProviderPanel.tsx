@@ -7,7 +7,7 @@ import type { ProviderEvaluatorLock } from '@/lib/types';
 import { UNBOUND_COPY, fmtDate } from '@/lib/evaluator-lock';
 import { ai } from '@/lib/i18n/messages/ai';
 import { shell } from '@/lib/i18n/messages/shell';
-import { tNow, useT } from '@/lib/i18n/use-t';
+import { lt, useT, type Text } from '@/lib/i18n/use-t';
 import type { Msg } from '@/lib/i18n/types';
 
 // Superadmin control for WHICH model serves each AI purpose — Claude in the cloud, or the on-prem
@@ -53,18 +53,18 @@ const PROVIDER_WHERE: Record<string, Msg> = ai.providerWhere;
 const OPERATIONAL: Purpose[] = ['chat', 'criteria', 'discuss', 'embed'];
 
 export function AiProviderPanel() {
-  const { t, lang } = useT();
+  const { t, lang, show } = useT();
   const [data, setData] = useState<ApiShape | null>(null);
   const [saving, setSaving] = useState<Purpose | 'lock' | null>(null);
-  const [err, setErr] = useState('');
+  const [err, setErr] = useState<Text>('');
   // The purpose whose change is waiting on a typed confirmation, plus what it is waiting to become.
   const [pending, setPending] = useState<{ purpose: Purpose; provider: string; phrase: string } | null>(null);
   const [typed, setTyped] = useState('');
 
   useEffect(() => {
     apiFetch<ApiShape>('/admin/ai-providers')
-      .then(d => { if (d && d.providers) setData(d); else setErr(d?.error || tNow(m.loadFailed)); })
-      .catch(() => setErr(tNow(m.loadFailed)));
+      .then(d => { if (d && d.providers) setData(d); else setErr(d?.error || lt(m.loadFailed)); })
+      .catch(() => setErr(lt(m.loadFailed)));
   }, []);
 
   const locked = !!data?.evaluator_locked_at;
@@ -74,7 +74,7 @@ export function AiProviderPanel() {
     const next = await apiFetch<ApiShape>('/admin/ai-providers', { method: 'PATCH', body: JSON.stringify(body) });
     setSaving(null);
     if (next?.providers) { setData(next); setPending(null); setTyped(''); return true; }
-    setErr(next?.error || tNow(ai.confirm.saveFailed));
+    setErr(next?.error || lt(ai.confirm.saveFailed));
     return false;
   }
 
@@ -160,7 +160,7 @@ export function AiProviderPanel() {
 
       {err && (
         <p role="alert" className="rounded-lg border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-foreground">
-          {err}
+          {show(err)}
         </p>
       )}
 

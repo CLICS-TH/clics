@@ -10,6 +10,7 @@ import { StateMessage } from '@/components/ui/state-message';
 import { CardGridSkeleton } from '@/components/Skeleton';
 import type { CleStats, IccData } from '@/lib/types';
 import { oversight } from '@/lib/i18n/messages/oversight';
+import { iccInterpretation } from '@/lib/server-text';
 
 const m = oversight.stats;
 
@@ -69,7 +70,7 @@ export default function StatsPage() {
           <p className="text-3xl font-bold text-primary">{icc.overall.icc}</p>
           <p className="text-sm text-muted-foreground">{t(m.ci, { lower: icc.overall.lower ?? '', upper: icc.overall.upper ?? '', n: icc.overall.n ?? '' })}</p>
           <p className={`text-sm font-medium mt-1 ${(icc.overall.icc ?? 0) >= 0.75 ? 'text-[var(--ok)]' : 'text-danger'}`}>
-            {icc.overall.interpretation}
+            {t(iccInterpretation(icc.overall.interpretation).msg)}
           </p>
         </div>
       )}

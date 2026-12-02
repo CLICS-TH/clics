@@ -25,7 +25,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { DriftKeyList } from '@/components/DriftKeyList';
 import { formatApiError } from '@/lib/types';
 import { ai } from '@/lib/i18n/messages/ai';
-import { tNow, useT, type T } from '@/lib/i18n/use-t';
+import { lt, useT, type T, type Text } from '@/lib/i18n/use-t';
 import type { Msg } from '@/lib/i18n/types';
 import type {
   ApiError, EvaluatorLockPostResult, EvaluatorLockRecord, EvaluatorLockState, ManifestDiffRow,
@@ -38,11 +38,12 @@ import {
 } from '@/lib/evaluator-lock';
 import { common } from '@/lib/i18n/messages/common';
 import { contentProps } from '@/lib/i18n/content';
+import { verdictWhy } from '@/lib/server-text';
 
 type LoadBody = EvaluatorLockState & { error?: ApiError; code?: string; httpStatus?: number; detail?: string };
 type Load =
   | { kind: 'loading' }
-  | { kind: 'error'; title: Msg; message: string }
+  | { kind: 'error'; title: Msg; message: Text; detail?: string }
   | { kind: 'ready'; state: EvaluatorLockState };
 // `res` undefined is a 401: apiFetch is already navigating to sign-in, and nothing was locked.
 // `unknown` is a POST that came back with nothing readable (lib/evaluator-lock.ts postOutcome): the lock
@@ -60,23 +61,23 @@ const p = ai.lockPanel;
 const res_ = ai.lockResult;
 const c = ai.confirm;
 
-// Called when a response lands, outside render: the detail is worded then (tNow); the title stays a Msg.
-function loadError(d: LoadBody | undefined): { title: Msg; message: string } | null {
-  if (d === undefined) return { title: m.sessionExpired, message: tNow(m.toSignIn) };
+// Called when a response lands, outside render. Nothing is worded here: the title is a Msg and the message a
+// Text, so an error still on screen follows a language switch. `detail` is the server's own addition.
+function loadError(d: LoadBody | undefined): { title: Msg; message: Text; detail?: string } | null {
+  if (d === undefined) return { title: m.sessionExpired, message: lt(m.toSignIn) };
   if (!d.error && Array.isArray(d.blockers)) return null;
-  const message = [formatApiError(d.error, tNow(m.unreadableShape)), d.detail]
-    .filter(Boolean).join(' — ');
+  const message = formatApiError(d.error, lt(m.unreadableShape));
   const s = d.httpStatus;
   const title = s === 503 || d.code === 'lock_state_unreadable'
     ? m.stateUnreadable
     : s === 403 ? m.superadminOnly
       : s && s >= 500 ? m.lockUnreadable
         : m.loadFailed;
-  return { title, message };
+  return { title, message, ...(d.detail ? { detail: d.detail } : {}) };
 }
 
 export default function EvaluatorLockPage() {
-  const { lang, t } = useT();
+  const { lang, t, show } = useT();
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [form, setForm] = useState<LockForm>(emptyForm);
   const [busy, setBusy] = useState(false);
@@ -99,7 +100,7 @@ export default function EvaluatorLockPage() {
         setForm((f) => applyPrefill(f, state.manifest));
         return state;
       })
-      .catch(() => { setLoad({ kind: 'error', title: m.loadFailed, message: tNow(m.networkError) }); return null; })
+      .catch(() => { setLoad({ kind: 'error', title: m.loadFailed, message: lt(m.networkError) }); return null; })
   ), []);
   useEffect(() => { fetchState(); }, [fetchState]);
   const retry = () => { setLoad({ kind: 'loading' }); fetchState(); };
@@ -134,7 +135,7 @@ export default function EvaluatorLockPage() {
       <Shell>
         {result}
         <StateMessage kind="error" title={t(load.title)} onRetry={retry}>
-          <p className="break-words">{load.message}</p>
+          <p className="break-words">{[show(load.message), show(load.detail)].filter(Boolean).join(' — ')}</p>
           <p className="mt-1">{t(m.unreadableIsNotUnlocked)}</p>
         </StateMessage>
       </Shell>
@@ -187,7 +188,7 @@ export default function EvaluatorLockPage() {
     const outcome = postOutcome(res);
     if (outcome === 'success') {
       setSubmit({ kind: 'success', res: res! });
-      toast(tNow(m.toastFrozen), 'success');
+      toast(lt(m.toastFrozen), 'success');
       setForm(emptyForm());
       setTyped('');
       setPhrase409(null);
@@ -572,7 +573,7 @@ function CandidatePanel({ state }: { state: EvaluatorLockState }) {
             {tone === 'ok' ? <ShieldCheck className="size-4 shrink-0" aria-hidden="true" /> : <HelpCircle className="size-4 shrink-0" aria-hidden="true" />}
             {gateLabel(t, gate.state)} (≥ {gate.threshold})
           </p>
-          <p className="mt-1 text-sm text-muted-foreground">{gate.why}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{t(verdictWhy(gate.why).msg, verdictWhy(gate.why).vars)}</p>
           <p className="mt-1 text-sm tabular-nums text-muted-foreground">
             ICC {fmtNum(gate.icc)} · 95% CI [{fmtNum(gate.lower)}, {fmtNum(gate.upper)}] · n = {gate.n}
           </p>
@@ -732,7 +733,7 @@ function BlockerDetail({ blocker, state }: { blocker: string; state: EvaluatorLo
   const mf = state.manifest && !state.manifest.ok ? state.manifest : null;
   switch (blocker) {
     case 'gate_not_passed':
-      return g ? <p>{gateLabel(t, g.state)}: {g.why} (ICC {fmtNum(g.icc)}, 95% CI [{fmtNum(g.lower)}, {fmtNum(g.upper)}], n = {g.n})</p> : null;
+      return g ? <p>{gateLabel(t, g.state)}: {t(verdictWhy(g.why).msg, verdictWhy(g.why).vars)} (ICC {fmtNum(g.icc)}, 95% CI [{fmtNum(g.lower)}, {fmtNum(g.upper)}], n = {g.n})</p> : null;
     case 'candidate_not_evaluator':
       return (
         <p>

@@ -17,6 +17,7 @@ import { people } from '@/lib/i18n/messages/people';
 import { common } from '@/lib/i18n/messages/common';
 import { contentProps } from '@/lib/i18n/content';
 import type { Lang } from '@/lib/i18n/types';
+import { lt, type Text } from '@/lib/i18n/text';
 
 const m = people.invites;
 const sh = people.shared;
@@ -41,7 +42,7 @@ const fmtDate = (d: string | null, lang: Lang) =>
   d ? new Date(d).toLocaleString(dateLocale(lang), { dateStyle: 'medium', timeStyle: 'short' }) : '—';
 
 export default function InvitesPage() {
-  const { lang, t } = useT();
+  const { lang, t, show } = useT();
   const fmt = (d: string | null) => fmtDate(d, lang);
   const [invites, setInvites] = useState<Invite[] | null>(null); // null = loading
   const [loadErr, setLoadErr] = useState(false);
@@ -52,8 +53,8 @@ export default function InvitesPage() {
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [rowBusy, setRowBusy] = useState<string | null>(null); // invite id with a revoke/delete in flight
-  const [err, setErr] = useState('');
-  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState<Text>('');
+  const [msg, setMsg] = useState<Text>('');
   const mobile = useIsMobile();
 
   const me = getUser();
@@ -94,11 +95,11 @@ export default function InvitesPage() {
 
   async function createInvite() {
     setErr(''); setMsg(''); setCreated(null); setCopied(false);
-    if (!form.email.trim()) { setErr(t(m.errEmail)); return; }
-    if (!form.council_id) { setErr(t(sh.errSelectCouncil)); return; }
+    if (!form.email.trim()) { setErr(lt(m.errEmail)); return; }
+    if (!form.council_id) { setErr(lt(sh.errSelectCouncil)); return; }
     // All invited roles are council-scoped — specialty is required when the council has any.
     if (specialtiesFor(form.council_id).length > 0 && !form.specialty_id) {
-      setErr(t(sh.errSelectSpecialty)); return;
+      setErr(lt(sh.errSelectSpecialty)); return;
     }
     setBusy(true);
     // Empty specialty_id/position would fail the uuid/enum schema — omit them.
@@ -115,14 +116,14 @@ export default function InvitesPage() {
       setForm(s => ({ ...s, email: '' }));
       load();
     } else {
-      setErr(formatApiError(res?.error, t(m.errCreate)));
+      setErr(formatApiError(res?.error, lt(m.errCreate)));
     }
   }
 
   async function copyLink(url?: string) {
     if (!url) return;
     try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); }
-    catch { setMsg(t(m.copyFailed)); }
+    catch { setMsg(lt(m.copyFailed)); }
   }
 
   async function revoke(inv: Invite) {
@@ -136,14 +137,14 @@ export default function InvitesPage() {
     setRowBusy(inv.id);
     try {
       const res = await apiFetch<ApiResult<{ ok: boolean }>>(`/admin/invites/${inv.id}`, { method: 'DELETE' });
-      if (res?.ok) { setMsg(t(m.revoked)); load(); }
+      if (res?.ok) { setMsg(lt(m.revoked)); load(); }
       // Plain DELETE on a row that is no longer pending now 409s ("already processed") —
       // the row went stale under us, so just refresh the list.
       else if (typeof res?.error === 'string' && res.error.toLowerCase().includes('already processed')) {
-        setMsg(t(m.revokeStale));
+        setMsg(lt(m.revokeStale));
         load();
       }
-      else setMsg(typeof res?.error === 'string' ? res.error : t(m.revokeFailed));
+      else setMsg(typeof res?.error === 'string' ? res.error : lt(m.revokeFailed));
     } finally { setRowBusy(null); }
   }
 
@@ -160,8 +161,8 @@ export default function InvitesPage() {
     setRowBusy(inv.id);
     try {
       const res = await apiFetch<ApiResult<{ deleted: boolean }>>(`/admin/invites/${inv.id}?purge=1`, { method: 'DELETE' });
-      if (res?.deleted) { setMsg(t(m.deleted)); setInvites(s => (s ?? []).filter(i => i.id !== inv.id)); }
-      else setMsg(typeof res?.error === 'string' ? res.error : t(sh.deleteFailed));
+      if (res?.deleted) { setMsg(lt(m.deleted)); setInvites(s => (s ?? []).filter(i => i.id !== inv.id)); }
+      else setMsg(typeof res?.error === 'string' ? res.error : lt(sh.deleteFailed));
     } finally { setRowBusy(null); }
   }
 
@@ -233,7 +234,7 @@ export default function InvitesPage() {
         )}
         {SpecialtySelect}
         {PositionSelect}
-        {err && <p className="text-danger text-sm">{err}</p>}
+        {err && <p className="text-danger text-sm">{show(err)}</p>}
         <Button onClick={createInvite} disabled={busy}>
           {busy ? t(sh.creating) : t(m.create)}
         </Button>
@@ -273,7 +274,7 @@ export default function InvitesPage() {
         </div>
       )}
 
-      {msg && <p className="mb-4 text-sm rounded-lg border border-border bg-secondary px-3 py-2">{msg}</p>}
+      {msg && <p className="mb-4 text-sm rounded-lg border border-border bg-secondary px-3 py-2">{show(msg)}</p>}
 
       {/* Invite list */}
       {loadErr ? (

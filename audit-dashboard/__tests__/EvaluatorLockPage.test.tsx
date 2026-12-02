@@ -18,7 +18,7 @@ import '@testing-library/jest-dom';
 const apiFetch = jest.fn();
 jest.mock('@/lib/api', () => ({ apiFetch: (...a: unknown[]) => apiFetch(...a) }));
 const toast = jest.fn();
-jest.mock('@/components/Overlays', () => ({ toast: (...a: unknown[]) => toast(...a) }));
+jest.mock('@/components/Overlays', () => ({ toast: (msg: unknown, ...a: unknown[]) => toast(jest.requireActual('./fixtures/worded-toast').worded(msg), ...a) }));
 
 import EvaluatorLockPage from '@/app/admin/evaluator-lock/page';
 import { emptyForm, validate, buildBody, decodingValue, manifestValue, fmtValue, fmtDate, shortSha, differsFromManifest, postOutcome, classifyDrift, TIMEOUT_CODE } from '@/lib/evaluator-lock';
@@ -179,7 +179,7 @@ describe('Model Lock — every blocker is its own reason', () => {
   it('closes the form and lists each blocker with its detail', async () => {
     wire(blocked(['gate_not_passed', 'no_candidate', 'manifest_unavailable', 'migration_required'], {
       candidate: null,
-      gate: { ...GATE, state: 'insufficient', icc: 0.7, lower: 0.41, upper: 0.88, n: 8, why: 'the interval spans 0.75', groups: [] },
+      gate: { ...GATE, state: 'insufficient', icc: 0.7, lower: 0.41, upper: 0.88, n: 8, why: 'the interval spans 0.75 — more pairs are needed to decide', groups: [] },
       manifest: { ok: false, code: 'manifest_unavailable', reason: 'code_mismatch', file: 'present', code_match: false,
         error: 'model manifest ไม่ตรงกับโค้ด / The committed model manifest is not what the running RIMPL code generates, so the evaluator cannot be locked (code_match: false).' },
       migrations_pending: ['db/migration-evaluator-model-lock.sql', 'db/migration-evaluator-lock-manifest.sql'],
@@ -191,7 +191,7 @@ describe('Model Lock — every blocker is its own reason', () => {
 
     // insufficient is "not yet decidable" — never worded as a failure.
     expect(item('gate_not_passed')).toHaveTextContent('ผู้ท้าชิงยังไม่ผ่านเกณฑ์ตัดสินเทียบกับผู้ตรวจที่เป็นมนุษย์');
-    expect(item('gate_not_passed')).toHaveTextContent('ยังตัดสินไม่ได้: the interval spans 0.75 (ICC 0.700, 95% CI [0.410, 0.880], n = 8)');
+    expect(item('gate_not_passed')).toHaveTextContent('ยังตัดสินไม่ได้: ช่วงความเชื่อมั่นคร่อมค่า 0.75 ต้องมีคู่คะแนนเพิ่มจึงจะตัดสินได้ (ICC 0.700, 95% CI [0.410, 0.880], n = 8)');
     expect(screen.queryByText(/ไม่ผ่านเกณฑ์ \(≥/)).not.toBeInTheDocument();
     expect(item('no_candidate')).toHaveTextContent('ยังไม่มีโมเดลผู้ท้าชิงที่ให้คะแนนคู่ขนานไว้');
     expect(screen.getByText('ยังไม่มี')).toBeInTheDocument();
@@ -768,7 +768,8 @@ describe('Model Lock — sparse records and missing optional fields', () => {
     render(<EvaluatorLockPage />);
     await screen.findByText(BLOCKERS);
     const item = (b: string) => document.querySelector(`[data-blocker="${b}"]`) as HTMLElement;
-    expect(item('gate_not_passed')).toHaveTextContent('mystery: w');
+    // A reason the page has no wording for is never printed as sent: the reader gets the fallback line.
+    expect(item('gate_not_passed')).toHaveTextContent('mystery: เซิร์ฟเวอร์ส่งคำอธิบายที่หน้านี้ยังไม่มีคำแปล');
     expect(item('candidate_not_serving')).toHaveTextContent('ผู้ท้าชิง — · ให้คะแนนอยู่ —');
     expect(item('candidate_not_evaluator')).toHaveTextContent('ผู้ให้บริการของผู้ท้าชิง: —');
   });
@@ -1181,13 +1182,13 @@ describe('Model Lock — in English', () => {
   it('blockers: the form is closed, each reason in English, an unknown one by its key, and no Thai', async () => {
     wire(state({ can_declare: false, blockers: ['gate_not_passed', 'candidate_not_evaluator', 'future_blocker'],
       candidate: { ...CANDIDATE, provider: 'local-tutor' },
-      gate: { ...GATE, state: 'insufficient', icc: 0.7, lower: 0.41, upper: 0.88, n: 8, why: 'the interval spans 0.75', groups: [] } }));
+      gate: { ...GATE, state: 'insufficient', icc: 0.7, lower: 0.41, upper: 0.88, n: 8, why: 'the interval spans 0.75 — more pairs are needed to decide', groups: [] } }));
     render(<EvaluatorLockPage />);
     expect(await screen.findByRole('heading', { name: 'Why the lock cannot be declared yet (3)' })).toBeInTheDocument();
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
     expect(screen.getByText(/The form opens once none of the reasons above remains/)).toBeInTheDocument();
     expect(item('gate_not_passed')).toHaveTextContent('The candidate has not cleared the decisive threshold against the human auditors.');
-    expect(item('gate_not_passed')).toHaveTextContent('Not yet decidable: the interval spans 0.75 (ICC 0.700, 95% CI [0.410, 0.880], n = 8)');
+    expect(item('gate_not_passed')).toHaveTextContent('Not yet decidable: the interval spans 0.75, so more pairs are needed to decide (ICC 0.700, 95% CI [0.410, 0.880], n = 8)');
     expect(item('candidate_not_evaluator')).toHaveTextContent('Candidate provider: local-tutor');
     expect(item('candidate_not_evaluator')).toHaveTextContent('can never be the evaluator (CCME R3)');
     expect(item('future_blocker')).toHaveTextContent('A reason this screen does not know: future_blocker');

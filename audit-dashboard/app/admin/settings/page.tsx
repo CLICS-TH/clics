@@ -29,7 +29,7 @@ import { toast } from '@/components/Overlays';
 import { StateMessage } from '@/components/ui/state-message';
 import { Switch } from '@/components/ui/switch';
 import { ai } from '@/lib/i18n/messages/ai';
-import { tNow, useT } from '@/lib/i18n/use-t';
+import { lt, useT } from '@/lib/i18n/use-t';
 import type { Msg } from '@/lib/i18n/types';
 
 type RuleKey = 'pilot_test_mode' | 'clinical_artifacts_enabled' | 'peer_calibration_enabled' | 'hold_result_until_audited' | 'calibration_reveal_locked';
@@ -59,7 +59,7 @@ function SectionHeading({ id, label }: { id: string; label: Msg }) {
 export default function SettingsPage() {
   const router = useRouter();
   const uid = useId();
-  const { t } = useT();
+  const { t, show } = useT();
   const [usage, setUsage] = useState<UsageSettings | null>(null);
   // '' = none; LOAD_FAILED = failed with nothing from the server to add; anything else is the server's own text.
   const [loadError, setLoadError] = useState('');
@@ -94,12 +94,12 @@ export default function SettingsPage() {
     try {
       const r = await patchUsageSetting(key, value);
       if (r.status === 'failed') {
-        toast(r.reason ? tNow(m.saveFailedWhy, { reason: r.reason }) : tNow(m.saveFailed), 'error');
+        toast(r.reason ? lt(m.saveFailedWhy, { reason: r.reason }) : lt(m.saveFailed), 'error');
         return;
       }
       setUsage((u) => (u ? { ...u, [key]: r.value } : u));
       if (r.status === 'mismatch') {
-        toast(tNow(m.saveMismatch), 'error');
+        toast(lt(m.saveMismatch), 'error');
       }
     } finally {
       inflight.current.delete(key);
@@ -140,7 +140,7 @@ export default function SettingsPage() {
 
       {loadError && (
         <StateMessage kind="error" title={t(m.loadError)} onRetry={retry} data-testid="settings-load-error">
-          {loadError !== LOAD_FAILED && <p>{loadError}</p>}
+          {loadError !== LOAD_FAILED && <p>{show(loadError)}</p>}
           <p>{t(m.loadErrorBody)}</p>
         </StateMessage>
       )}
@@ -237,7 +237,7 @@ export default function SettingsPage() {
           <div className="min-w-0">
             <p className="text-sm font-medium text-foreground"><BiLabel m={m.exportTitle} /></p>
             <p className="mt-0.5 text-sm text-muted-foreground">{t(m.exportDesc)}</p>
-            {exportErr && <p role="alert" className="mt-1 text-sm text-danger">{exportErr}</p>}
+            {exportErr && <p role="alert" className="mt-1 text-sm text-danger">{show(exportErr)}</p>}
           </div>
           {/* bg-coral-active, the button-fill token: white on bright --primary measures 3.28:1. */}
           <button

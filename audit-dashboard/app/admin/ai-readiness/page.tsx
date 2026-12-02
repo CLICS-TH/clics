@@ -15,8 +15,10 @@ import type { ReadinessManifest, ReadinessModelLock } from '@/lib/types';
 import { DRIFT_COPY, LOCK_NOTE, LOCK_REASON, classifyDrift, fmtDate } from '@/lib/evaluator-lock';
 import { DriftKeyList } from '@/components/DriftKeyList';
 import { ai } from '@/lib/i18n/messages/ai';
-import { tNow, useT, type T } from '@/lib/i18n/use-t';
+import { useT, type T } from '@/lib/i18n/use-t';
 import type { Msg } from '@/lib/i18n/types';
+import { contentProps } from '@/lib/i18n/content';
+import { readinessDetail } from '@/lib/server-text';
 import { AlertTriangle, CheckCircle2, XCircle, HelpCircle, RefreshCw } from 'lucide-react';
 
 // `warning` rides on a `warn` check, `error` on a `down` one (rimpl services/ai.js readiness()).
@@ -35,6 +37,9 @@ interface Embedding {
 interface Readiness {
   reachable: boolean;
   error?: string;
+  // Set by this page when the request itself failed: its own wording, kept as a dictionary entry so it follows
+  // a language switch while it is on screen.
+  failed?: Msg;
   checks: Record<string, Check>;
   models: Record<string, { provider: string; model: string | null }> | null;
   routing: { source?: string; evaluator_locked_at?: string | null } | null;
@@ -80,6 +85,19 @@ function contextState(c: Check, status: Status): 'ok' | 'bad' | 'unknown' | 'non
   return 'unknown';
 }
 
+// A sentence the server sent: a check's warning or error, the embedding probe's reason. One that rimpl words
+// itself is drawn from the dictionary (lib/server-text.ts). Any other is a diagnostic (an exception's own
+// text): shown as sent and marked as content, or replaced by the fallback line where it would put Thai on an
+// English page.
+function ServerDetail({ text, className }: { text: string | null | undefined; className: string }) {
+  const { t, lang } = useT();
+  const d = readinessDetail(text, lang);
+  if (!d) return null;
+  return 'raw' in d
+    ? <p className={className} {...contentProps(d.raw, lang)}>{d.raw}</p>
+    : <p className={className}>{t(d.msg, d.vars)}</p>;
+}
+
 export default function AiReadinessPage() {
   const { t } = useT();
   const [data, setData] = useState<Readiness | null>(null);
@@ -91,7 +109,7 @@ export default function AiReadinessPage() {
   const load = useCallback(() => (
     apiFetch<Readiness>('/admin/ai-readiness')
       .then(setData)
-      .catch(() => setData({ reachable: false, error: tNow(m.probeFailed), checks: {}, models: null, routing: null, embedding: null }))
+      .catch(() => setData({ reachable: false, failed: m.probeFailed, checks: {}, models: null, routing: null, embedding: null }))
       .finally(() => setBusy(false))
   ), []);
   useEffect(() => { load(); }, [load]);
@@ -120,7 +138,9 @@ export default function AiReadinessPage() {
       {data && !data.reachable && (
         <div className="rounded-lg border border-danger/40 bg-card p-4">
           <p className="text-danger font-medium">{t(m.unreachableTitle)}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{data.error}</p>
+          {data.failed
+            ? <p className="mt-1 text-sm text-muted-foreground">{t(data.failed)}</p>
+            : <ServerDetail text={data.error} className="mt-1 text-sm text-muted-foreground" />}
           <p className="mt-2 text-sm text-muted-foreground">{t(m.unreachableBody)}</p>
         </div>
       )}
@@ -153,9 +173,7 @@ export default function AiReadinessPage() {
                         <view.Icon className="size-4 shrink-0" aria-hidden="true" />
                         {t(view.label)}
                       </span>
-                      {status === 'warn' && c.warning && (
-                        <p className="mt-1 max-w-xs text-xs text-muted-foreground break-words">{c.warning}</p>
-                      )}
+                      {status === 'warn' && <ServerDetail text={c.warning} className="mt-1 max-w-xs text-xs text-muted-foreground break-words" />}
                       {unrecognised && (
                         <p className="mt-1 max-w-xs text-xs text-muted-foreground break-words">
                           {raw
@@ -163,7 +181,7 @@ export default function AiReadinessPage() {
                             : t(m.noStatus)}
                         </p>
                       )}
-                      {c.error && <p className="mt-1 max-w-xs text-xs text-muted-foreground">{c.error}</p>}
+                      <ServerDetail text={c.error} className="mt-1 max-w-xs text-xs text-muted-foreground" />
                     </td>
                     <td className="py-3 pr-4 font-mono text-xs">{c.model ?? '—'}</td>
                     <td className="py-3 tabular-nums">
@@ -220,9 +238,7 @@ export default function AiReadinessPage() {
                 </span>
               )}
             </div>
-            {data.embedding.reason && (
-              <p className="mt-2 text-sm text-muted-foreground">{data.embedding.reason}</p>
-            )}
+            <ServerDetail text={data.embedding.reason} className="mt-2 text-sm text-muted-foreground" />
             <p className="mt-2 text-sm text-muted-foreground">{t(m.embeddingNote)}</p>
           </div>
         </section>
@@ -378,7 +394,7 @@ function ModelLockBlock({ l }: { l: ReadinessModelLock }) {
         )}
         {l.live_manifest && <p className="font-mono text-xs break-words text-muted-foreground">{t(m.liveManifest, { value: l.live_manifest })}</p>}
         {l.note && <p className="break-words text-muted-foreground">{LOCK_NOTE[l.note] ? t(LOCK_NOTE[l.note]) : <span className="font-mono">{l.note}</span>}</p>}
-        {l.error && <p className="break-words text-muted-foreground">{l.error}</p>}
+        <ServerDetail text={l.error} className="break-words text-muted-foreground" />
       </div>
     </section>
   );

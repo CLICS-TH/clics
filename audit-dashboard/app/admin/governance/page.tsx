@@ -12,14 +12,16 @@ import { Button } from '@/components/ui/button';
 import { PageIntro } from '@/components/PageIntro';
 import { toast } from '@/components/Overlays';
 import type { ApiResult } from '@/lib/types';
-import { useT } from '@/lib/i18n/use-t';
+import { lt, useT } from '@/lib/i18n/use-t';
 import { oversight } from '@/lib/i18n/messages/oversight';
 import { ShieldAlert, CalendarClock, Lock } from 'lucide-react';
 import { common } from '@/lib/i18n/messages/common';
 import { contentProps } from '@/lib/i18n/content';
+import { retentionReason, type ServerLine } from '@/lib/server-text';
 
-interface Target { table: string; action: 'delete' | 'nullify'; columns?: string[]; why: string; rows: number | null }
-interface Excluded { table: string; why: string }
+// `why` is the server's sentence for the row. It is never printed: the page words the reason itself, by `table`.
+interface Target { table: string; action: 'delete' | 'nullify'; columns?: string[]; why?: string; rows: number | null }
+interface Excluded { table: string; why?: string }
 interface Plan {
   project_end_date: string | null; retention_years: number; due_at: string | null; due: boolean;
   targets: Target[]; excluded: Excluded[]; confirm_phrase: string;
@@ -43,6 +45,7 @@ const thisMonth = () => new Date().toISOString().slice(0, 7);
 
 export default function GovernancePage() {
   const { t, lang } = useT();
+  const line = (l: ServerLine) => t(l.msg, l.vars);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [reviews, setReviews] = useState<Review[] | null>(null);
   const [endDate, setEndDate] = useState('');
@@ -64,7 +67,7 @@ export default function GovernancePage() {
         method: 'PATCH', body: JSON.stringify({ project_end_date: endDate || null }),
       });
       if (res?.error) { toast(String(res.error), 'error'); return; }
-      toast(t(common.ui.saved), 'success'); load();
+      toast(lt(common.ui.saved), 'success'); load();
     } finally { setBusy(false); }
   }
 
@@ -75,20 +78,20 @@ export default function GovernancePage() {
         method: 'POST', body: JSON.stringify({ confirm }),
       });
       if (res?.error) { toast(String(res.error), 'error'); return; }
-      toast(t(m.completed), 'success'); setConfirm(''); load();
+      toast(lt(m.completed), 'success'); setConfirm(''); load();
     } finally { setBusy(false); }
   }
 
   async function saveReview() {
     if (!form.access_review && !form.audit_review && !form.incident_review) {
-      toast(t(m.needOnePart), 'error');
+      toast(lt(m.needOnePart), 'error');
       return;
     }
     setBusy(true);
     try {
       const res = await apiFetch<ApiResult<unknown>>('/admin/security-reviews', { method: 'POST', body: JSON.stringify(form) });
       if (res?.error) { toast(String(res.error), 'error'); return; }
-      toast(t(m.recorded), 'success');
+      toast(lt(m.recorded), 'success');
       setForm({ period_month: thisMonth(), access_review: '', audit_review: '', incident_review: '', incidents_found: false, notes: '' });
       load();
     } finally { setBusy(false); }
@@ -135,8 +138,8 @@ export default function GovernancePage() {
                     {tg.action === 'delete' ? t(m.actionDelete) : t(m.actionClear, { columns: tg.columns?.join(', ') ?? '' })}
                   </span>{' '}
                   <span className="text-muted-foreground tabular-nums">{t(m.rows, { rows: tg.rows ?? '?' })}</span>
-                  {/* The server's explanation: interface text it words in English only, shown as sent. */}
-                  <p className="text-muted-foreground">{tg.why}</p>
+                  {/* The reason, from the dictionary by table: the server's own sentence is English and quotes Thai. */}
+                  <p className="text-muted-foreground">{line(retentionReason('target', tg.table))}</p>
                 </li>
               ))}
             </ul>
@@ -146,7 +149,7 @@ export default function GovernancePage() {
               {plan.excluded.map(e => (
                 <li key={e.table} className="text-xs">
                   <span className="font-mono">{e.table}</span>
-                  <p className="text-muted-foreground">{e.why}</p>
+                  <p className="text-muted-foreground">{line(retentionReason('excluded', e.table))}</p>
                 </li>
               ))}
             </ul>

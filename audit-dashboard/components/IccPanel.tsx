@@ -2,12 +2,16 @@
 import { Badge } from '@/components/ui/badge';
 import { useT } from '@/lib/i18n/use-t';
 import { oversight } from '@/lib/i18n/messages/oversight';
+import { iccInterpretation } from '@/lib/server-text';
 
 const m = oversight.icc;
 
 interface Props { icc: number | null; lower: number | null; upper: number | null; n: number; interpretation: string; }
-export function IccPanel({ icc, lower, upper, n, interpretation }: Props) {
+export function IccPanel({ icc, lower, upper, n, interpretation: sent }: Props) {
   const { t } = useT();
+  // The server's band or reason, worded from the dictionary.
+  const band = iccInterpretation(sent);
+  const interpretation = t(band.msg, band.vars);
   // Degenerate (icc null = identical scores / insufficient variance): show a neutral value, never
   // crash on null.toFixed and never render it as "Below target".
   if (icc == null) {

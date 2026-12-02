@@ -14,7 +14,7 @@ import { STATUS_MAP } from '@/lib/labels';
 import { BiLabel } from '@/components/BiLabel';
 import { dateLocale, pickStored } from '@/lib/i18n/format';
 import { oversight } from '@/lib/i18n/messages/oversight';
-import { tNow } from '@/lib/i18n/use-t';
+import { lt } from '@/lib/i18n/use-t';
 import { toast } from '@/components/Overlays';
 import type { CleRow, Auditor, Council, ApiResult } from '@/lib/types';
 import { Check } from 'lucide-react';
@@ -138,7 +138,7 @@ function AdminClesContent() {
   async function assign(pleId: string, auditorId: string) {
     try {
       const res = await apiFetch<ApiResult<unknown>>(`/admin/ples/${pleId}/assign`, { method: 'POST', body: JSON.stringify({ auditor_id: auditorId }) });
-      if (res?.error) { toast(tNow(common.ui.failed, { error: String(res.error) }), 'error'); return; }
+      if (res?.error) { toast(lt(common.ui.failed, { error: String(res.error) }), 'error'); return; }
       // Re-fetch the currently-loaded range (newest-first, same filter) to reflect the assignment.
       const lim = Math.min(Math.max(ples.length, PAGE_SIZE), 200);
       const qs = new URLSearchParams({ limit: String(lim), offset: '0' });
@@ -146,7 +146,7 @@ function AdminClesContent() {
       const { items, total } = await apiFetchPaged<CleRow>(`/admin/ples?${qs.toString()}`);
       setTotal(total);
       setPlEs(items);
-    } catch { toast(tNow(m.assignError), 'error'); }
+    } catch { toast(lt(m.assignError), 'error'); }
   }
 
   return (

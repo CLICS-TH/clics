@@ -153,7 +153,7 @@ function ExportButton({ eventCode }: { eventCode: string }) {
 }
 
 export function BoothFeedback() {
-  const { t } = useT();
+  const { t, show } = useT();
   const [data, setData] = useState<Feedback | null>(null);
   // '' no error; FAILED a failure the server gave no text for; else the server's own text.
   const [error, setError] = useState('');
@@ -188,7 +188,7 @@ export function BoothFeedback() {
 
       {!data ? (
         error
-          ? <StateMessage kind="error" title={t(m.feedback.loadFailed)} onRetry={() => void load()}>{error !== FAILED ? error : null}</StateMessage>
+          ? <StateMessage kind="error" title={t(m.feedback.loadFailed)} onRetry={() => void load()}>{error !== FAILED ? show(error) : null}</StateMessage>
           : <StateMessage kind="loading" title={t(m.feedback.loading)} />
       ) : data.rows.length === 0 ? (
         <StateMessage kind="empty" title={t(m.feedback.empty)} />

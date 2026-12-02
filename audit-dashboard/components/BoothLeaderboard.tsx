@@ -182,7 +182,7 @@ function DayPicker({ days, today, current, onPick }: { days: { day: string; rows
 }
 
 export function BoothLeaderboard({ onLoad }: { onLoad?: (s: BoothStandings) => void }) {
-  const { lang, t } = useT();
+  const { lang, t, show } = useT();
   const [data, setData] = useState<BoothStandings | null>(null);
   // '' no error; FAILED a failure the server gave no text for; else the server's own text.
   const [error, setError] = useState('');
@@ -255,13 +255,13 @@ export function BoothLeaderboard({ onLoad }: { onLoad?: (s: BoothStandings) => v
 
       {!data ? (
         error
-          ? <StateMessage kind="error" title={t(m.board.loadFailed)} onRetry={() => void load()}>{error !== FAILED ? error : null}</StateMessage>
+          ? <StateMessage kind="error" title={t(m.board.loadFailed)} onRetry={() => void load()}>{error !== FAILED ? show(error) : null}</StateMessage>
           : <StateMessage kind="loading" title={t(m.board.loading)} />
       ) : (
         <>
           {error && (
             <StateMessage kind="notice" title={t(m.board.refreshFailed)}
-              onRetry={() => void load()}>{error !== FAILED ? error : null}</StateMessage>
+              onRetry={() => void load()}>{error !== FAILED ? show(error) : null}</StateMessage>
           )}
 
           <div role="tablist" aria-label={t(m.board.viewAria)} onKeyDown={onTabKey}

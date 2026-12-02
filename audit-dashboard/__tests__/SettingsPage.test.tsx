@@ -21,7 +21,7 @@ jest.mock('@/lib/api', () => ({
 // per render would re-run it (and refetch) on every render.
 const mockRouter = { push: jest.fn() };
 jest.mock('next/navigation', () => ({ useRouter: () => mockRouter }));
-jest.mock('@/components/Overlays', () => ({ toast: (...a: unknown[]) => mockToast(...a) }));
+jest.mock('@/components/Overlays', () => ({ toast: (msg: unknown, ...a: unknown[]) => mockToast(jest.requireActual('./fixtures/worded-toast').worded(msg), ...a) }));
 // Both cards have their own suites. The capacity card's stand-in shows what the page hands it, which is what
 // this file has to pin: null until the settings load, then the loaded object.
 jest.mock('@/components/AiProviderPanel', () => ({ AiProviderPanel: () => <div id="ai-provider" data-testid="ai-provider" /> }));

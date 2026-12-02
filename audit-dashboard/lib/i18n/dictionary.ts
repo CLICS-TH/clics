@@ -10,6 +10,7 @@ import { home } from './messages/home';
 import { manual } from './messages/manual';
 import { oversight } from './messages/oversight';
 import { people } from './messages/people';
+import { server } from './messages/server';
 import { shell } from './messages/shell';
 
-export const DICT = { shell, common, auth, home, manual, people, ai, auditor, booth, oversight } as const;
+export const DICT = { shell, common, auth, home, manual, people, ai, auditor, booth, oversight, server } as const;

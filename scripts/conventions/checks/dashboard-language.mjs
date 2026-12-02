@@ -12,7 +12,7 @@ import { FIXTURES, FIXTURE_HEADERS, SCORED_FIXTURES } from '../fixtures/dashboar
 // What counts as Thai script is the dashboard's own rule (audit-dashboard/lib/i18n/thai.ts), read from its
 // source so the scan, the jest guard and lib/server-message.ts cannot drift apart. Read on first use.
 let range = null;
-function thaiRange() {
+export function thaiRange() {
   if (range) return range;
   const src = readFileSync(new URL('../../../audit-dashboard/lib/i18n/thai.ts', import.meta.url), 'utf8');
   const m = /export const THAI_RANGE = '([^']+)';/.exec(src);
@@ -183,16 +183,28 @@ function initScript({ lang, key, record, range }) {
 }
 
 // Runs in the page: what a reader of the other language would meet. mode 'en' reports any Thai-script character;
-// mode 'th' reports a stacked pair (`<Thai> / <Latin word>` or `<Latin word> / <Thai>`). It reads visible text
-// nodes, the aria-label, title, placeholder and alt of visible elements, and the value of visible text fields.
+// mode 'th' reports a stacked pair: both languages of one label drawn together. It reads visible text nodes, the
+// aria-label, title, placeholder and alt of visible elements, the value of visible text fields, and every option
+// of a visible select (a closed select draws no box for its options, so an option is as visible as its select).
 // Stored content is skipped: anything inside an element carrying data-content. On a form field the marker covers
 // the field's value only, so its label and placeholder are still read.
-function scanPage(mode, range) {
+//
+// A stacked pair has three shapes, each one the dashboard drew before it had one language at a time:
+//   - one string, `<Thai> / <Latin word>` or the reverse;
+//   - text nodes of one element, one in Thai alone and the next in Latin words alone (or the reverse), with only
+//     a "/" or "·" node between them: what React draws for `{a.th} · {a.en}`;
+//   - a Thai text node followed at once by a child element that holds Latin words alone: `{th}<span>{en}</span>`,
+//     the old BiLabel.
+// A single string around " · " is not read as a pair: one Thai sentence lists values that way ("8 รอบ · 5200
+// tokens"), and nothing in the string tells the two apart.
+export function scanPage(mode, range) {
   const THAI = new RegExp(`[${range}]`);
+  const WORD = /[A-Za-z]{3,}/;
   const PAIR = [new RegExp(`[${range}][^/]* / [^/${range}]*[A-Za-z]{3,}`), new RegExp(`[A-Za-z]{3,}[^/${range}]* / [^/]*[${range}]`)];
   const bad = mode === 'en' ? (s) => THAI.test(s) : (s) => PAIR.some((re) => re.test(s));
   const shown = (el) => el.checkVisibility({ checkVisibilityCSS: true, visibilityProperty: true });
-  const dead = (el) => !el || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(el.tagName) || !shown(el);
+  const boxOf = (el) => (/^(OPTION|OPTGROUP)$/.test(el.tagName) ? el.closest('select') ?? el : el);
+  const dead = (el) => !el || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(el.tagName) || !shown(boxOf(el));
   const stored = (el) => !!el.closest('[data-content]');
   const field = (el) => /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
   const cut = (s) => s.replace(/\s+/g, ' ').slice(0, 80);
@@ -203,6 +215,41 @@ function scanPage(mode, range) {
     const el = n.parentElement;
     // A textarea's text node is its first value; the field loop below reads the value it holds now.
     if (s && bad(s) && !dead(el) && el.tagName !== 'TEXTAREA' && !stored(el)) out.add(cut(s));
+  }
+  // What a select shows closed: its chosen option, read from the select so an option the tree no longer holds
+  // as text (a label attribute) is read as well.
+  for (const el of document.querySelectorAll('select')) {
+    for (const o of el.options) {
+      const s = (o.label || o.text || '').trim();
+      if (s && bad(s) && !dead(el) && !stored(o)) out.add(`[option] ${cut(s)}`);
+    }
+  }
+  if (mode === 'th') {
+    const oneLang = (s) => (THAI.test(s) ? (WORD.test(s) ? null : 'th') : WORD.test(s) ? 'en' : null);
+    for (const el of document.body.querySelectorAll('*')) {
+      if (dead(el) || stored(el) || el.tagName === 'TEXTAREA') continue;
+      const kids = [...el.childNodes].filter((n) => n.nodeType !== Node.COMMENT_NODE && !(n.nodeType === Node.TEXT_NODE && !n.nodeValue.trim()));
+      const isText = (n) => n?.nodeType === Node.TEXT_NODE;
+      for (let i = 0; i + 1 < kids.length; i++) {
+        const a = kids[i];
+        if (!isText(a)) continue;
+        const la = oneLang(a.nodeValue);
+        if (!la) continue;
+        // The pair split over text nodes, and nothing else in the element: this node, a separator node, then a
+        // node in the other language alone. A longer run is a list of values ("role · type:id"), not a pair.
+        const [sep, c] = [kids[i + 1], kids[i + 2]];
+        if (kids.length === 3 && isText(sep) && /^[/·]$/.test(sep.nodeValue.trim()) && isText(c) && oneLang(c.nodeValue) && oneLang(c.nodeValue) !== la) {
+          out.add(cut(`${a.nodeValue.trim()} ${sep.nodeValue.trim()} ${c.nodeValue.trim()}`));
+        }
+        // Thai that runs straight into a child element holding Latin words alone. With a space between them (its
+        // own text node, in what React draws) the Thai is a sentence that goes on to name a value
+        // ("สำหรับ <span>local</span>"), which is one language.
+        let b = a.nextSibling;
+        while (b?.nodeType === Node.COMMENT_NODE) b = b.nextSibling;
+        if (la !== 'th' || b?.nodeType !== Node.ELEMENT_NODE || dead(b) || b.hasAttribute('data-content')) continue;
+        if (oneLang(b.textContent || '') === 'en' && !/[\s:：(\[=]$/.test(a.nodeValue)) out.add(cut(`${a.nodeValue.trim()} + <${b.tagName.toLowerCase()}> ${(b.textContent || '').trim()}`));
+      }
+    }
   }
   for (const attr of ['aria-label', 'title', 'placeholder', 'alt']) {
     for (const el of document.querySelectorAll(`[${attr}]`)) {
@@ -227,14 +274,20 @@ async function scanProven(page, mode, route) {
     const scan = new Function(`return (${fn})`)();
     const holder = document.createElement('div');
     holder.innerHTML = `<span>${probe} plain</span><span data-content>${probe} stored</span><i aria-label="${probe} attr">x</i><b data-content aria-label="${probe} stored-attr">x</b>`
-      + `<input value="${probe} typed"><input data-content value="${probe} stored-value" placeholder="${probe} hint">`;
+      + `<input value="${probe} typed"><input data-content value="${probe} stored-value" placeholder="${probe} hint">`
+      // A closed select: the option that is not chosen is read too. The marked select's options are its values.
+      + `<select><option>first</option><option>${probe} option</option></select><select data-content><option>${probe} stored-option</option></select>`
+      // The two stacked shapes that are not one string: the old BiLabel, and a pair split over text nodes.
+      + '<span>ทดสอบ<span>Probe nested</span></span><span data-content>ทดสอบ<span>Probe stored-nested</span></span><span id="probe-split"></span>';
+    holder.querySelector('#probe-split').append('ทดสอบ', ' · ', 'Probe split');
     document.body.appendChild(holder);
     const found = scan(mode, range);
     holder.remove();
     return { found, clean: scan(mode, range) };
   }, [scanPage.toString(), mode, probe, thaiRange()]);
   const has = (s) => seen.found.some((f) => f.includes(s));
-  if (!has(`${probe} plain`) || !has(`${probe} attr`) || !has(`${probe} typed`) || !has(`${probe} hint`)) throw new Error(`${route}: the scanner missed an unmarked ${mode === 'en' ? 'Thai' : 'stacked'} probe (fail-closed self-test)`);
+  const shapes = mode === 'th' ? ['Probe nested', 'Probe split'] : [];
+  if (![`${probe} plain`, `${probe} attr`, `${probe} typed`, `${probe} hint`, `${probe} option`, ...shapes].every(has)) throw new Error(`${route}: the scanner missed an unmarked ${mode === 'en' ? 'Thai' : 'stacked'} probe (fail-closed self-test)`);
   if (has('stored')) throw new Error(`${route}: the scanner reported a probe inside [data-content] (fail-closed self-test)`);
   return seen.clean;
 }

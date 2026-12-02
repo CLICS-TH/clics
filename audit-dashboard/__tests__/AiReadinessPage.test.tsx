@@ -15,6 +15,7 @@ jest.mock('@/lib/api', () => ({ apiFetch: (...a: unknown[]) => apiFetch(...a) })
 
 import AiReadinessPage from '@/app/admin/ai-readiness/page';
 import { NULL_DIGEST_REASONS, nullDigestLock } from './fixtures/model-lock-check';
+import { server } from '@/lib/i18n/messages/server';
 
 const R3_WARNING = 'local-tutor is configured to the same endpoint and model as local (the evaluator): '
   + 'LOCAL_TUTOR_AI_BASE_URL + LOCAL_TUTOR_AI_MODEL equal LOCAL_AI_BASE_URL + LOCAL_AI_MODEL, so the tutor '
@@ -55,7 +56,9 @@ describe('AI readiness — check status', () => {
     expect(label).not.toHaveClass('text-danger');
     // Not colour alone: an icon sits inside the label, beside the words.
     expect(label.querySelector('svg')).toBeInTheDocument();
-    expect(within(status).getByText(R3_WARNING)).toBeInTheDocument();
+    // rimpl words the warning in English; the page draws its own wording for it, in the language on screen.
+    expect(within(status).getByText(server.readiness.sameArtifact.th)).toBeInTheDocument();
+    expect(within(status).queryByText(R3_WARNING)).not.toBeInTheDocument();
     expect(within(tr).queryByText(DOWN)).not.toBeInTheDocument();
     expect(within(tr).queryByText(UP)).not.toBeInTheDocument();
     // A comparison has no model and no context window: neutral dashes, not red ones, not "Unknown".

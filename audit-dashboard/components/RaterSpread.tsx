@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useT } from '@/lib/i18n/use-t';
 import { oversight } from '@/lib/i18n/messages/oversight';
 import { contentProps } from '@/lib/i18n/content';
+import { spreadWhy } from '@/lib/server-text';
 
 const m = oversight.spread;
 
@@ -21,7 +22,7 @@ function GateReading({ gate }: { gate: RaterSpread['gate'] }) {
   if (!gate.measurable) {
     return (
       <p className="text-sm text-muted-foreground">
-        {t(m.notMeasurable)} — {gate.why}
+        {t(m.notMeasurable)} — {t(spreadWhy(gate.why).msg)}
       </p>
     );
   }

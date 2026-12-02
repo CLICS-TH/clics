@@ -20,6 +20,7 @@ import { shell } from '@/lib/i18n/messages/shell';
 import type { Lang, Msg } from '@/lib/i18n/types';
 import { common } from '@/lib/i18n/messages/common';
 import { contentProps } from '@/lib/i18n/content';
+import { lt, type Text } from '@/lib/i18n/text';
 
 const m = people.users;
 const sh = people.shared;
@@ -97,7 +98,7 @@ const ROLE_FILTERS: { key: string; label: Msg }[] = [
 ];
 
 export default function UsersPage() {
-  const { lang, t } = useT();
+  const { lang, t, show } = useT();
   const posText = (key?: string | null) => { const label = positionLabel(key); return label ? t(label) : null; };
   const CHART = useChartColors();
   const [users, setUsers] = useState<User[]>([]);
@@ -115,8 +116,8 @@ export default function UsersPage() {
   const [councils, setCouncils] = useState<Council[]>([]);
   const [specialties, setSpecialties] = useState<Specialty[]>([]);  // all specialties; filtered per council in the dropdowns
   const [form, setForm] = useState({ email:'', password:'', role:'physician', council_id:'', full_name_th:'', full_name_en:'', specialty_id:'', position:'', license_number:'' });
-  const [err, setErr] = useState('');
-  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState<Text>('');
+  const [msg, setMsg] = useState<Text>('');
   const [editing, setEditing] = useState<User | null>(null);
   const [editLimit, setEditLimit] = useState('');           // per-user usage limit override ($), '' = standard
   const [editAuditorLimit, setEditAuditorLimit] = useState(''); // per-user AUDITOR-pool override ($), '' = standard
@@ -282,10 +283,10 @@ export default function UsersPage() {
 
   async function createUser() {
     setErr('');
-    if (!form.council_id) { setErr(t(sh.errSelectCouncil)); return; }
+    if (!form.council_id) { setErr(lt(sh.errSelectCouncil)); return; }
     // Specialty is required for council-scoped roles when the council has any (matches the backend).
     if (roleNeedsSpecialty(form.role) && specialtiesFor(form.council_id).length > 0 && !form.specialty_id) {
-      setErr(t(sh.errSelectSpecialty)); return;
+      setErr(lt(sh.errSelectSpecialty)); return;
     }
     setCreating(true);
     try {
@@ -302,7 +303,7 @@ export default function UsersPage() {
         setForm({ email:'', password:'', role:'physician', council_id:'', full_name_th:'', full_name_en:'', specialty_id:'', position:'', license_number:'' });
         loadUsers(); loadSlots();
       }
-      else setErr(formatApiError(res?.error, t(m.errCreate)));
+      else setErr(formatApiError(res?.error, lt(m.errCreate)));
     } finally { setCreating(false); }
   }
 
@@ -328,7 +329,7 @@ export default function UsersPage() {
       // undefined), so an unrelated edit never clears them; the backend clears them on a move to a global role.
       if (['admin', 'physician', 'auditor'].includes(editing.role)) {
         if (specialtiesFor(editing.council_id).length > 0 && !editing.specialty_id) {
-          setMsg(t(sh.errSelectSpecialty)); return;
+          setMsg(lt(sh.errSelectSpecialty)); return;
         }
         body.specialty_id = editing.specialty_id || undefined;
         body.position = editing.position || undefined;
@@ -338,57 +339,57 @@ export default function UsersPage() {
     const trimmed = editLimit.trim();
     body.usage_limit_usd = trimmed === '' ? null : Number(trimmed);
     if (body.usage_limit_usd != null && (!Number.isFinite(body.usage_limit_usd) || body.usage_limit_usd < 0)) {
-      setMsg(t(m.errLimit)); return;
+      setMsg(lt(m.errLimit)); return;
     }
     // Token ceiling override — same nullable shape: blank clears (null → org ceiling), 0 = no cap.
     const tok = parseTokenOverride(editTokens);
-    if (tok === false) { setMsg(t(m.errTokens)); return; }
+    if (tok === false) { setMsg(lt(m.errTokens)); return; }
     body.usage_limit_tokens = tok;
     // Auditor-pool override — only meaningful for auditors / dual-role "Special"; same number-or-clear rule.
     if (editing.role === 'auditor' || editing.can_audit === true) {
       const at = editAuditorLimit.trim();
       body.auditor_usage_limit_usd = at === '' ? null : Number(at);
       if (body.auditor_usage_limit_usd != null && (!Number.isFinite(body.auditor_usage_limit_usd) || body.auditor_usage_limit_usd < 0)) {
-        setMsg(t(m.errAuditorLimit)); return;
+        setMsg(lt(m.errAuditorLimit)); return;
       }
       const atok = parseTokenOverride(editAuditorTokens);
-      if (atok === false) { setMsg(t(m.errAuditorTokens)); return; }
+      if (atok === false) { setMsg(lt(m.errAuditorTokens)); return; }
       body.auditor_usage_limit_tokens = atok;
     }
     setSaving(true);
     try {
       const res = await apiFetch<ApiResult<User>>(`/admin/users/${editing.id}`, { method:'PATCH', body: JSON.stringify(body) });
-      if (res?.id) { setEditing(null); setMsg(t(sh.saved)); loadUsers(); loadSlots(); }
+      if (res?.id) { setEditing(null); setMsg(lt(sh.saved)); loadUsers(); loadSlots(); }
       // res.error can be a zod-flatten OBJECT — rendering an object in JSX throws, so stringify it.
-      else setMsg(formatApiError(res?.error, t(m.updateFailed)));
+      else setMsg(formatApiError(res?.error, lt(m.updateFailed)));
     } finally { setSaving(false); }
   }
 
   async function saveStdLimit() {
     setMsg('');
     const v = parseFloat(stdLimit);
-    if (!Number.isFinite(v) || v < 0) { setMsg(t(m.errStdLimit)); return; }
+    if (!Number.isFinite(v) || v < 0) { setMsg(lt(m.errStdLimit)); return; }
     const res = await apiFetch<ApiResult<{ standard_limit_usd: number }>>('/admin/usage-settings', { method:'PATCH', body: JSON.stringify({ standard_limit_usd: v }) });
-    if (res?.standard_limit_usd != null) { setMsg(t(m.stdLimitSaved)); loadUsageSettings(); loadUsers(); }
-    else setMsg(formatApiError(res?.error, t(sh.saveFailed)));
+    if (res?.standard_limit_usd != null) { setMsg(lt(m.stdLimitSaved)); loadUsageSettings(); loadUsers(); }
+    else setMsg(formatApiError(res?.error, lt(sh.saveFailed)));
   }
 
   async function saveAuditorStdLimit() {
     setMsg('');
     const v = parseFloat(auditorStdLimit);
-    if (!Number.isFinite(v) || v < 0) { setMsg(t(m.errAuditorStd)); return; }
+    if (!Number.isFinite(v) || v < 0) { setMsg(lt(m.errAuditorStd)); return; }
     const res = await apiFetch<ApiResult<{ auditor_standard_limit_usd: number }>>('/admin/usage-settings', { method:'PATCH', body: JSON.stringify({ auditor_standard_limit_usd: v }) });
-    if (res?.auditor_standard_limit_usd != null) { setMsg(t(m.auditorStdSaved)); loadUsageSettings(); loadUsers(); }
-    else setMsg(formatApiError(res?.error, t(sh.saveFailed)));
+    if (res?.auditor_standard_limit_usd != null) { setMsg(lt(m.auditorStdSaved)); loadUsageSettings(); loadUsers(); }
+    else setMsg(formatApiError(res?.error, lt(sh.saveFailed)));
   }
 
   async function savePool() {
     setMsg('');
     const v = parseFloat(poolLimit);
-    if (!Number.isFinite(v) || v < 0) { setMsg(t(m.errPool)); return; }
+    if (!Number.isFinite(v) || v < 0) { setMsg(lt(m.errPool)); return; }
     const res = await apiFetch<ApiResult<{ api_budget_pool_usd: number }>>('/admin/usage-settings', { method:'PATCH', body: JSON.stringify({ api_budget_pool_usd: v }) });
-    if (res?.api_budget_pool_usd != null) { setMsg(t(m.poolSaved)); loadUsageSettings(); }
-    else setMsg(formatApiError(res?.error, t(sh.saveFailed)));
+    if (res?.api_budget_pool_usd != null) { setMsg(lt(m.poolSaved)); loadUsageSettings(); }
+    else setMsg(formatApiError(res?.error, lt(sh.saveFailed)));
   }
 
   async function resetUsage(u: User) {
@@ -409,8 +410,8 @@ export default function UsersPage() {
     if (resetAuditor) endpoints.push(`/admin/users/${u.id}/reset-auditor-usage`);
     const results = await Promise.all(endpoints.map(e => apiFetch<ApiResult<User>>(e, { method:'POST', body: JSON.stringify({}) })));
     loadUsers();                                                   // refresh from the server either way
-    if (results.length > 0 && results.every(r => r?.id)) setMsg(t(m.resetDone));
-    else setMsg(formatApiError(results.find(r => !r?.id)?.error, t(m.resetFailed)));
+    if (results.length > 0 && results.every(r => r?.id)) setMsg(lt(m.resetDone));
+    else setMsg(formatApiError(results.find(r => !r?.id)?.error, lt(m.resetFailed)));
   }
 
   async function toggleStatus(u: User) {
@@ -424,8 +425,8 @@ export default function UsersPage() {
     if (!ok) return;
     setMsg('');
     const res = await apiFetch<ApiResult<User>>(`/admin/users/${u.id}/status`, { method:'PATCH', body: JSON.stringify({ status: next }) });
-    if (res?.id) { setMsg(t(m.statusUpdated)); loadUsers(); loadSlots(); }
-    else setMsg(formatApiError(res?.error, t(m.statusFailed)));
+    if (res?.id) { setMsg(lt(m.statusUpdated)); loadUsers(); loadSlots(); }
+    else setMsg(formatApiError(res?.error, lt(m.statusFailed)));
   }
 
   // PURGE — irreversibly delete a deactivated user and ALL their data (IRB right-to-erasure /
@@ -437,14 +438,14 @@ export default function UsersPage() {
     // irreversible IRB erasure (superadmin-only, rare). Routine confirms use the themed dialog.
     const typed = window.prompt(`${t(m.purgePrompt)}\n\n${u.full_name_en}`);
     if (typed == null) return; // cancelled
-    if (typed.trim() !== u.full_name_en) { setMsg(t(m.purgeMismatch)); return; }
+    if (typed.trim() !== u.full_name_en) { setMsg(lt(m.purgeMismatch)); return; }
     setMsg('');
     const res = await apiFetch<ApiResult<{ purged: boolean; deleted_ples: number }>>(`/admin/users/${u.id}/purge`, { method: 'DELETE', body: JSON.stringify({ confirm_name: u.full_name_en }) });
     if (res?.purged) {
       setUsers(s => s.filter(x => x.id !== u.id));
-      setMsg(t(m.purged, { n: res.deleted_ples ?? 0 }));
+      setMsg(lt(m.purged, { n: res.deleted_ples ?? 0 }));
       loadSlots();
-    } else setMsg(formatApiError(res?.error, t(m.purgeFailed)));
+    } else setMsg(formatApiError(res?.error, lt(m.purgeFailed)));
   }
 
   // Approve/reject a pending auditor-role request, then refresh both the section and the
@@ -453,9 +454,9 @@ export default function UsersPage() {
     setMsg('');
     const res = await apiFetch<ApiResult<{ ok: boolean }>>(`/admin/auditor-requests/${r.id}/${action}`, { method: 'POST', body: JSON.stringify({}) });
     if (res?.ok) {
-      setMsg(t(action === 'approve' ? m.requestApproved : m.requestRejected));
+      setMsg(lt(action === 'approve' ? m.requestApproved : m.requestRejected));
       loadRequests(); loadUsers();
-    } else setMsg(formatApiError(res?.error, t(m.requestFailed)));
+    } else setMsg(formatApiError(res?.error, lt(m.requestFailed)));
   }
 
   const loadCouncilSlots = (cid: string) => {
@@ -470,19 +471,19 @@ export default function UsersPage() {
   async function saveCouncilCap(role: string) {
     const capacity = parseInt(ccap[role] ?? '', 10);
     if (!slotCouncil) return;
-    if (!Number.isFinite(capacity) || capacity < 0) { setMsg(t(m.errCapacity)); return; }
+    if (!Number.isFinite(capacity) || capacity < 0) { setMsg(lt(m.errCapacity)); return; }
     const res = await apiFetch<ApiResult<Slot>>(`/admin/councils/${slotCouncil}/slots/${role}`, { method:'PATCH', body: JSON.stringify({ capacity }) });
-    if (res?.role) { setMsg(t(m.councilCapSaved)); loadCouncilSlots(slotCouncil); loadUsers(); }
-    else setMsg(formatApiError(res?.error, t(sh.saveFailed)));
+    if (res?.role) { setMsg(lt(m.councilCapSaved)); loadCouncilSlots(slotCouncil); loadUsers(); }
+    else setMsg(formatApiError(res?.error, lt(sh.saveFailed)));
   }
 
   async function saveCap(role: string) {
     setMsg('');
     const capacity = parseInt(cap[role] ?? '', 10);
-    if (!Number.isFinite(capacity) || capacity < 0) { setMsg(t(m.errCapacity)); return; }
+    if (!Number.isFinite(capacity) || capacity < 0) { setMsg(lt(m.errCapacity)); return; }
     const res = await apiFetch<ApiResult<Slot>>(`/admin/slots/${role}`, { method:'PATCH', body: JSON.stringify({ capacity }) });
-    if (res?.role) { setMsg(t(m.capSaved)); loadSlots(); }
-    else setMsg(formatApiError(res?.error, t(sh.saveFailed)));
+    if (res?.role) { setMsg(lt(m.capSaved)); loadSlots(); }
+    else setMsg(formatApiError(res?.error, lt(sh.saveFailed)));
   }
 
   const StatusBadge = ({ s }: { s?: string }) => (
@@ -768,7 +769,7 @@ export default function UsersPage() {
       </div>
       </>)}
 
-      {msg && <p className="mb-4 text-sm rounded-lg border border-border bg-secondary px-3 py-2">{msg}</p>}
+      {msg && <p className="mb-4 text-sm rounded-lg border border-border bg-secondary px-3 py-2">{show(msg)}</p>}
 
       {isSuper && showForm && (
         <div ref={addFormRef} className="border rounded-xl p-5 mb-6 space-y-4">
@@ -816,7 +817,7 @@ export default function UsersPage() {
             <option value="">{t(sh.selectTrainingLevel)}</option>
             {POSITION_OPTIONS.map(p => <option key={p.key} value={p.key}>{t(p.label)}</option>)}
           </select>
-          {err && <p className="text-danger text-sm">{err}</p>}
+          {err && <p className="text-danger text-sm">{show(err)}</p>}
           <Button className="w-full" onClick={createUser} disabled={creating}>
             {creating ? t(sh.creating) : t(m.createUser)}
           </Button>

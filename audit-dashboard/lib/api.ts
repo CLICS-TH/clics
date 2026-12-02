@@ -1,7 +1,9 @@
 import { clearSession } from '@/lib/auth';
 import { common } from '@/lib/i18n/messages/common';
-import { tNow } from '@/lib/i18n/use-t';
 import { langNow } from '@/lib/i18n/lang';
+import { lt, remember, said } from '@/lib/i18n/text';
+import type { Vars } from '@/lib/i18n/format';
+import type { Msg } from '@/lib/i18n/types';
 import { localizeServerMessage } from '@/lib/server-message';
 import { stripBasePath } from '@/lib/base-path';
 import { PORTAL } from '@/lib/portal';
@@ -9,11 +11,15 @@ import { PORTAL } from '@/lib/portal';
 // The backend sits on this origin under /api (vm1's nginx, or scripts/dev/one-origin.mjs locally).
 const BASE = process.env.NEXT_PUBLIC_API_URL || '/api';
 
-// Errors this client words itself, in the language on screen when the call fails (tNow: event time, never render).
+// Errors this client words itself, in the language on screen when the call fails. The envelope carries a plain
+// string, so each is remembered (lib/i18n/text.ts): a page that still shows it after a language switch draws
+// it with show(), which words it again.
 const E = common.apiError;
+const tNow = (msg: Msg, vars?: Vars) => said(lt(msg, vars));
 
-// The backend's own error text, which may be one stacked "Thai / English" string: the half on screen.
-const serverMessage = (text: string) => localizeServerMessage(text, langNow());
+// The backend's own error text, which may be one stacked "Thai / English" string: the half on screen now,
+// remembered with the whole pair so show() can pick the other half later.
+const serverMessage = (text: string) => remember(localizeServerMessage(text, langNow()), (lang) => localizeServerMessage(text, lang));
 
 export function getToken(): string | null {
   if (typeof window === 'undefined') return null;

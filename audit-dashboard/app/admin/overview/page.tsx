@@ -45,7 +45,7 @@ type Invite = { id: string; email: string; status: string };
 // auditors, the five rules, the XLSX export) is on /admin/settings, and Booth Mode has its own page, so this
 // page can be read without a stray tap changing the pilot.
 export default function OverviewPage() {
-  const { lang, t } = useT();
+  const { lang, t, show } = useT();
   const CHART = useChartColors();
   const router = useRouter();
   const me = useAuthUser();
@@ -243,7 +243,7 @@ export default function OverviewPage() {
             <h3 className="mb-3 font-semibold">{t(m.budgetTitle)}</h3>
             {usageError !== null && !usage ? (
               <StateMessage kind="error" title={t(m.budgetError)} onRetry={() => { setUsageError(null); void loadUsage(); }}>
-                {usageError || null}
+                {show(usageError) || null}
               </StateMessage>
             ) : !usage ? <Skeleton className="h-24 w-full" /> : (
               <>

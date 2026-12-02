@@ -3,8 +3,10 @@
 import type { MsgGroup } from '../types';
 
 export const shell = {
-  metaTitle: { th: 'CLICS Audit Dashboard', en: 'CLICS Audit Dashboard' },
-  metaDescription: { th: 'CLICS — Case-based Learning Intelligence Credit System', en: 'CLICS — Case-based Learning Intelligence Credit System' },
+  // The browser tab and the page description. The server writes the Thai side; components/DocumentMeta.tsx
+  // rewrites both for the language on screen.
+  metaTitle: { th: 'CLICS แดชบอร์ดตรวจประเมิน', en: 'CLICS Audit Dashboard' },
+  metaDescription: { th: 'CLICS — ระบบเครดิตการเรียนรู้จากกรณีศึกษาด้วย AI', en: 'CLICS — Case-based Learning Intelligence Credit System' },
   skipToContent: { th: 'ข้ามไปยังเนื้อหา', en: 'Skip to content' },
   openMenu: { th: 'เปิดเมนู', en: 'Open menu' },
   closeMenu: { th: 'ปิดเมนู', en: 'Close menu' },

@@ -13,6 +13,7 @@ import { pickStored } from '@/lib/i18n/format';
 import { oversight } from '@/lib/i18n/messages/oversight';
 import type { IccData } from '@/lib/types';
 import { contentProps } from '@/lib/i18n/content';
+import { iccInterpretation, interAuditorNote, kappaInterpretation, type ServerLine } from '@/lib/server-text';
 
 // A per-council ICC block, narrowed to the case where it carries an `overall` stat (the filter below
 // guarantees it), so the render can read c.overall.icc/lower/upper/n without re-checking for null.
@@ -25,6 +26,8 @@ const two = (v: number | null | undefined) => v?.toFixed(2) ?? '—';
 export default function IccPage() {
   const router = useRouter();
   const { t, lang } = useT();
+  // A sentence the server words (an interpretation, the note), drawn from the dictionary.
+  const line = (l: ServerLine) => t(l.msg, l.vars);
   const [data, setData] = useState<IccData | null>(null);
   useEffect(() => {
     // /admin/icc is superadmin-only (the API 403s silently otherwise) — same client gate
@@ -127,7 +130,7 @@ export default function IccPage() {
                 <p className="text-xs text-muted-foreground">
                   {r!.icc != null ? t(m.ciN, { lower: two(r!.lower), upper: two(r!.upper), n: r!.n }) : t(m.nOnly, { n: r!.n })}
                 </p>
-                {r!.icc == null && <p className="mt-1 text-xs text-muted-foreground">{r!.interpretation}</p>}
+                {r!.icc == null && <p className="mt-1 text-xs text-muted-foreground">{line(iccInterpretation(r!.interpretation))}</p>}
               </div>
             ))}
           </div>
@@ -157,8 +160,8 @@ export default function IccPage() {
                           160px sibling (plus w-12 + w-14 + gaps) exceeds the row and shrinks the bar
                           to exactly 0px — the at-a-glance comparison disappears while the page still
                           passes the overflow-based responsive audit. */}
-                      <span className="hidden @min-[480px]:inline w-40 text-xs text-muted-foreground truncate" title={d?.interpretation ?? ''}>
-                        {d == null ? t(m.domainNoData) : d.icc == null ? d.interpretation : t(m.nOnly, { n: d.n })}
+                      <span className="hidden @min-[480px]:inline w-40 text-xs text-muted-foreground truncate" title={d ? line(iccInterpretation(d.interpretation)) : undefined}>
+                        {d == null ? t(m.domainNoData) : d.icc == null ? line(iccInterpretation(d.interpretation)) : t(m.nOnly, { n: d.n })}
                       </span>
                     </div>
                   );
@@ -166,7 +169,7 @@ export default function IccPage() {
               </div>
             </div>
           )}
-          {inter_auditor_note && <p className="mt-3 text-sm text-muted-foreground">{inter_auditor_note}</p>}
+          {inter_auditor_note && <p className="mt-3 text-sm text-muted-foreground">{line(interAuditorNote(inter_auditor_note))}</p>}
           {auditors_per_cle && (
             // Cohort transparency, not a filter. This project has been burnt once by a headline ICC
             // that was partly an artifact of cases dropping out (n 33 → 30).
@@ -188,7 +191,7 @@ export default function IccPage() {
             <p className="text-sm font-medium">{t(m.pooled)}</p>
             <p className="mt-1 text-2xl font-bold">{weighted_kappa.pooled.kappa?.toFixed(3) ?? '—'}</p>
             <p className="text-xs text-muted-foreground">
-              {t(m.interpN, { interpretation: weighted_kappa.pooled.interpretation, n: weighted_kappa.pooled.n })}
+              {t(m.interpN, { interpretation: line(kappaInterpretation(weighted_kappa.pooled.interpretation)), n: weighted_kappa.pooled.n })}
               {weighted_kappa.pooled.exact_agreement != null && <> · {t(m.exact, { pct: (weighted_kappa.pooled.exact_agreement * 100).toFixed(0) })}</>}
             </p>
           </div>

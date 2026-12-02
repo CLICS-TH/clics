@@ -16,7 +16,7 @@ import { Switch } from '@/components/ui/switch';
 import { pickStored } from '@/lib/i18n/format';
 import { booth as m } from '@/lib/i18n/messages/booth';
 import type { Msg } from '@/lib/i18n/types';
-import { tNow, useT } from '@/lib/i18n/use-t';
+import { lt, useT, type Text } from '@/lib/i18n/use-t';
 import { DOMAIN_LABELS } from '@/lib/labels';
 import { PIS7_RUBRIC } from '@/lib/pis7-rubric';
 import { type ApiResult, type BoothAuditSummary, type BoothSettings, type BoothState, formatApiError } from '@/lib/types';
@@ -97,17 +97,17 @@ function BoothAudits({ audits }: { audits: BoothAuditSummary | null }) {
 }
 
 export function BoothCard() {
-  const { lang, t } = useT();
+  const { lang, t, show } = useT();
   const [booth, setBooth] = useState<BoothSettings | null>(null);
-  const [loadError, setLoadError] = useState('');
+  const [loadError, setLoadError] = useState<Text>('');
   const [draft, setDraft] = useState<Draft>({});
   const [switching, setSwitching] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState('');
+  const [formError, setFormError] = useState<Text>('');
 
   useEffect(() => {
     apiFetch<ApiResult<BoothSettings>>('/admin/booth').then((r) => {
-      if (!r || r.error) setLoadError(formatApiError(r?.error, tNow(m.card.loadFailed)));
+      if (!r || r.error) setLoadError(formatApiError(r?.error, lt(m.card.loadFailed)));
       else setBooth(r as BoothSettings);
     });
   }, []);
@@ -115,7 +115,7 @@ export function BoothCard() {
   async function patch(body: Partial<Record<'enabled' | 'opens_at' | 'closes_at' | 'ceiling_usd' | 'cases', unknown>>) {
     const r = await apiFetch<ApiResult<BoothSettings>>('/admin/booth', { method: 'PATCH', body: JSON.stringify(body) });
     if (!r || r.error || typeof r.enabled !== 'boolean') {
-      return formatApiError(r?.error, tNow(m.card.saveFailed));
+      return formatApiError(r?.error, lt(m.card.saveFailed));
     }
     setBooth(r as BoothSettings);
     return '';
@@ -150,18 +150,18 @@ export function BoothCard() {
     if (draft.ceiling !== undefined) {
       const c = Number(draft.ceiling);
       if (!draft.ceiling || !Number.isFinite(c) || c <= 0 || c > CEILING_MAX_USD) {
-        setFormError(tNow(m.card.ceilingRange, { max: CEILING_MAX_USD }));
+        setFormError(lt(m.card.ceilingRange, { max: CEILING_MAX_USD }));
         return;
       }
       body.ceiling_usd = c;
     }
     // A half-deleted datetime-local reads as '' and would clear the window, which shuts a running booth.
     if (booth.enabled && (body.opens_at === null || body.closes_at === null)) {
-      setFormError(tNow(m.card.clearWindow));
+      setFormError(lt(m.card.clearWindow));
       return;
     }
     if (opensShown && closesShown && opensShown >= closesShown) {
-      setFormError(tNow(m.card.closesAfterOpens));
+      setFormError(lt(m.card.closesAfterOpens));
       return;
     }
     setFormError('');
@@ -185,7 +185,7 @@ export function BoothCard() {
         {booth?.event_code ? <>{' '}<span className="whitespace-nowrap">· {booth.event_code}</span></> : null}
       </h2>
       <div className="space-y-5 rounded-xl border p-5">
-        {loadError ? <p className="text-sm text-danger">{loadError}</p> : !booth ? <Skeleton className="h-40 w-full" /> : (
+        {loadError ? <p className="text-sm text-danger">{show(loadError)}</p> : !booth ? <Skeleton className="h-40 w-full" /> : (
           <>
             <div className="flex items-center justify-between gap-4">
               <div className="min-w-0">
@@ -232,7 +232,7 @@ export function BoothCard() {
                 {t(saving ? common.ui.saving : common.ui.save)}
               </button>
             </div>
-            {formError && <p role="alert" className="text-sm text-danger">{formError}</p>}
+            {formError && <p role="alert" className="text-sm text-danger">{show(formError)}</p>}
 
             <div role="group" aria-label={t(m.card.totals)}>
               <dl className="grid grid-cols-1 gap-3 @min-[480px]:grid-cols-3">

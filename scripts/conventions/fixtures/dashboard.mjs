@@ -287,21 +287,31 @@ export const FIXTURES = Object.freeze({
   '/admin/evaluator-lock': EVALUATOR_LOCK,
   '/admin/ai-readiness': AI_READINESS,
 
-  // /admin/governance. `why` as backend/src/services/retention.js words it; the `professionals` sentence, which
-  // quotes the consent form in Thai, is replaced by a plain one.
+  // /admin/governance. Every row and every `why` exactly as backend/src/services/retention.js sends them
+  // (audit-dashboard/__tests__/server-text.test.tsx pins each against that file), the `professionals` sentence
+  // with its Thai quotation from the consent form included: the page must not print it, in either language.
   '/admin/retention': {
     project_end_date: '2027-03-31', retention_years: 5, due_at: '2032-03-31', due: false, confirm_phrase: 'DE-IDENTIFY THE DATASET',
     targets: [
       { table: 'oauth_identities', action: 'delete', rows: 31,
         why: 'The on-prem identity vault: encrypted real name, email, and provider id. Nothing in the research dataset needs it once the study is closed.' },
+      { table: 'identity_verifications', action: 'delete', rows: 12,
+        why: 'National ID (encrypted + blind index) and licence number. The strongest link that exists; CREC082 ICF §4 keeps it separate from the research data precisely so it can be removed on its own.' },
+      { table: 'ple_pii_map', action: 'delete', rows: 140,
+        why: 'The reversible token→raw map RIMPL builds during de-identification. Its entire purpose is re-linkage, so it cannot survive a de-identification pass.' },
       { table: 'ple_patient_refs', action: 'delete', rows: null,
         why: 'Patient identifiers the physician supplied on-prem. Third-party PII — the most sensitive class here and the least defensible to keep.' },
+      { table: 'license_verifications', action: 'delete', rows: 0,
+        why: 'Licence-lookup evidence from the retired TMC gate: licence number, the name queried, and the encrypted scrape.' },
+      { table: 'access_requests', action: 'delete', rows: 3,
+        why: 'Sign-up requests carrying a real name and email; no research value at all.' },
       { table: 'invites', action: 'delete', rows: 4, why: 'Invite rows carrying the invitee email address.' },
       { table: 'professionals', action: 'nullify', columns: ['full_name_th', 'full_name_en', 'email', 'license_number'], rows: 38,
-        why: 'The row itself STAYS: pseudonym, council, specialty and position are research variables, and deleting it would cascade the PLEs it owns.' },
+        why: 'The row itself STAYS: pseudonym, council, specialty and position are research variables, and deleting it would cascade the PLEs it owns. Only the name/email/licence columns are cleared, which is exactly "ทำให้ไม่สามารถเชื่อมโยงกลับได้" — the pseudonym remains, and there is no longer anything it maps to.' },
     ],
     excluded: [
       { table: 'payment_info', why: 'Financial record. §8 keeps it under accounting rules and separate from the research dataset — a different clock, not this one.' },
+      { table: 'payouts', why: 'Financial ledger of what was actually paid. Also a financial record under §8, kept to its own accounting clock rather than this one.' },
       { table: 'audit_log', why: 'The accountability record, including the record of this very operation. Erasing the log as part of a compliance step would defeat it.' },
     ],
   },

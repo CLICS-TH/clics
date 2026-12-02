@@ -12,7 +12,7 @@ import { PageIntro } from '@/components/PageIntro';
 import { TranscriptView } from '@/components/TranscriptView';
 import { toast } from '@/components/Overlays';
 import type { CleRow, ApiResult } from '@/lib/types';
-import { useT } from '@/lib/i18n/use-t';
+import { lt, useT } from '@/lib/i18n/use-t';
 import { dateLocale } from '@/lib/i18n/format';
 import type { Msg } from '@/lib/i18n/types';
 import { oversight } from '@/lib/i18n/messages/oversight';
@@ -69,7 +69,7 @@ export default function PrivacyReviewPage() {
       const d = await apiFetch<{ messages: Message[] }>(`/admin/ples/${id}/transcript`);
       setTranscript(Array.isArray(d?.messages) ? d.messages : []);
     } catch {
-      toast(t(m.transcriptLoadFailed), 'error');
+      toast(lt(m.transcriptLoadFailed), 'error');
       setTranscriptError(true);
     }
   }
@@ -79,7 +79,7 @@ export default function PrivacyReviewPage() {
     if (spec.needsNote && !note.trim()) {
       // Mirrors the server rule. A quarantine with no stated reason is unreviewable later, and the
       // ethics committee is entitled to ask why any given session was withheld.
-      toast(t(m.reasonRequired), 'error');
+      toast(lt(m.reasonRequired), 'error');
       return;
     }
     setActing(true);
@@ -87,10 +87,10 @@ export default function PrivacyReviewPage() {
       const res = await apiFetch<ApiResult<unknown>>(`/admin/ples/${id}/privacy-review`, {
         method: 'POST', body: JSON.stringify({ decision, note: note.trim() || undefined }),
       });
-      if (res?.error) { toast(t(common.ui.failed, { error: String(res.error) }), 'error'); return; }
-      toast(t(m.recorded), 'success');
+      if (res?.error) { toast(lt(common.ui.failed, { error: String(res.error) }), 'error'); return; }
+      toast(lt(m.recorded), 'success');
       setOpenId(null); setNote(''); load();
-    } catch { toast(t(m.saveError), 'error'); }
+    } catch { toast(lt(m.saveError), 'error'); }
     finally { setActing(false); }
   }
 

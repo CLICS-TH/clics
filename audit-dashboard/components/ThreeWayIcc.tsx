@@ -22,6 +22,7 @@ import { Skeleton } from '@/components/Skeleton';
 import { useT } from '@/lib/i18n/use-t';
 import { oversight } from '@/lib/i18n/messages/oversight';
 import type { Msg } from '@/lib/i18n/types';
+import { iccInterpretation, verdictWhy } from '@/lib/server-text';
 import type { IccStat, IccVerdict, ThreeWayArm, ThreeWayIccData } from '@/lib/types';
 
 // Mirrors the backend route guard. Anything else (auditor, admin, physician) gets nothing.
@@ -143,7 +144,7 @@ function VerdictBadge({ verdict }: { verdict: IccVerdict | null | undefined }) {
   return (
     <p className={`mt-2 rounded-lg border px-3 py-2 text-sm ${look}`}>
       <span className="font-semibold">{label}</span>
-      <span className="mt-0.5 block text-muted-foreground">{why}</span>
+      <span className="mt-0.5 block text-muted-foreground">{t(verdictWhy(why).msg, verdictWhy(why).vars)}</span>
     </p>
   );
 }
@@ -174,7 +175,7 @@ function ArmCard({
       <span
         className={`mt-2 inline-block rounded-full px-3 py-1 text-xs font-semibold ${bandClass(s?.icc)}`}
       >
-        {s?.interpretation ?? t(m.noData)}
+        {s?.interpretation ? t(iccInterpretation(s.interpretation).msg) : t(m.noData)}
       </span>
       <GateBar stat={s} />
       <VerdictBadge verdict={arm?.verdict} />

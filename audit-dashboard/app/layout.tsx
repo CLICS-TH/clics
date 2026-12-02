@@ -4,6 +4,7 @@ import { THEME_BOOT } from "@/lib/theme";
 import { LANG_BOOT } from "@/lib/i18n/lang";
 import { shell } from "@/lib/i18n/messages/shell";
 import { LangReady } from "@/components/LangReady";
+import { DocumentMeta } from "@/components/DocumentMeta";
 import { ViewportProvider } from "@/components/ViewportProvider";
 import { AppShell } from "@/components/AppShell";
 import { Overlays } from "@/components/Overlays";
@@ -101,9 +102,10 @@ const notoSerifThai = localFont({
 });
 
 export const metadata: Metadata = {
-  // The server cannot read the stored language; these two read the same in both.
-  title: shell.metaTitle.en,
-  description: shell.metaDescription.en,
+  // The server cannot read the stored language, so it writes the Thai pair, as it renders the page in Thai.
+  // components/DocumentMeta.tsx rewrites both for the language on screen, on load and on a switch.
+  title: shell.metaTitle.th,
+  description: shell.metaDescription.th,
 };
 
 // viewportFit:'cover' is required for the env(safe-area-inset-*) used by the responsive primitives
@@ -144,6 +146,7 @@ export default function RootLayout({
         />
         <AuthGuard />
         <LangReady />
+        <DocumentMeta />
         <ThemeProvider>
           <ViewportProvider>
             <AppShell>{children}</AppShell>

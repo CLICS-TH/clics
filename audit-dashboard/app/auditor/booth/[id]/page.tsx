@@ -17,7 +17,7 @@ import { PIS7_RUBRIC } from '@/lib/pis7-rubric';
 import { pis7Conclusion } from '@/lib/pis7-delta';
 import { pickStored } from '@/lib/i18n/format';
 import { booth as m } from '@/lib/i18n/messages/booth';
-import { tNow, useT } from '@/lib/i18n/use-t';
+import { lt, useT, type Text } from '@/lib/i18n/use-t';
 import { type ApiError, type BoothStudy, formatApiError } from '@/lib/types';
 import { common } from '@/lib/i18n/messages/common';
 
@@ -27,7 +27,7 @@ type Failure = { error?: ApiError; httpStatus?: number };
 type View =
   | { kind: 'loading' }
   | { kind: 'not_found' }
-  | { kind: 'failed'; detail: string }
+  | { kind: 'failed'; detail: Text }
   | { kind: 'study'; study: BoothStudy };
 
 function asStudy(r: unknown): BoothStudy | null {
@@ -42,7 +42,7 @@ const pis7Of = (m: Record<string, unknown>) => Object.fromEntries(PIS7_RUBRIC.ma
 const signed = (n: number) => { const r = Math.round(n * 10) / 10; return r > 0 ? `+${r.toFixed(1)}` : r.toFixed(1); };
 
 export default function BoothStudyPage() {
-  const { lang, t } = useT();
+  const { lang, t, show } = useT();
   const { id } = useParams<{ id: string }>();
   const [view, setView] = useState<View>({ kind: 'loading' });
   const [scores, setScores] = useState<Record<string, number | null>>({ ...EMPTY_SCORES });
@@ -54,7 +54,7 @@ export default function BoothStudyPage() {
     const f = (r ?? {}) as Failure;
     setView(f.httpStatus === 404
       ? { kind: 'not_found' }
-      : { kind: 'failed', detail: formatApiError(f.error, tNow(m.study.loadFailedShort)) });
+      : { kind: 'failed', detail: formatApiError(f.error, lt(m.study.loadFailedShort)) });
   }), [id]);
 
   useEffect(() => { load(); }, [load]);
@@ -72,11 +72,11 @@ export default function BoothStudyPage() {
       if (study?.state === 'revealed') { setView({ kind: 'study', study }); return; }
       const f = (r ?? {}) as Failure;
       if (f.httpStatus === 409) {
-        toast(tNow(m.study.alreadyScored), 'info');
+        toast(lt(m.study.alreadyScored), 'info');
         await load();
         return;
       }
-      toast(formatApiError(f.error, tNow(m.study.submitFailed)), 'error');
+      toast(formatApiError(f.error, lt(m.study.submitFailed)), 'error');
     } finally {
       setSubmitting(false);
     }
@@ -102,7 +102,7 @@ export default function BoothStudyPage() {
     return (
       <div className="mx-auto max-w-3xl p-6 md:p-10">
         <StateMessage kind="error" onRetry={retry} title={t(m.study.loadFailed)}>
-          <p className="text-base">{t(m.study.detail)} {view.detail}</p>
+          <p className="text-base">{t(m.study.detail)} {show(view.detail)}</p>
           <div className="mt-3">{backToList}</div>
         </StateMessage>
       </div>

@@ -1,5 +1,6 @@
 'use client';
-import { tNow, useT } from '@/lib/i18n/use-t';
+import { lt, tNow, useT } from '@/lib/i18n/use-t';
+import { said } from '@/lib/i18n/text';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api';
@@ -45,7 +46,7 @@ function loadFailure(d: AuditorPle): LoadFailure {
 }
 
 export default function AuditorScorePage() {
-  const { lang, t } = useT();
+  const { lang, t, show } = useT();
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [data, setData] = useState<AuditorPle | null>(null);
@@ -79,7 +80,7 @@ export default function AuditorScorePage() {
         PIS7_RUBRIC.map((dd) => [`${dd.key}_anchor`, d.audit_score?.[`${dd.key}_anchor` as 'd1_anchor'] ?? undefined])
       ));
     }
-  }).catch(() => setData({ error: tNow(m.loadError) })), [id]);
+  }).catch(() => setData({ error: said(lt(m.loadError)) })), [id]);
 
   useEffect(() => { loadData(); }, [loadData]);
 
@@ -88,7 +89,7 @@ export default function AuditorScorePage() {
 
   async function submit() {
     // Every domain must be explicitly picked (no silent 0 default) — this is what protects ICC.
-    if (!allSet) { toast(tNow(toastMsg.needAllDomains), 'error'); return; }
+    if (!allSet) { toast(lt(toastMsg.needAllDomains), 'error'); return; }
     // An intentional all-zeros score is still extreme + irreversible — confirm it.
     const composite = computeComposite(scores as Record<string, number>);
     if (composite === 0) {
@@ -110,16 +111,16 @@ export default function AuditorScorePage() {
         // Already scored (409, e.g. a concurrent double-submit): localize and flip to read-only with
         // the existing score, instead of a raw English alert on an editable-but-locked form.
         if (/already scored/i.test(String(res.error))) {
-          toast(tNow(toastMsg.alreadyScored), 'error');
+          toast(lt(toastMsg.alreadyScored), 'error');
           setSubmitted(true); loadData(); return;
         }
-        toast(tNow(toastMsg.submitFailed, { error: String(res.error) }), 'error');
+        toast(lt(toastMsg.submitFailed, { error: String(res.error) }), 'error');
         return;
       }
       setSubmitted(true);
       loadData();
     } catch {
-      toast(tNow(toastMsg.failed), 'error');
+      toast(lt(toastMsg.failed), 'error');
     } finally {
       setSubmitting(false);
     }
@@ -131,11 +132,11 @@ export default function AuditorScorePage() {
       const res = await apiFetch<ApiResult<unknown>>(`/auditor/ples/${id}/privacy-concern`, {
         method: 'POST', body: JSON.stringify({ note: concern.trim() }),
       });
-      if (res?.error) { toast(tNow(toastMsg.reportFailed, { error: String(res.error) }), 'error'); return; }
-      toast(tNow(toastMsg.reported), 'success');
+      if (res?.error) { toast(lt(toastMsg.reportFailed, { error: String(res.error) }), 'error'); return; }
+      toast(lt(toastMsg.reported), 'success');
       router.push('/auditor/queue');
     } catch {
-      toast(tNow(toastMsg.failed), 'error');
+      toast(lt(toastMsg.failed), 'error');
     } finally {
       setSubmitting(false);
     }
@@ -151,7 +152,7 @@ export default function AuditorScorePage() {
       }),
     });
     if (r && !(r as { error?: string }).error) { setNeedsConsent(false); submit(); }
-    else toast(tNow(toastMsg.consentFailed), 'error');
+    else toast(lt(toastMsg.consentFailed), 'error');
   }
 
   // Re-fetch in place (no page reload): back to the loading state, then whatever the server says now.
@@ -169,7 +170,7 @@ export default function AuditorScorePage() {
     if (failure === 'not_found') return (
       <div className="max-w-3xl mx-auto p-6 md:p-10">
         <StateMessage kind="error" center title={t(m.notFoundTitle)}>
-          ({String(data.error)})
+          ({show(String(data.error))})
           <div className="mt-3">{backToQueue}</div>
         </StateMessage>
       </div>
@@ -190,7 +191,7 @@ export default function AuditorScorePage() {
           ) : (
             <div className="space-y-1 text-base">
               <p>{t(m.failedBody)}</p>
-              <p>{t(m.failedDetail)} {String(data.error)}</p>
+              <p>{t(m.failedDetail)} {show(String(data.error))}</p>
             </div>
           )}
           <div className="mt-4 flex flex-wrap gap-2">
