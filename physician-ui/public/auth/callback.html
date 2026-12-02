@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="th" data-public>
+<html lang="th" data-public data-title-th="CLICS — เข้าสู่ระบบด้วย Google" data-title-en="CLICS — Signing in with Google">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <!-- Browser chrome follows the OS; js/boot.js and the snippet below pin both to the chosen theme when the reader overrides it. -->
   <meta name="theme-color" content="#faf9f5" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#181715" media="(prefers-color-scheme: dark)" />
-  <title>CLICS — เข้าสู่ระบบด้วย Google / Signing in</title>
+  <title>CLICS — เข้าสู่ระบบด้วย Google</title>
   <!-- #183: the implicit flow returns the Google session in the URL hash. Lift it into memory and
        replace this history entry before supabase-js runs, so Back after Sign out cannot replay it. -->
   <script>(function(){try{var h=location.hash;if(h.length>1){window.CLICS_OAUTH_HASH=h.slice(1);history.replaceState(history.state,'',location.pathname+location.search);}}catch(e){}})();</script>
@@ -22,6 +22,8 @@
     .logo h1 { font-size:30px; font-weight:600; color:var(--coral); font-family:var(--font-display); letter-spacing:-0.02em; }
     .logo p { color:var(--muted); font-size:var(--fs-body-th); margin-top:4px; }
     @media (prefers-reduced-motion: no-preference) { .logo { animation: clics-rise .6s ease both; } }
+    /* A narrow screen: the floating toggle cluster (language, view, theme) spans the top, so the logo starts below it. */
+    @media (max-width: 480px) { .login-box { padding-top: 64px; } }
   </style>
 </head>
 <body>
@@ -32,53 +34,53 @@
         <path class="ecg-line" pathLength="100" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
               d="M2 28 H58 C62 28 63 23.5 66 23.5 C69 23.5 70 28 74 28 H84 L89 34 L96 6 L102 33 L106 28 H118 C122 28 124 20.5 128 20.5 C132 20.5 134 28 138 28 H218"/>
       </svg>
-      <p>เข้าสู่ระบบด้วย Google · Google sign-in</p>
+      <p><span data-lang="th">เข้าสู่ระบบด้วย Google</span><span data-lang="en">Google sign-in</span></p>
     </div>
 
     <!-- Working -->
     <div class="card" id="loadingCard">
-      <p style="font-size:var(--fs-body-th); color:var(--muted); text-align:center" id="loadingMsg">กำลังเข้าสู่ระบบ... / Completing sign-in...</p>
+      <p style="font-size:var(--fs-body-th); color:var(--muted); text-align:center" id="loadingMsg"><span data-lang="th">กำลังเข้าสู่ระบบ...</span><span data-lang="en">Signing you in…</span></p>
     </div>
 
     <!-- First-time council pick -->
     <div class="card" id="councilCard" style="display:none">
       <p style="font-size:var(--fs-body-th); color:var(--muted); margin-bottom:16px; line-height:1.55">
-        เลือกสภาวิชาชีพของคุณเพื่อสร้างบัญชี<br/>Pick your professional council to finish creating your account.
+        <span data-lang="th">เลือกสภาวิชาชีพของคุณเพื่อสร้างบัญชี</span><span data-lang="en">Choose your professional council to finish creating your account.</span>
       </p>
       <div class="form-group">
-        <label for="council">สภาวิชาชีพ / Professional council</label>
-        <select id="council"><option value="">— เลือกสภา / Select a council —</option></select>
+        <label for="council"><span data-lang="th">สภาวิชาชีพ</span><span data-lang="en">Professional council</span></label>
+        <select id="council"><option value="" data-th="— เลือกสภา —" data-en="— Select a council —">— เลือกสภา —</option></select>
       </div>
       <div class="form-group" id="trainingLevelGroup" style="display:none">
-        <label for="trainingLevel">ระดับการฝึกอบรมสูงสุด / Highest medical training level</label>
+        <label for="trainingLevel"><span data-lang="th">ระดับการฝึกอบรมสูงสุด</span><span data-lang="en">Highest level of medical training</span></label>
         <select id="trainingLevel">
-          <option value="">— เลือกระดับ / Select a level —</option>
-          <option value="extern">เอกซ์เทิร์น / Extern</option>
-          <option value="intern">แพทย์อินเทิร์น / Intern</option>
-          <option value="resident">แพทย์ประจำบ้าน / Resident</option>
-          <option value="fellowship">แพทย์ประจำบ้านต่อยอด / Fellow</option>
-          <option value="staff">อาจารย์แพทย์ / Staff</option>
+          <option value="" data-th="— เลือกระดับ —" data-en="— Select a level —">— เลือกระดับ —</option>
+          <option value="extern" data-th="เอกซ์เทิร์น" data-en="Extern">เอกซ์เทิร์น</option>
+          <option value="intern" data-th="แพทย์อินเทิร์น" data-en="Intern">แพทย์อินเทิร์น</option>
+          <option value="resident" data-th="แพทย์ประจำบ้าน" data-en="Resident">แพทย์ประจำบ้าน</option>
+          <option value="fellowship" data-th="แพทย์ประจำบ้านต่อยอด" data-en="Fellow">แพทย์ประจำบ้านต่อยอด</option>
+          <option value="staff" data-th="อาจารย์แพทย์" data-en="Staff">อาจารย์แพทย์</option>
         </select>
       </div>
       <div class="form-group" id="specialtyGroup" style="display:none">
-        <label for="specialty">ความเชี่ยวชาญ / Specialty</label>
-        <input type="text" id="specialtySearch" placeholder="ค้นหาความเชี่ยวชาญ / Search specialty…" autocomplete="off" style="margin-bottom:6px" />
-        <select id="specialty" size="6"><option value="">— เลือกความเชี่ยวชาญ / Select a specialty —</option></select>
+        <label for="specialty"><span data-lang="th">ความเชี่ยวชาญ</span><span data-lang="en">Specialty</span></label>
+        <input type="text" id="specialtySearch" placeholder="ค้นหาความเชี่ยวชาญ…" data-placeholder-th="ค้นหาความเชี่ยวชาญ…" data-placeholder-en="Search specialties…" autocomplete="off" style="margin-bottom:6px" />
+        <select id="specialty" size="6"><option value="" data-th="— เลือกความเชี่ยวชาญ —" data-en="— Select a specialty —">— เลือกความเชี่ยวชาญ —</option></select>
       </div>
       <div id="councilErr" class="error-msg" role="alert" aria-live="assertive" style="display:none"></div>
-      <button class="btn btn-primary" style="width:100%" id="councilBtn">ดำเนินการต่อ / Continue</button>
+      <button class="btn btn-primary" style="width:100%" id="councilBtn"><span data-lang="th">ดำเนินการต่อ</span><span data-lang="en">Continue</span></button>
     </div>
 
     <!-- Error -->
     <div class="card" id="errorCard" style="display:none">
       <div class="error-msg" id="errorMsg" role="alert" aria-live="assertive" style="display:block; line-height:1.55"></div>
-      <a href="/login" class="btn btn-primary" style="width:100%;margin-top:16px">ไปหน้าเข้าสู่ระบบ / Go to login →</a>
+      <a href="/login" class="btn btn-primary" style="width:100%;margin-top:16px"><span data-lang="th">ไปหน้าเข้าสู่ระบบ</span><span data-lang="en">Go to sign in</span> →</a>
     </div>
 
     <!-- Done (invite pending review) -->
     <div class="card" id="doneCard" style="display:none">
       <div class="auth-success" id="doneMsg"></div>
-      <a href="/login" id="doneCta" class="btn btn-primary" style="width:100%;margin-top:16px">ไปหน้าเข้าสู่ระบบ / Go to login →</a>
+      <a href="/login" id="doneCta" class="btn btn-primary" style="width:100%;margin-top:16px"><span data-lang="th">ไปหน้าเข้าสู่ระบบ</span><span data-lang="en">Go to sign in</span> →</a>
     </div>
   </div>
 

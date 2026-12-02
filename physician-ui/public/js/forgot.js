@@ -8,6 +8,9 @@ const sendBtn = document.getElementById('sendBtn');
 const emailInput = document.getElementById('email');
 const formErr = document.getElementById('formErr');
 
+// Copy written here is a pair (js/lang.js), so it follows the language switch while it is on screen.
+function setPair(el, th, en) { el.innerHTML = window.clicsLang.pair(th, en); }
+
 function showForm() {
   formCard.style.display = 'none';
   successCard.style.display = 'block';
@@ -18,13 +21,13 @@ async function submit() {
   formErr.style.display = 'none';
   const email = emailInput.value.trim();
   if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
-    formErr.textContent = 'กรุณากรอกอีเมลที่ถูกต้อง / Please enter a valid email.';
+    setPair(formErr, 'กรุณากรอกอีเมลที่ถูกต้อง', 'Please enter a valid email.');
     formErr.style.display = 'block';
     return;
   }
-  sendBtn.disabled = true; sendBtn.textContent = 'กำลังส่ง... / Sending...';
+  sendBtn.disabled = true; setPair(sendBtn, 'กำลังส่ง...', 'Sending…');
   await api.forgotPassword(email); // always 200; ignore the body deliberately
-  sendBtn.disabled = false; sendBtn.textContent = 'ส่งลิงก์ตั้งรหัสผ่าน / Send reset link';
+  sendBtn.disabled = false; setPair(sendBtn, 'ส่งลิงก์ตั้งรหัสผ่าน', 'Send reset link');
   showForm();
 }
 

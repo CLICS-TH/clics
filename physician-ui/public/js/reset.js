@@ -15,8 +15,13 @@ function show(card) {
   card.style.display = 'block';
 }
 
-function showInvalid(msg) {
-  document.getElementById('invalidMsg').textContent = msg;
+// Copy written here is a pair (js/lang.js), so it follows the language switch while it is on screen. A sentence
+// Supabase sent is shown as it came, marked as content.
+function setPair(el, th, en) { el.removeAttribute('data-content'); el.innerHTML = window.clicsLang.pair(th, en); }
+function setSentence(el, text) { el.setAttribute('data-content', ''); el.textContent = text; }
+
+function showInvalid(th, en) {
+  setPair(document.getElementById('invalidMsg'), th, en);
   show(invalidCard);
 }
 
@@ -35,7 +40,7 @@ function withClient(cb) {
 
 withClient(async () => {
   if (!window.sbClient) {
-    showInvalid('ลิงก์ตั้งรหัสผ่านยังไม่ถูกตั้งค่าในระบบนี้ / Password reset is not configured for this deployment.');
+    showInvalid('ลิงก์ตั้งรหัสผ่านยังไม่ถูกตั้งค่าในระบบนี้', 'Password reset is not set up on this system.');
     return;
   }
 
@@ -53,7 +58,7 @@ withClient(async () => {
   }
   if (!session) {
     try { for (const k of Object.keys(localStorage)) if (k.indexOf('sb-') === 0) localStorage.removeItem(k); } catch {}
-    showInvalid('ลิงก์ไม่ถูกต้องหรือหมดอายุ กรุณาขอลิงก์ใหม่ / This reset link is invalid or expired. Please request a new one.');
+    showInvalid('ลิงก์ไม่ถูกต้องหรือหมดอายุ กรุณาขอลิงก์ใหม่', 'This reset link is invalid or has expired. Please request a new one.');
     return;
   }
   show(formCard);
@@ -69,20 +74,21 @@ saveBtn.addEventListener('click', async () => {
   const password = document.getElementById('password').value;
   const confirm = document.getElementById('confirm').value;
   if (password.length < 10 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
-    formErr.textContent = 'รหัสผ่านต้องยาว ≥ 10 ตัว และมีทั้งตัวอักษรและตัวเลข / Password must be 10+ chars with a letter and a digit.';
+    setPair(formErr, 'รหัสผ่านต้องยาว ≥ 10 ตัว และมีทั้งตัวอักษรและตัวเลข', 'Your password needs 10 or more characters, with a letter and a number.');
     formErr.style.display = 'block';
     return;
   }
   if (password !== confirm) {
-    formErr.textContent = 'รหัสผ่านไม่ตรงกัน / Passwords do not match.';
+    setPair(formErr, 'รหัสผ่านไม่ตรงกัน', 'The passwords do not match.');
     formErr.style.display = 'block';
     return;
   }
-  saveBtn.disabled = true; saveBtn.textContent = 'กำลังบันทึก... / Saving...';
+  saveBtn.disabled = true; setPair(saveBtn, 'กำลังบันทึก...', 'Saving…');
   const { error } = await window.sbClient.auth.updateUser({ password });
-  saveBtn.disabled = false; saveBtn.textContent = 'บันทึกรหัสผ่านใหม่ / Save new password';
+  saveBtn.disabled = false; setPair(saveBtn, 'บันทึกรหัสผ่านใหม่', 'Save new password');
   if (error) {
-    formErr.textContent = error.message || 'ไม่สามารถบันทึกได้ กรุณาลองใหม่ / Could not save. Please try again.';
+    if (error.message) setSentence(formErr, error.message);
+    else setPair(formErr, 'ไม่สามารถบันทึกได้ กรุณาลองใหม่', 'Could not save. Please try again.');
     formErr.style.display = 'block';
     return;
   }

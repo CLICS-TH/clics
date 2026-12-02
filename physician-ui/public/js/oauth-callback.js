@@ -22,17 +22,40 @@ function show(card) {
   for (const c of [loadingCard, councilCard, errorCard, doneCard]) c.style.display = 'none';
   card.style.display = 'block';
 }
-function showError(msg) { document.getElementById('errorMsg').textContent = msg; show(errorCard); }
+// Copy written here is a pair (js/lang.js), so it follows the language switch while it is on screen. A sentence
+// the server sent is shown as it came, marked as content.
+function setPair(el, th, en) { el.removeAttribute('data-content'); el.innerHTML = window.clicsLang.pair(th, en); }
+function showError(th, en) { setPair(document.getElementById('errorMsg'), th, en); show(errorCard); }
 
-function errText(body) {
-  if (!body) return 'เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่ / Sign-in failed. Please try again.';
-  if (typeof body.error === 'string') return body.error;
-  if (body.error?.fieldErrors) {
-    const first = Object.values(body.error.fieldErrors).flat()[0];
-    if (first) return first;
-  }
-  return 'เข้าสู่ระบบไม่สำเร็จ / Sign-in failed.';
+// The server's refusal, written into `el`: its own sentence when it sent one, else the page's line.
+function setBodyErr(el, body) {
+  if (!body) return setPair(el, 'เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่', 'Sign-in failed. Please try again.');
+  const first = typeof body.error === 'string' ? body.error
+    : body.error?.fieldErrors ? Object.values(body.error.fieldErrors).flat()[0] : null;
+  if (!first) return setPair(el, 'เข้าสู่ระบบไม่สำเร็จ', 'Sign-in failed.');
+  el.setAttribute('data-content', '');
+  el.textContent = first;
 }
+function showBodyError(body) { setBodyErr(document.getElementById('errorMsg'), body); show(errorCard); }
+
+// An <option> cannot hold a pair: each carries its two labels (data-th, data-en) and shows the reader's one.
+// A stored name (council, specialty) is also marked data-content.
+function labelOptions() {
+  for (const o of document.querySelectorAll('option[data-th]')) {
+    const label = window.clicsLang.pick(o.dataset.th, o.dataset.en || o.dataset.th);
+    if (o.textContent !== label) o.textContent = label;
+  }
+}
+function namedOption(row) {
+  const opt = document.createElement('option');
+  opt.value = row.id;
+  opt.dataset.th = row.name_th || row.name_en || '';
+  opt.dataset.en = row.name_en || row.name_th || '';
+  opt.setAttribute('data-content', '');
+  return opt;
+}
+labelOptions();
+window.addEventListener('clics:langchange', labelOptions);
 
 function withClient(cb) {
   if (typeof window.CLICS_SUPABASE_CONFIGURED === 'boolean') { cb(); return; }
@@ -70,7 +93,7 @@ function takeFlow(id) {
 
 withClient(async () => {
   if (!window.sbClient) {
-    showError('Google ยังไม่ถูกตั้งค่าในระบบนี้ / Google sign-in is not configured for this deployment.');
+    showError('Google ยังไม่ถูกตั้งค่าในระบบนี้', 'Google sign-in is not set up on this system.');
     return;
   }
   // Lift the hash and read this tab's flow marker FIRST. The LINK flow must KEEP the existing clics_token
@@ -83,7 +106,7 @@ withClient(async () => {
     // they may belong to the tab that did start a flow. Drop the Supabase copy (sb-*, no signOut: see
     // routeActive): it is a live, self-refreshing session, and no Callback page re-reads it.
     try { for (const k of Object.keys(localStorage)) if (k.indexOf('sb-') === 0) localStorage.removeItem(k); } catch {}
-    showError('ไม่พบการเริ่มเข้าสู่ระบบด้วย Google ของแท็บนี้ กรุณาเริ่มใหม่จากหน้าเข้าสู่ระบบหรือลิงก์คำเชิญ / No Google sign-in was started in this tab. Please start again from the login page or your invite link.');
+    showError('ไม่พบการเริ่มเข้าสู่ระบบด้วย Google ของแท็บนี้ กรุณาเริ่มใหม่จากหน้าเข้าสู่ระบบหรือลิงก์คำเชิญ', 'No Google sign-in was started in this tab. Please start again from the sign-in page or your invitation link.');
     return;
   }
   flow = mine;
@@ -106,7 +129,7 @@ withClient(async () => {
   }
   if (!session?.access_token) {
     try { for (const k of Object.keys(localStorage)) if (k.indexOf('sb-') === 0) localStorage.removeItem(k); } catch {}
-    showError('ไม่พบเซสชันจาก Google ลิงก์อาจหมดอายุ กรุณาลองใหม่ / No Google session found. The link may have expired — please try again.');
+    showError('ไม่พบเซสชันจาก Google ลิงก์อาจหมดอายุ กรุณาลองใหม่', 'No Google session was found. The link may have expired. Please try again.');
     return;
   }
   accessToken = session.access_token;
@@ -123,16 +146,16 @@ async function completeLink() {
   // would revoke the session and 401 every later call).
   try { for (const k of Object.keys(localStorage)) if (k.indexOf('sb-') === 0) localStorage.removeItem(k); } catch {}
   if (res && res.ok) {
-    try { sessionStorage.setItem('clics_link_msg', 'เชื่อมบัญชี Google สำเร็จ / Google account linked.'); } catch {}
+    try { sessionStorage.setItem('clics_link_msg', window.clicsLang.pick('เชื่อมบัญชี Google สำเร็จ', 'Google account linked.')); } catch {}
     window.location.replace('/dashboard');
   } else {
-    showError(errText(res));
+    showBodyError(res);
   }
 }
 
 // ---- Invite-Google flow ----
 async function completeInvite() {
-  if (!flow.token) { showError('ไม่พบรหัสคำเชิญ / Invite token missing.'); return; }
+  if (!flow.token) { showError('ไม่พบรหัสคำเชิญ', 'The invitation code is missing.'); return; }
   const res = await api.acceptInvite(flow.token, {
     method: 'google',
     access_token: accessToken,
@@ -144,7 +167,7 @@ async function completeInvite() {
     // A rejected invite (for example another Google account than the invited email) must not leave
     // this Supabase session behind. No signOut: see routeActive.
     try { for (const k of Object.keys(localStorage)) if (k.indexOf('sb-') === 0) localStorage.removeItem(k); } catch {}
-    showError(errText(res.body));
+    showBodyError(res.body);
   }
 }
 
@@ -173,12 +196,8 @@ async function populateCouncils() {
   if (sel.options.length > 1) return; // already populated
   const res = await api.councils();
   if (res.ok && Array.isArray(res.body)) {
-    for (const c of res.body) {
-      const opt = document.createElement('option');
-      opt.value = c.id;
-      opt.textContent = `${c.name_th} / ${c.name_en}`;
-      sel.appendChild(opt);
-    }
+    for (const c of res.body) sel.appendChild(namedOption(c));
+    labelOptions();
   }
 }
 
@@ -190,14 +209,12 @@ function renderSpecialtyOptions(query) {
   const sel = document.getElementById('specialty');
   const q = (query || '').trim().toLowerCase();
   const prev = sel.value;
-  sel.innerHTML = '<option value="">— เลือกความเชี่ยวชาญ / Select a specialty —</option>';
+  sel.innerHTML = '<option value="" data-th="— เลือกความเชี่ยวชาญ —" data-en="— Select a specialty —"></option>';
   for (const s of allSpecialties) {
     if (q && !(`${s.name_th} ${s.name_en}`.toLowerCase().includes(q))) continue;
-    const opt = document.createElement('option');
-    opt.value = s.id;
-    opt.textContent = `${s.name_th} / ${s.name_en}`;
-    sel.appendChild(opt);
+    sel.appendChild(namedOption(s));
   }
+  labelOptions();
   if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev; // keep selection if still visible
 }
 
@@ -238,21 +255,21 @@ if (councilBtn) {
     const councilErr = document.getElementById('councilErr');
     councilErr.style.display = 'none';
     const councilId = document.getElementById('council').value;
-    if (!councilId) { councilErr.textContent = 'กรุณาเลือกสภาวิชาชีพ / Please select a council.'; councilErr.style.display = 'block'; return; }
+    if (!councilId) { setPair(councilErr, 'กรุณาเลือกสภาวิชาชีพ', 'Please select a council.'); councilErr.style.display = 'block'; return; }
     // A medical council requires training level THEN specialty (the backend enforces both too).
     const medical = document.getElementById('specialtyGroup').style.display !== 'none';
     const position = document.getElementById('trainingLevel').value || undefined;
     if (medical && !position) {
-      councilErr.textContent = 'กรุณาเลือกระดับการฝึกอบรม / Please select your medical training level.'; councilErr.style.display = 'block'; return;
+      setPair(councilErr, 'กรุณาเลือกระดับการฝึกอบรม', 'Please select your level of medical training.'); councilErr.style.display = 'block'; return;
     }
     const specialtyId = document.getElementById('specialty').value || undefined;
     if (medical && !specialtyId) {
-      councilErr.textContent = 'กรุณาเลือกความเชี่ยวชาญ / Please select a specialty.'; councilErr.style.display = 'block'; return;
+      setPair(councilErr, 'กรุณาเลือกความเชี่ยวชาญ', 'Please select a specialty.'); councilErr.style.display = 'block'; return;
     }
-    councilBtn.disabled = true; councilBtn.textContent = 'กำลังสร้างบัญชี... / Creating account...';
+    councilBtn.disabled = true; setPair(councilBtn, 'กำลังสร้างบัญชี...', 'Creating account…');
     show(loadingCard);
     const res = await api.oauthGoogleComplete(accessToken, councilId, specialtyId, position);
-    councilBtn.disabled = false; councilBtn.textContent = 'ดำเนินการต่อ / Continue';
+    councilBtn.disabled = false; setPair(councilBtn, 'ดำเนินการต่อ', 'Continue');
     handleSignupResult(res, /* fromPicker */ true);
   });
 }
@@ -263,7 +280,7 @@ function handleSignupResult(res, fromPicker) {
     return;
   }
   if (res.status === 404) {
-    showError('Google ยังไม่เปิดใช้งานในระบบนี้ / Google sign-in is not available on this deployment.');
+    showError('Google ยังไม่เปิดใช้งานในระบบนี้', 'Google sign-in is not available on this system.');
     return;
   }
   if (fromPicker) {
@@ -274,11 +291,11 @@ function handleSignupResult(res, fromPicker) {
     if (res.status === 400 && (code === 'specialty_required' || code === 'position_required')) {
       populateSpecialties(document.getElementById('council').value);
     }
-    councilErr.textContent = errText(res.body); councilErr.style.display = 'block';
+    setBodyErr(councilErr, res.body); councilErr.style.display = 'block';
     show(councilCard);
     return;
   }
-  showError(errText(res.body));
+  showBodyError(res.body);
 }
 
 // ---- Store session + route by role ----

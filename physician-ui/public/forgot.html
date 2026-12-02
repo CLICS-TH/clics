@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="th" data-public>
+<html lang="th" data-public data-title-th="CLICS — ลืมรหัสผ่าน" data-title-en="CLICS — Forgot password">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <!-- Browser chrome follows the OS; js/boot.js and the snippet below pin both to the chosen theme when the reader overrides it. -->
   <meta name="theme-color" content="#faf9f5" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#181715" media="(prefers-color-scheme: dark)" />
-  <title>CLICS — ลืมรหัสผ่าน / Forgot password</title>
+  <title>CLICS — ลืมรหัสผ่าน</title>
   <script>(function(){var d=document.documentElement,p,dk;try{p=localStorage.getItem('clics_theme')}catch(e){}if(p!=='light'&&p!=='dark')p='system';d.setAttribute('data-theme-pref',p);try{dk=p==='dark'||(p==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);if(dk)d.setAttribute('data-theme','dark');if(p!=='system'){var m=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<m.length;i++)m[i].setAttribute('content',dk?'#181715':'#faf9f5');}var v=localStorage.getItem('clics_view');if(v==='mobile'||v==='desktop')d.setAttribute('data-view',v);if(v==='mobile'||(v!=='desktop'&&matchMedia('(max-width:767px)').matches))d.setAttribute('data-mobile','');}catch(e){}})();</script>
   <script src="/js/lang.js"></script>
   <link rel="stylesheet" href="/css/fonts.css" />
@@ -19,6 +19,8 @@
     .logo h1 { font-size:32px; font-weight:600; color:var(--coral); font-family:var(--font-display); letter-spacing:-0.02em; }
     .logo p { color:var(--muted); font-size:13px; margin-top:4px; }
     @media (prefers-reduced-motion: no-preference) { .logo { animation: clics-rise .6s ease both; } }
+    /* A narrow screen: the floating toggle cluster (language, view, theme) spans the top, so the logo starts below it. */
+    @media (max-width: 480px) { .login-box { padding-top: 64px; } }
   </style>
 </head>
 <body>
@@ -29,32 +31,30 @@
         <path class="ecg-line" pathLength="100" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
               d="M2 28 H58 C62 28 63 23.5 66 23.5 C69 23.5 70 28 74 28 H84 L89 34 L96 6 L102 33 L106 28 H118 C122 28 124 20.5 128 20.5 C132 20.5 134 28 138 28 H218"/>
       </svg>
-      <p>ลืมรหัสผ่าน · Forgot password</p>
+      <p><span data-lang="th">ลืมรหัสผ่าน</span><span data-lang="en">Forgot password</span></p>
     </div>
 
     <!-- Request form -->
     <div class="card" id="formCard">
       <p style="font-size:14px; color:var(--muted); margin-bottom:16px; line-height:1.55">
-        กรอกอีเมลของคุณ เราจะส่งลิงก์สำหรับตั้งรหัสผ่านใหม่<br/>
-        Enter your email and we'll send a reset link.
+        <span data-lang="th">กรอกอีเมลของคุณ เราจะส่งลิงก์สำหรับตั้งรหัสผ่านใหม่</span><span data-lang="en">Enter your email and we'll send you a link to set a new password.</span>
       </p>
       <div class="form-group">
-        <label for="email">อีเมล / Email</label>
+        <label for="email"><span data-lang="th">อีเมล</span><span data-lang="en">Email</span></label>
         <input type="email" id="email" placeholder="doctor@hospital.th" autocomplete="email" />
       </div>
       <div id="formErr" class="error-msg" role="alert" aria-live="assertive" style="display:none"></div>
-      <button class="btn btn-primary" style="width:100%" id="sendBtn">ส่งลิงก์ตั้งรหัสผ่าน / Send reset link</button>
-      <p class="auth-links"><a href="/login">← กลับเข้าสู่ระบบ / Back to login</a></p>
+      <button class="btn btn-primary" style="width:100%" id="sendBtn"><span data-lang="th">ส่งลิงก์ตั้งรหัสผ่าน</span><span data-lang="en">Send reset link</span></button>
+      <p class="auth-links"><a href="/login">← <span data-lang="th">กลับเข้าสู่ระบบ</span><span data-lang="en">Back to sign in</span></a></p>
     </div>
 
     <!-- Always-on success state (never leaks whether the account exists) -->
     <div class="card" id="successCard" style="display:none">
       <div class="auth-success">
-        ✉️ <strong>หากมีอีเมลนี้ในระบบ เราได้ส่งลิงก์ตั้งรหัสผ่านไปแล้ว</strong><br/>
-        If an account exists for that email, a reset link has been sent. Check your inbox (and spam).
+        ✉️ <strong><span data-lang="th">หากมีอีเมลนี้ในระบบ เราได้ส่งลิงก์ตั้งรหัสผ่านไปแล้ว</span><span data-lang="en">If an account exists for that email, we've sent a reset link.</span></strong><span data-lang="en"><br/>Check your inbox and your spam folder.</span>
       </div>
-      <a href="https://mail.google.com" target="_blank" rel="noopener" class="btn btn-primary" style="width:100%;margin-top:16px">เปิด Gmail / Open Gmail ↗</a>
-      <p class="auth-links"><a href="/login">← กลับเข้าสู่ระบบ / Back to login</a></p>
+      <a href="https://mail.google.com" target="_blank" rel="noopener" class="btn btn-primary" style="width:100%;margin-top:16px"><span data-lang="th">เปิด Gmail</span><span data-lang="en">Open Gmail</span> ↗</a>
+      <p class="auth-links"><a href="/login">← <span data-lang="th">กลับเข้าสู่ระบบ</span><span data-lang="en">Back to sign in</span></a></p>
     </div>
   </div>
 

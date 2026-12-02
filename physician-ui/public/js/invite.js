@@ -22,43 +22,51 @@ function show(card) {
   for (const c of [loadingCard, invalidCard, acceptCard, otpCard, doneCard]) c.style.display = 'none';
   card.style.display = 'block';
 }
-function showInvalid(msg) { document.getElementById('invalidMsg').textContent = msg; show(invalidCard); }
-function showErr(el, msg) { el.textContent = msg; el.style.display = 'block'; }
+// Copy written here is a pair (js/lang.js), so it follows the language switch while it is on screen. A sentence
+// the server sent is shown as it came, marked as content.
+const pair = (th, en) => window.clicsLang.pair(th, en);
+function setPair(el, th, en) { el.removeAttribute('data-content'); el.innerHTML = pair(th, en); }
+function showInvalid(th, en) { setPair(document.getElementById('invalidMsg'), th, en); show(invalidCard); }
+function showErr(el, th, en) { setPair(el, th, en); el.style.display = 'block'; }
+function showSentence(el, text) { el.setAttribute('data-content', ''); el.textContent = text; el.style.display = 'block'; }
 function hideErr(el) { el.style.display = 'none'; }
 
-function errText(body) {
-  if (!body) return 'เกิดข้อผิดพลาด กรุณาลองใหม่ / Something went wrong.';
-  if (typeof body.error === 'string') return body.error;
-  if (body.error?.fieldErrors) {
-    const first = Object.values(body.error.fieldErrors).flat()[0];
-    if (first) return first;
-  }
-  return 'กรุณาตรวจสอบข้อมูล / Please check your input.';
+// The server's refusal: its own sentence when it sent one, else the page's line.
+function showBodyErr(el, body) {
+  if (!body) return showErr(el, 'เกิดข้อผิดพลาด กรุณาลองใหม่', 'Something went wrong. Please try again.');
+  if (typeof body.error === 'string') return showSentence(el, body.error);
+  const first = body.error?.fieldErrors ? Object.values(body.error.fieldErrors).flat()[0] : null;
+  if (first) return showSentence(el, first);
+  showErr(el, 'กรุณาตรวจสอบข้อมูล', 'Please check what you entered.');
 }
 
-function roleLabel(role) {
-  return role === 'auditor' ? 'ผู้ตรวจประเมิน / Auditor'
-    : role === 'physician' ? 'แพทย์ / Physician'
-    : role === 'admin' ? 'ผู้ดูแลสภา / Council admin'
-    : role;
-}
+const ROLES = {
+  auditor: { th: 'ผู้ตรวจประเมิน', en: 'Auditor' },
+  physician: { th: 'แพทย์', en: 'Physician' },
+  admin: { th: 'ผู้ดูแลสภา', en: 'Council admin' },
+};
 
 // ---- Load the invite ----
 (async () => {
-  if (!token) { showInvalid('ไม่พบรหัสคำเชิญในลิงก์ / No invite token in this link.'); return; }
+  if (!token) { showInvalid('ไม่พบรหัสคำเชิญในลิงก์', 'This link has no invitation code.'); return; }
   const res = await api.getInvite(token);
-  if (res.status === 410) { showInvalid('คำเชิญนี้หมดอายุแล้ว กรุณาติดต่อผู้ดูแลเพื่อขอคำเชิญใหม่ / This invite has expired. Ask an administrator for a new one.'); return; }
-  if (!res.ok || !res.body) { showInvalid('ไม่พบคำเชิญนี้ / Invite not found.'); return; }
+  if (res.status === 410) { showInvalid('คำเชิญนี้หมดอายุแล้ว กรุณาติดต่อผู้ดูแลเพื่อขอคำเชิญใหม่', 'This invitation has expired. Ask an administrator for a new one.'); return; }
+  if (!res.ok || !res.body) { showInvalid('ไม่พบคำเชิญนี้', 'Invitation not found.'); return; }
 
   invite = res.body;
   // Escape server-provided values before innerHTML (defense-in-depth: email passes zod and council
   // names are superadmin-set, but this is the one spot interpolating API data into markup).
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
-  const councilName = invite.council ? `${esc(invite.council.name_th)} / ${esc(invite.council.name_en)}` : '—';
+  // Stored names are content: each language's half shows the name stored for it (the other one when it is empty).
+  const c = invite.council;
+  const councilName = c
+    ? `<span data-lang="th" data-content>${esc(c.name_th || c.name_en)}</span><span data-lang="en" data-content>${esc(c.name_en || c.name_th)}</span>`
+    : '—';
+  const role = ROLES[invite.role];
   document.getElementById('inviteMeta').innerHTML =
-    `คุณได้รับเชิญในบทบาท / You're invited as:<br/><strong>${esc(roleLabel(invite.role))}</strong><br/>` +
-    `อีเมล / Email: <strong>${esc(invite.email)}</strong><br/>` +
-    `สภาวิชาชีพ / Council: <strong>${councilName}</strong>`;
+    `${pair('คุณได้รับเชิญในบทบาท', "You're invited as:")}<br/><strong>${role ? pair(role.th, role.en) : esc(invite.role)}</strong><br/>` +
+    `${pair('อีเมล', 'Email')}: <strong data-content>${esc(invite.email)}</strong><br/>` +
+    `${pair('สภาวิชาชีพ', 'Council')}: <strong>${councilName}</strong>`;
 
   show(acceptCard);
 })();
@@ -78,7 +86,8 @@ withClient(() => {
   clicsGoogleSignIn(googleBtn, {
     flow: 'invite',
     marker: { kind: 'invite', token },
-    onError: (message) => showErr(acceptErr, message),
+    // The message is one string in the reader's language, set again each time it shows (js/google-signin.js).
+    onError: (message) => { acceptErr.removeAttribute('data-content'); acceptErr.textContent = message; acceptErr.style.display = 'block'; },
   });
   googleBtn.addEventListener('click', () => hideErr(acceptErr));
 });
@@ -93,24 +102,24 @@ passwordBtn.addEventListener('click', async () => {
   const full_name_en = document.getElementById('en').value.trim();
   const password = document.getElementById('password').value;
 
-  if (!full_name_th || !full_name_en) { showErr(acceptErr, 'กรุณากรอกชื่อ–สกุล / Please enter your full name.'); return; }
+  if (!full_name_th || !full_name_en) { showErr(acceptErr, 'กรุณากรอกชื่อ–สกุล', 'Please enter your full name in both fields.'); return; }
   if (password.length < 10 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
-    showErr(acceptErr, 'รหัสผ่านต้องยาว ≥ 10 ตัว และมีทั้งตัวอักษรและตัวเลข / Password must be 10+ chars with a letter and a digit.');
+    showErr(acceptErr, 'รหัสผ่านต้องยาว ≥ 10 ตัว และมีทั้งตัวอักษรและตัวเลข', 'Your password needs 10 or more characters, with a letter and a number.');
     return;
   }
 
-  passwordBtn.disabled = true; passwordBtn.textContent = 'กำลังส่ง... / Sending...';
+  passwordBtn.disabled = true; setPair(passwordBtn, 'กำลังส่ง...', 'Sending…');
   const res = await api.acceptInvite(token, {
     method: 'password', password, full_name_th, full_name_en,
   });
-  passwordBtn.disabled = false; passwordBtn.textContent = 'ตั้งรหัสผ่านและส่งรหัส / Set password & send code';
+  passwordBtn.disabled = false; setPair(passwordBtn, 'ตั้งรหัสผ่านและส่งรหัส', 'Set password and send code');
 
   if (res.status === 202 && res.body?.status === 'otp_sent') {
     document.getElementById('otpEmail').textContent = res.body.email || invite.email;
     show(otpCard);
     document.getElementById('otp').focus();
   } else {
-    showErr(acceptErr, errText(res.body));
+    showBodyErr(acceptErr, res.body);
   }
 });
 
@@ -122,21 +131,21 @@ const otpInput = document.getElementById('otp');
 verifyBtn.addEventListener('click', async () => {
   hideErr(otpErr);
   const otp = otpInput.value.trim();
-  if (!/^\d{4,10}$/.test(otp)) { showErr(otpErr, 'กรอกรหัสที่ได้รับทางอีเมล / Enter the code from your email.'); return; }
+  if (!/^\d{4,10}$/.test(otp)) { showErr(otpErr, 'กรอกรหัสที่ได้รับทางอีเมล', 'Enter the code from your email.'); return; }
 
-  verifyBtn.disabled = true; verifyBtn.textContent = 'กำลังยืนยัน... / Verifying...';
+  verifyBtn.disabled = true; setPair(verifyBtn, 'กำลังยืนยัน...', 'Verifying…');
   const res = await api.acceptInvite(token, {
     method: 'password', otp,
     password: document.getElementById('password').value,
     full_name_th: document.getElementById('th').value.trim(),
     full_name_en: document.getElementById('en').value.trim(),
   });
-  verifyBtn.disabled = false; verifyBtn.textContent = 'ยืนยันและเข้าร่วม / Verify & join';
+  verifyBtn.disabled = false; setPair(verifyBtn, 'ยืนยันและเข้าร่วม', 'Verify and join');
 
   if (res.status === 201 || res.status === 202) {
     finishAccept(res.body);
   } else {
-    showErr(otpErr, errText(res.body));
+    showBodyErr(otpErr, res.body);
   }
 });
 
@@ -151,12 +160,12 @@ function finishAccept(body) {
   if (body.user) localStorage.setItem('clics_user', JSON.stringify(body.user));
   const role = body.user?.role || invite.role;
   document.getElementById('doneMsg').innerHTML =
-    '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg> <strong>เข้าร่วมเรียบร้อย / You\'re in.</strong><br/>บัญชีของคุณพร้อมใช้งานแล้ว<br/>Your account is active.';
+    '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg> <strong>' + pair('เข้าร่วมเรียบร้อย', "You're in.") + '</strong><br/>' + pair('บัญชีของคุณพร้อมใช้งานแล้ว', 'Your account is ready.');
   if (role === 'physician') {
-    cta.textContent = 'ไปที่แดชบอร์ด / Go to dashboard →';
+    cta.innerHTML = pair('ไปที่แดชบอร์ด', 'Go to dashboard') + ' →';
     cta.href = '/dashboard';
   } else {
-    cta.textContent = 'ไปที่คอนโซล / Go to console →';
+    cta.innerHTML = pair('ไปที่คอนโซล', 'Go to console') + ' →';
     cta.href = '/login';
   }
   // The session is read at click time: Back after Sign out restores this page from the bfcache, and the

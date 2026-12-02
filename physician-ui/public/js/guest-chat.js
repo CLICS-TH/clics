@@ -12,17 +12,40 @@ const sendBtn = document.getElementById('sendBtn');
 const remainingEl = document.getElementById('remaining');
 const hintEl = document.getElementById('hint');
 
+// Interface copy written here is a pair (js/lang.js), so it follows the language switch while it is on screen;
+// pick() is for the announcer, which speaks once. What the guest typed and what the AI or the server answered
+// is content: shown as it came and marked data-content.
+const pair = (th, en) => window.clicsLang.pair(th, en);
+const pick = (th, en) => window.clicsLang.pick(th, en);
+function srOnly(th, en) {
+  const who = document.createElement('span');
+  who.className = 'sr-only';
+  who.innerHTML = pair(th, en);
+  return who;
+}
+function contentSpan(text) {
+  const s = document.createElement('span');
+  s.setAttribute('data-content', '');
+  s.textContent = text;
+  return s;
+}
+
 // opts.system marks a CLIENT-generated notice (could not start, server error): not model output, so no AI chip.
-// Neutral .msg-system style and an sr-only "ระบบ / System:"; announced once through #chatLive (no role=status on
-// the bubble, which would announce it a second time). Same contract as js/ple-chat.js.
+// Neutral .msg-system style and an sr-only "ระบบ:" (System:); announced once through #chatLive (no role=status on
+// the bubble, which would announce it a second time). Same contract as js/ple-chat.js. opts.notice = [th, en]
+// is a notice this page wrote; without it `content` is the server's own sentence.
 function renderMessage(role, content, refs, socratic, opts) {
   opts = opts || {};
   const div = document.createElement('div');
   div.className = role === 'physician' ? 'msg-physician' : 'msg-assistant' + (opts.system ? ' msg-system' : '');
   let spoken = '';   // what #chatLive says: content only
   if (role === 'physician') {
-    div.textContent = content;
+    div.appendChild(contentSpan(content));
+  } else if (opts.notice) {
+    div.innerHTML = pair(opts.notice[0], opts.notice[1]);
+    spoken = pick(opts.notice[0], opts.notice[1]);
   } else {
+    div.setAttribute('data-content', '');
     const main = (content || '').replace(/\n❓[^\n]*$/, '').trim();
     // AI output is untrusted HTML once marked.parse runs it. markdownFragment (js/ui.js) sanitises and hardens
     // it; null means the libs did not load, and then we fail SAFE to plain text.
@@ -55,50 +78,47 @@ function renderMessage(role, content, refs, socratic, opts) {
   // Speaker label — same as the signed-in chat (js/ple-chat.js): sr-only for the physician, the visible
   // AI chip (also the screen-reader label) for the assistant. One fixed label, see AI_LABEL in js/ui.js.
   if (role === 'physician') {
-    const who = document.createElement('span');
-    who.className = 'sr-only';
-    who.textContent = 'คุณ / You: ';
-    div.insertBefore(who, div.firstChild);
+    div.insertBefore(srOnly('คุณ: ', 'You: '), div.firstChild);
   } else if (opts.system) {
-    const who = document.createElement('span');
-    who.className = 'sr-only';
-    who.textContent = 'ระบบ / System: ';
-    div.insertBefore(who, div.firstChild);
+    div.insertBefore(srOnly('ระบบ: ', 'System: '), div.firstChild);
   } else {
     div.insertBefore(aiChip(), div.firstChild);
   }
   messagesEl.appendChild(div);
   messagesEl.scrollTop = messagesEl.scrollHeight;
   // Every assistant bubble here is new (the guest chat has no stored history): announce speaker + text only.
-  if (role !== 'physician') announceChat(opts.system ? SYSTEM_SPEAKER : aiSpeakerLabel(), spoken);
+  if (role !== 'physician') announceChat(opts.system ? pick('ระบบ', 'System') : aiSpeakerLabel(), spoken);
   return div;
 }
 
 function setRemaining(n) {
   promptsRemaining = n;
   // Visible countdown in the pill.
-  remainingEl.textContent = n === 1 ? 'เหลือ 1 คำถาม / 1 left' : `เหลือ ${n} คำถาม / ${n} left`;
+  n = Number(n) || 0;
+  remainingEl.innerHTML = pair(`เหลือ ${n} คำถาม`, n === 1 ? '1 question left' : `${n} questions left`);
 }
 
-function endSession(msg) {
+// `notice` is [th, en] when this page ends the session, or the server's own sentence.
+function endSession(notice) {
   ended = true;
   inputEl.disabled = true;
   sendBtn.disabled = true;
-  remainingEl.textContent = 'ครบแล้ว / Done';
-  if (msg) hintEl.textContent = msg;
+  remainingEl.innerHTML = pair('ครบแล้ว', 'Done');
+  if (Array.isArray(notice)) { hintEl.removeAttribute('data-content'); hintEl.innerHTML = pair(notice[0], notice[1]); }
+  else if (notice) { hintEl.setAttribute('data-content', ''); hintEl.textContent = notice; }
   // A designed "you're out" moment — show what signing up unlocks (the whole point of the trial).
   const cta = document.getElementById('guestCta');
   if (cta && !cta.childElementCount) {
     cta.innerHTML = `
       <div class="card" style="margin-bottom:0">
-        <p class="eyebrow">พร้อมไปต่อ? · Keep going</p>
-        <h2 style="font-family:var(--font-display);font-size:25px;font-weight:600;margin-bottom:4px">สมัครเพื่อปลดล็อกการเรียนรู้เต็มรูปแบบ<span class="bi-en" style="display:block;font-size:15px;margin-top:2px">Sign up to unlock the full experience</span></h2>
+        <p class="eyebrow">${pair('พร้อมไปต่อ?', 'Ready for more?')}</p>
+        <h2 style="font-family:var(--font-display);font-size:25px;font-weight:600;margin-bottom:4px">${pair('สมัครเพื่อปลดล็อกการเรียนรู้เต็มรูปแบบ', 'Sign up to unlock the full experience')}</h2>
         <div style="display:flex;flex-direction:column;gap:14px;margin:18px 0;">
-          <div class="consent-point">${icon('folder', 22)}<div><b>บันทึกประวัติการเรียนรู้<span class="bi-en">Saved learning history</span></b><p>เก็บทุก Episode จัดเป็นโฟลเดอร์ กลับมาทบทวนได้ / Keep every episode, organised and revisitable.</p></div></div>
-          <div class="consent-point">${icon('shield', 22)}<div><b>เครดิต CPD / CME<span class="bi-en">CPD / CME credit</span></b><p>คะแนน PIS-7 ที่นับเป็นหน่วยกิตการศึกษาต่อเนื่อง / PIS-7 scores that count toward continuing-education credit.</p></div></div>
-          <div class="consent-point">${icon('checkCircle', 22)}<div><b>ติดตามความก้าวหน้า<span class="bi-en">Track your progress</span></b><p>ดูพัฒนาการการให้เหตุผลทางคลินิกของคุณตามเวลา / Watch your clinical reasoning improve over time.</p></div></div>
+          <div class="consent-point">${icon('folder', 22)}<div><b>${pair('บันทึกประวัติการเรียนรู้', 'Saved learning history')}</b><p>${pair('เก็บทุก Episode จัดเป็นโฟลเดอร์ กลับมาทบทวนได้', 'Keep every episode, sorted into folders, and come back to it.')}</p></div></div>
+          <div class="consent-point">${icon('shield', 22)}<div><b>${pair('เครดิต CPD/CME', 'CPD/CME credit')}</b><p>${pair('คะแนน PIS-7 ที่นับเป็นหน่วยกิตการศึกษาต่อเนื่อง', 'PIS-7 scores that count toward continuing-education credit.')}</p></div></div>
+          <div class="consent-point">${icon('checkCircle', 22)}<div><b>${pair('ติดตามความก้าวหน้า', 'Track your progress')}</b><p>${pair('ดูพัฒนาการการให้เหตุผลทางคลินิกของคุณตามเวลา', 'Watch your clinical reasoning improve over time.')}</p></div></div>
         </div>
-        <a href="/login" class="btn btn-primary btn-lg" style="width:100%">สมัครด้วย Google<span class="bi-en">Sign up with Google</span></a>
+        <a href="/login" class="btn btn-primary btn-lg" style="width:100%">${pair('สมัครด้วย Google', 'Sign up with Google')}</a>
       </div>`;
     cta.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
   }
@@ -115,9 +135,9 @@ async function start() {
   } else {
     // Don't dead-end with the send button stuck disabled and no session — tell the guest how to retry.
     const busy = res.status === 429 || res.status === 503;
-    renderMessage('assistant', busy
-      ? 'ระบบทดลองใช้งานไม่ว่างขณะนี้ กรุณารีเฟรชเพื่อลองใหม่ / The trial is busy right now — please refresh to try again.'
-      : 'ไม่สามารถเริ่มเซสชันผู้เยี่ยมชมได้ กรุณารีเฟรช / Could not start a guest session — please refresh to try again.', null, null, { system: true });
+    renderMessage('assistant', '', null, null, { system: true, notice: busy
+      ? ['ระบบทดลองใช้งานไม่ว่างขณะนี้ กรุณารีเฟรชเพื่อลองใหม่', 'The trial is busy right now. Please refresh to try again.']
+      : ['ไม่สามารถเริ่มเซสชันผู้เยี่ยมชมได้ กรุณารีเฟรช', 'Could not start a guest session. Please refresh to try again.'] });
   }
 }
 
@@ -138,9 +158,9 @@ async function send() {
     loading.className = 'msg-assistant'; loading.style.color = 'var(--muted-soft)';
     // Announced by the log's live region, after the AI chip that labels the speaker.
     loading.appendChild(aiChip());
-    loading.append('กำลังคิด... / Thinking...');
+    loading.insertAdjacentHTML('beforeend', pair('กำลังคิด...', 'Thinking…'));
     messagesEl.appendChild(loading);
-    announceChat(aiSpeakerLabel(), 'กำลังคิด... / Thinking...');
+    announceChat(aiSpeakerLabel(), pick('กำลังคิด...', 'Thinking…'));
     const disarmSlow = armSlowNote(loading, () => { messagesEl.scrollTop = messagesEl.scrollHeight; });
 
     // Send all but the just-pushed message as history; the message goes in `message`.
@@ -154,14 +174,15 @@ async function send() {
       history.push({ role: 'assistant', content: res.body.content });
       setRemaining(res.body.prompts_remaining ?? 0);
       if (res.body.session_ended) {
-        endSession('ครบ 2 คำถามแล้ว / You\'ve used both guest prompts.');
+        endSession(['ครบ 2 คำถามแล้ว', "You've used both guest questions."]);
       } else {
         sendBtn.disabled = false; inputEl.focus();
       }
     } else if (res.status === 403) {
       endSession(res.body?.error);
     } else {
-      renderMessage('assistant', (res.body?.error || 'เกิดข้อผิดพลาด กรุณาลองใหม่ / Something went wrong.'), null, null, { system: true });
+      if (res.body?.error) renderMessage('assistant', res.body.error, null, null, { system: true });
+      else renderMessage('assistant', '', null, null, { system: true, notice: ['เกิดข้อผิดพลาด กรุณาลองใหม่', 'Something went wrong. Please try again.'] });
       setRemaining(promptsRemaining); // unchanged display
       history.pop();                  // the turn failed — drop it so a retry doesn't duplicate the turn
       bubble.remove();                // ...and its bubble, so the re-send shows the question once (nothing is stored here)
