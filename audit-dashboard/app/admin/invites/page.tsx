@@ -1,4 +1,5 @@
 'use client';
+import { useT } from '@/lib/i18n/use-t';
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api';
 import { getUser } from '@/lib/auth';
@@ -11,6 +12,21 @@ import { ROLE_LABELS, INVITE_STATUS_MAP, roleToWire, POSITION_OPTIONS } from '@/
 import { type ApiResult, formatApiError } from '@/lib/types';
 import { confirmDialog } from '@/components/Overlays';
 import { Check, Copy, Mail, Building2 } from 'lucide-react';
+import { dateLocale, pickStored } from '@/lib/i18n/format';
+import { people } from '@/lib/i18n/messages/people';
+import { common } from '@/lib/i18n/messages/common';
+import { contentProps } from '@/lib/i18n/content';
+import type { Lang } from '@/lib/i18n/types';
+import { lt, type Text } from '@/lib/i18n/text';
+
+const m = people.invites;
+const sh = people.shared;
+
+// A one-placeholder message with its stored value (an email, a council name) marked as content.
+const marked = (text: string, value: string, lang: Lang) => {
+  const [before, after = ''] = text.split(/\{\w+\}/);
+  return <>{before}<span {...contentProps(value, lang)}>{value}</span>{after}</>;
+};
 
 type Council = { id: string; code: string; name_th: string; name_en: string; active?: boolean };
 type Specialty = { id: string; council_id: string; code: string; name_th: string; name_en: string };
@@ -22,12 +38,12 @@ type Invite = {
 };
 type CreatedInvite = Invite & { accept_url?: string; email_sent?: boolean };
 
-// th-TH to match every other dashboard page (admin/ples, users, lpdp, auditor/queue all use th-TH /
-// Buddhist-era). en-GB here showed Gregorian 2026 next to 2569 elsewhere — confusing + off-by-543.
-const fmt = (d: string | null) =>
-  d ? new Date(d).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+const fmtDate = (d: string | null, lang: Lang) =>
+  d ? new Date(d).toLocaleString(dateLocale(lang), { dateStyle: 'medium', timeStyle: 'short' }) : '—';
 
 export default function InvitesPage() {
+  const { lang, t, show } = useT();
+  const fmt = (d: string | null) => fmtDate(d, lang);
   const [invites, setInvites] = useState<Invite[] | null>(null); // null = loading
   const [loadErr, setLoadErr] = useState(false);
   const [councils, setCouncils] = useState<Council[]>([]);
@@ -37,8 +53,8 @@ export default function InvitesPage() {
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [rowBusy, setRowBusy] = useState<string | null>(null); // invite id with a revoke/delete in flight
-  const [err, setErr] = useState('');
-  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState<Text>('');
+  const [msg, setMsg] = useState<Text>('');
   const mobile = useIsMobile();
 
   const me = getUser();
@@ -71,16 +87,19 @@ export default function InvitesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const councilName = (id?: string | null) => councils.find(c => c.id === id)?.name_th ?? '—';
+  const councilName = (id?: string | null) => {
+    const c = councils.find(x => x.id === id);
+    return (c && pickStored(lang, c.name_th, c.name_en)) || '—';
+  };
   const specialtiesFor = (cid?: string | null) => specialties.filter(s => s.council_id === cid);
 
   async function createInvite() {
     setErr(''); setMsg(''); setCreated(null); setCopied(false);
-    if (!form.email.trim()) { setErr('กรอกอีเมล / Enter an email.'); return; }
-    if (!form.council_id) { setErr('เลือกสภาวิชาชีพ / Select a council.'); return; }
+    if (!form.email.trim()) { setErr(lt(m.errEmail)); return; }
+    if (!form.council_id) { setErr(lt(sh.errSelectCouncil)); return; }
     // All invited roles are council-scoped — specialty is required when the council has any.
     if (specialtiesFor(form.council_id).length > 0 && !form.specialty_id) {
-      setErr('เลือกความเชี่ยวชาญ / Select a specialty.'); return;
+      setErr(lt(sh.errSelectSpecialty)); return;
     }
     setBusy(true);
     // Empty specialty_id/position would fail the uuid/enum schema — omit them.
@@ -97,35 +116,35 @@ export default function InvitesPage() {
       setForm(s => ({ ...s, email: '' }));
       load();
     } else {
-      setErr(formatApiError(res?.error, 'สร้างคำเชิญไม่สำเร็จ / Could not create invite.'));
+      setErr(formatApiError(res?.error, lt(m.errCreate)));
     }
   }
 
   async function copyLink(url?: string) {
     if (!url) return;
     try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); }
-    catch { setMsg('คัดลอกไม่สำเร็จ — คัดลอกด้วยตนเอง / Copy failed — select and copy manually.'); }
+    catch { setMsg(lt(m.copyFailed)); }
   }
 
   async function revoke(inv: Invite) {
     const ok = await confirmDialog({
-      title: 'เพิกถอนคำเชิญ? / Revoke invite?',
-      body: `เพิกถอนคำเชิญของ ${inv.email}? / Revoke the invite for ${inv.email}?`,
-      danger: true, confirmLabel: 'เพิกถอน / Revoke',
+      title: t(m.revokeTitle),
+      body: marked(t(m.revokeBody), inv.email, lang),
+      danger: true, confirmLabel: t(m.revoke),
     });
     if (!ok) return;
     setMsg(''); setErr('');
     setRowBusy(inv.id);
     try {
       const res = await apiFetch<ApiResult<{ ok: boolean }>>(`/admin/invites/${inv.id}`, { method: 'DELETE' });
-      if (res?.ok) { setMsg('เพิกถอนคำเชิญแล้ว / Invite revoked.'); load(); }
+      if (res?.ok) { setMsg(lt(m.revoked)); load(); }
       // Plain DELETE on a row that is no longer pending now 409s ("already processed") —
       // the row went stale under us, so just refresh the list.
       else if (typeof res?.error === 'string' && res.error.toLowerCase().includes('already processed')) {
-        setMsg('คำเชิญไม่อยู่ในสถานะรอแล้ว — รีเฟรชรายการ / Invite is no longer pending — refreshing the list.');
+        setMsg(lt(m.revokeStale));
         load();
       }
-      else setMsg(typeof res?.error === 'string' ? res.error : 'เพิกถอนไม่สำเร็จ / Revoke failed.');
+      else setMsg(typeof res?.error === 'string' ? res.error : lt(m.revokeFailed));
     } finally { setRowBusy(null); }
   }
 
@@ -133,30 +152,30 @@ export default function InvitesPage() {
   // ?purge=1 flag for hard-delete and answers { deleted: true }.
   async function removeInvite(inv: Invite) {
     const ok = await confirmDialog({
-      title: 'ลบประวัติคำเชิญ? / Delete invite history?',
-      body: `ลบประวัติคำเชิญของ ${inv.email}? / Delete the invite history for ${inv.email}?`,
-      danger: true, confirmLabel: 'ลบ / Delete',
+      title: t(m.deleteTitle),
+      body: marked(t(m.deleteBody), inv.email, lang),
+      danger: true, confirmLabel: t(m.delete),
     });
     if (!ok) return;
     setMsg(''); setErr('');
     setRowBusy(inv.id);
     try {
       const res = await apiFetch<ApiResult<{ deleted: boolean }>>(`/admin/invites/${inv.id}?purge=1`, { method: 'DELETE' });
-      if (res?.deleted) { setMsg('ลบคำเชิญแล้ว / Invite deleted.'); setInvites(s => (s ?? []).filter(i => i.id !== inv.id)); }
-      else setMsg(typeof res?.error === 'string' ? res.error : 'ลบไม่สำเร็จ / Delete failed.');
+      if (res?.deleted) { setMsg(lt(m.deleted)); setInvites(s => (s ?? []).filter(i => i.id !== inv.id)); }
+      else setMsg(typeof res?.error === 'string' ? res.error : lt(sh.deleteFailed));
     } finally { setRowBusy(null); }
   }
 
   // Small chip marking a physician invite that also grants auditor access.
   const SpecialChip = () => (
     <span className="inline-flex items-center rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs font-medium text-foreground">
-      Special
+      {t(sh.special)}
     </span>
   );
 
   const StatusBadge = ({ s }: { s: string }) => (
     <Badge variant={s === 'accepted' ? 'default' : s === 'revoked' || s === 'expired' ? 'destructive' : 'outline'}>
-      {INVITE_STATUS_MAP[s] ?? s}
+      {INVITE_STATUS_MAP[s] ? t(INVITE_STATUS_MAP[s]) : s}
     </Badge>
   );
 
@@ -165,8 +184,8 @@ export default function InvitesPage() {
     <select className="w-full border rounded-lg px-3 py-2 text-sm bg-background disabled:opacity-60"
       disabled={!isSuper}
       value={form.council_id} onChange={e => setForm(s => ({ ...s, council_id: e.target.value, specialty_id: '' }))}>
-      <option value="">— เลือกสภาวิชาชีพ / Select council —</option>
-      {councils.map(c => <option key={c.id} value={c.id}>{c.name_th} / {c.name_en}</option>)}
+      <option value="">{t(sh.selectCouncil)}</option>
+      {councils.map(c => <option key={c.id} value={c.id} {...contentProps(pickStored(lang, c.name_th, c.name_en), lang)}>{pickStored(lang, c.name_th, c.name_en)}</option>)}
     </select>
   );
   // Specialty (under council) + position — the invitee inherits these on accept.
@@ -174,50 +193,50 @@ export default function InvitesPage() {
     <select className="w-full border rounded-lg px-3 py-2 text-sm bg-background disabled:opacity-50"
       value={form.specialty_id} disabled={!form.council_id || specialtiesFor(form.council_id).length === 0}
       onChange={e => setForm(s => ({ ...s, specialty_id: e.target.value }))}>
-      <option value="">— เลือกความเชี่ยวชาญ / Select specialty —</option>
-      {specialtiesFor(form.council_id).map(s => <option key={s.id} value={s.id}>{s.name_th} / {s.name_en}</option>)}
+      <option value="">{t(sh.selectSpecialty)}</option>
+      {specialtiesFor(form.council_id).map(s => <option key={s.id} value={s.id} {...contentProps(pickStored(lang, s.name_th, s.name_en), lang)}>{pickStored(lang, s.name_th, s.name_en)}</option>)}
     </select>
   );
   const PositionSelect = (
     <select className="w-full border rounded-lg px-3 py-2 text-sm bg-background"
       value={form.position} onChange={e => setForm(s => ({ ...s, position: e.target.value }))}>
-      <option value="">— ระดับการฝึกอบรม / Medical Training Level —</option>
-      {POSITION_OPTIONS.map(p => <option key={p.key} value={p.key}>{p.label}</option>)}
+      <option value="">{t(sh.selectTrainingLevel)}</option>
+      {POSITION_OPTIONS.map(p => <option key={p.key} value={p.key}>{t(p.label)}</option>)}
     </select>
   );
 
   return (
     <div className="max-w-4xl mx-auto p-6 md:p-10">
       <PageIntro
-        eyebrow="Admin · Invites"
-        title="คำเชิญเข้าร่วม"
-        subtitle="Invites — เชิญแพทย์หรือผู้ตรวจประเมินเข้าสภาวิชาชีพ · Invite a physician or auditor into a council; share the one-time accept link."
+        eyebrow={t(m.eyebrow)}
+        title={t(m.title)}
+        subtitle={t(m.subtitle)}
       />
 
       {/* Create-invite form */}
       <div className="border rounded-xl p-5 mb-6 space-y-3">
         <input className="w-full border rounded-lg px-3 py-2 text-sm" type="email"
-          placeholder="อีเมลผู้รับ / Recipient email" value={form.email}
+          placeholder={t(m.emailPlaceholder)} value={form.email}
           onChange={e => setForm(s => ({ ...s, email: e.target.value }))} />
         <select className="w-full border rounded-lg px-3 py-2 text-sm bg-background"
           value={form.role} onChange={e => setForm(s => ({ ...s, role: e.target.value }))}>
-          <option value="physician">{ROLE_LABELS.physician} / Physician</option>
-          <option value="auditor">{ROLE_LABELS.auditor} / Auditor</option>
-          <option value="special">พิเศษ (User+Auditor) / Special</option>
+          <option value="physician">{t(ROLE_LABELS.physician)}</option>
+          <option value="auditor">{t(ROLE_LABELS.auditor)}</option>
+          <option value="special">{t(sh.roleSpecial)}</option>
           {/* Council-admin invites are a superadmin-only power. Maps to {role:'admin'} (no can_audit). */}
-          {isSuper && <option value="admin">ผู้ดูแลสภา / Admin</option>}
+          {isSuper && <option value="admin">{t(ROLE_LABELS.admin)}</option>}
         </select>
         {CouncilSelect}
         {!isSuper && (
           <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Building2 className="size-3.5" /> ล็อกไว้ที่สภาของคุณ / Locked to your council: {councilName(form.council_id)}
+            <Building2 className="size-3.5" /> {marked(t(m.lockedCouncil), councilName(form.council_id), lang)}
           </p>
         )}
         {SpecialtySelect}
         {PositionSelect}
-        {err && <p className="text-danger text-sm">{err}</p>}
+        {err && <p className="text-danger text-sm">{show(err)}</p>}
         <Button onClick={createInvite} disabled={busy}>
-          {busy ? 'กำลังสร้าง…' : '+ สร้างคำเชิญ / Create invite'}
+          {busy ? t(sh.creating) : t(m.create)}
         </Button>
       </div>
 
@@ -225,12 +244,12 @@ export default function InvitesPage() {
       {created?.accept_url && (
         <div className="border border-primary/40 bg-primary/5 rounded-xl p-5 mb-6 space-y-2">
           <p className="text-sm font-medium">
-            ลิงก์คำเชิญสำหรับ {created.email} / Accept link for {created.email}
-            {created.can_audit && ' — พิเศษ / Special (User+Auditor)'}
-            {created.role === 'admin' && ' — ผู้ดูแลสภา / Admin'}
+            {marked(t(m.linkFor), created.email, lang)}
+            {created.can_audit && ` — ${t(sh.roleSpecial)}`}
+            {created.role === 'admin' && ` — ${t(ROLE_LABELS.admin)}`}
           </p>
           <p className="text-sm text-muted-foreground">
-            แสดงเพียงครั้งเดียว — คัดลอกและส่งให้ผู้รับ / Shown once only — copy it and send it to the recipient.
+            {t(m.shownOnce)}
           </p>
           {/* Email-delivery status — only when the backend reported it (backward compatible). */}
           {created.email_sent !== undefined && (
@@ -240,8 +259,8 @@ export default function InvitesPage() {
                 : 'border-notice-text/30 bg-notice-bg text-notice-text'
             }`}>
               {created.email_sent
-                ? 'ส่งอีเมลถึงผู้รับแล้ว / Invite email sent'
-                : 'ยังไม่ได้ส่งอีเมล — คัดลอกลิงก์ด้านล่างไปส่งเอง / Email not sent — share the link below'}
+                ? t(m.emailSent)
+                : t(m.emailNotSent)}
             </p>
           )}
           <div className="flex items-center gap-2">
@@ -249,44 +268,44 @@ export default function InvitesPage() {
               onFocus={e => e.currentTarget.select()}
               className="flex-1 min-w-0 border rounded-lg px-3 py-2 text-xs bg-background font-mono" />
             <Button variant="outline" className="shrink-0" onClick={() => copyLink(created.accept_url)}>
-              {copied ? <><Check className="size-4" /> คัดลอกแล้ว / Copied</> : <><Copy className="size-4" /> คัดลอก / Copy</>}
+              {copied ? <><Check className="size-4" /> {t(m.copied)}</> : <><Copy className="size-4" /> {t(m.copy)}</>}
             </Button>
           </div>
         </div>
       )}
 
-      {msg && <p className="mb-4 text-sm rounded-lg border border-border bg-secondary px-3 py-2">{msg}</p>}
+      {msg && <p className="mb-4 text-sm rounded-lg border border-border bg-secondary px-3 py-2">{show(msg)}</p>}
 
       {/* Invite list */}
       {loadErr ? (
-        <StateMessage kind="error" center onRetry={load} title="โหลดรายการไม่สำเร็จ / Could not load invites." />
+        <StateMessage kind="error" center onRetry={load} title={t(m.loadFailed)} />
       ) : invites === null ? (
-        <StateMessage kind="loading" center title="กำลังโหลด… / Loading…" />
+        <StateMessage kind="loading" center title={t(common.ui.loading)} />
       ) : invites.length === 0 ? (
-        <StateMessage kind="empty" center title="ยังไม่มีคำเชิญ / No invites yet." />
+        <StateMessage kind="empty" center title={t(m.empty)} />
       ) : mobile ? (
         <div className="space-y-3">
           {invites.map(inv => (
             <div key={inv.id} className="rounded-xl border border-border p-4 space-y-2">
               <div className="flex items-start justify-between gap-3">
-                <p className="font-medium break-all">{inv.email}</p>
+                <p className="font-medium break-all" {...contentProps(inv.email, lang)}>{inv.email}</p>
                 <StatusBadge s={inv.status} />
               </div>
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <Badge variant="outline">{ROLE_LABELS[inv.role] ?? inv.role}</Badge>
+                <Badge variant="outline">{ROLE_LABELS[inv.role] ? t(ROLE_LABELS[inv.role]) : inv.role}</Badge>
                 {inv.can_audit && <SpecialChip />}
-                <span className="inline-flex items-center gap-1"><Building2 className="size-3.5" /> {councilName(inv.council_id)}</span>
-                {inv.email_sent_at && <span className="inline-flex items-center gap-1" title={fmt(inv.email_sent_at)}><Mail className="size-3.5" /> sent</span>}
+                <span className="inline-flex items-center gap-1"><Building2 className="size-3.5" /> <span {...contentProps(councilName(inv.council_id), lang)}>{councilName(inv.council_id)}</span></span>
+                {inv.email_sent_at && <span className="inline-flex items-center gap-1" title={fmt(inv.email_sent_at)}><Mail className="size-3.5" /> {t(m.sent)}</span>}
               </div>
               <p className="text-xs text-muted-foreground">
-                สร้าง / Created {fmt(inv.created_at)} · หมดอายุ / Expires {fmt(inv.expires_at)}
+                {t(m.createdExpires, { created: fmt(inv.created_at), expires: fmt(inv.expires_at) })}
               </p>
               {inv.status === 'pending'
                 ? <Button variant="outline" size="sm" disabled={rowBusy !== null} onClick={() => revoke(inv)}>
-                    {rowBusy === inv.id ? 'กำลังเพิกถอน… / Revoking…' : 'เพิกถอน / Revoke'}
+                    {rowBusy === inv.id ? t(m.revoking) : t(m.revoke)}
                   </Button>
                 : <Button variant="destructive" size="sm" disabled={rowBusy !== null} onClick={() => removeInvite(inv)}>
-                    {rowBusy === inv.id ? 'กำลังลบ… / Deleting…' : 'ลบ / Delete'}
+                    {rowBusy === inv.id ? t(m.deleting) : t(m.delete)}
                   </Button>}
             </div>
           ))}
@@ -295,37 +314,37 @@ export default function InvitesPage() {
         <div className="border rounded-xl overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-secondary"><tr>
-              <th className="px-4 py-3 text-left">Email</th>
-              <th className="px-4 py-3 text-left">บทบาท / Role</th>
-              <th className="px-4 py-3 text-left">สภา / Council</th>
-              <th className="px-4 py-3 text-left">สถานะ / Status</th>
-              <th className="px-4 py-3 text-left">หมดอายุ / Expires</th>
-              <th className="px-4 py-3 text-right">การจัดการ / Actions</th>
+              <th className="px-4 py-3 text-left">{t(m.colEmail)}</th>
+              <th className="px-4 py-3 text-left">{t(sh.colRole)}</th>
+              <th className="px-4 py-3 text-left">{t(sh.colCouncil)}</th>
+              <th className="px-4 py-3 text-left">{t(sh.colStatus)}</th>
+              <th className="px-4 py-3 text-left">{t(m.colExpires)}</th>
+              <th className="px-4 py-3 text-right">{t(sh.colActions)}</th>
             </tr></thead>
             <tbody>{invites.map(inv => (
               <tr key={inv.id} className="border-t align-middle hover:bg-secondary/60">
                 <td className="px-4 py-3">
-                  {inv.email}
+                  <span {...contentProps(inv.email, lang)}>{inv.email}</span>
                   {inv.email_sent_at && (
-                    <span className="ml-2 inline-flex items-center gap-1 text-xs text-muted-foreground" title={fmt(inv.email_sent_at)}><Mail className="size-3.5" /> sent</span>
+                    <span className="ml-2 inline-flex items-center gap-1 text-xs text-muted-foreground" title={fmt(inv.email_sent_at)}><Mail className="size-3.5" /> {t(m.sent)}</span>
                   )}
                 </td>
                 <td className="px-4 py-3">
                   <span className="inline-flex items-center gap-1.5">
-                    <Badge variant="outline">{ROLE_LABELS[inv.role] ?? inv.role}</Badge>
+                    <Badge variant="outline">{ROLE_LABELS[inv.role] ? t(ROLE_LABELS[inv.role]) : inv.role}</Badge>
                     {inv.can_audit && <SpecialChip />}
                   </span>
                 </td>
-                <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">{councilName(inv.council_id)}</td>
+                <td className="px-4 py-3 text-muted-foreground whitespace-nowrap" {...contentProps(councilName(inv.council_id), lang)}>{councilName(inv.council_id)}</td>
                 <td className="px-4 py-3"><StatusBadge s={inv.status} /></td>
                 <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">{fmt(inv.expires_at)}</td>
                 <td className="px-4 py-3 text-right">
                   {inv.status === 'pending'
                     ? <Button variant="outline" size="sm" disabled={rowBusy !== null} onClick={() => revoke(inv)}>
-                        {rowBusy === inv.id ? 'กำลังเพิกถอน… / Revoking…' : 'เพิกถอน / Revoke'}
+                        {rowBusy === inv.id ? t(m.revoking) : t(m.revoke)}
                       </Button>
                     : <Button variant="destructive" size="sm" disabled={rowBusy !== null} onClick={() => removeInvite(inv)}>
-                        {rowBusy === inv.id ? 'กำลังลบ… / Deleting…' : 'ลบ / Delete'}
+                        {rowBusy === inv.id ? t(m.deleting) : t(m.delete)}
                       </Button>}
                 </td>
               </tr>

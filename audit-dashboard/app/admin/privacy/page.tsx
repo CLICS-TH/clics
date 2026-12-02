@@ -12,28 +12,39 @@ import { PageIntro } from '@/components/PageIntro';
 import { TranscriptView } from '@/components/TranscriptView';
 import { toast } from '@/components/Overlays';
 import type { CleRow, ApiResult } from '@/lib/types';
+import { lt, useT } from '@/lib/i18n/use-t';
+import { dateLocale } from '@/lib/i18n/format';
+import type { Msg } from '@/lib/i18n/types';
+import { oversight } from '@/lib/i18n/messages/oversight';
+import { shell } from '@/lib/i18n/messages/shell';
 import { ShieldCheck, EyeOff, Scissors, Ban, ChevronDown } from 'lucide-react';
+import { common } from '@/lib/i18n/messages/common';
+import { contentProps } from '@/lib/i18n/content';
 
 type Decision = 'passed' | 'redacted' | 'quarantined' | 'excluded';
 type Message = { role: string; content: string; refs?: { source: string; title?: string }[]; socratic_question?: string };
 
+const m = oversight.privacy;
+
 // Ordered least → most restrictive, which is the order a reviewer works through them.
-const DECISIONS: { key: Decision; th: string; en: string; icon: typeof ShieldCheck; variant?: 'destructive' | 'outline'; needsNote: boolean }[] = [
-  { key: 'passed',      th: 'ผ่าน',        en: 'Pass',       icon: ShieldCheck, needsNote: false },
-  { key: 'redacted',    th: 'แก้ไขแล้ว',   en: 'Redacted',   icon: Scissors,    variant: 'outline', needsNote: true },
-  { key: 'quarantined', th: 'กันออกไว้',   en: 'Quarantine', icon: EyeOff,      variant: 'outline', needsNote: true },
-  { key: 'excluded',    th: 'ตัดออก',      en: 'Exclude',    icon: Ban,         variant: 'destructive', needsNote: true },
+const DECISIONS: { key: Decision; label: Msg; icon: typeof ShieldCheck; variant?: 'destructive' | 'outline'; needsNote: boolean }[] = [
+  { key: 'passed',      label: m.decidePass,       icon: ShieldCheck, needsNote: false },
+  { key: 'redacted',    label: m.decideRedacted,   icon: Scissors,    variant: 'outline', needsNote: true },
+  { key: 'quarantined', label: m.decideQuarantine, icon: EyeOff,      variant: 'outline', needsNote: true },
+  { key: 'excluded',    label: m.decideExclude,    icon: Ban,         variant: 'destructive', needsNote: true },
 ];
 
-const FILTERS: { key: string; th: string; en: string }[] = [
-  { key: 'pending',     th: 'รอตรวจ',      en: 'Pending' },
-  { key: 'quarantined', th: 'กันออกไว้',   en: 'Quarantined' },
-  { key: 'excluded',    th: 'ตัดออก',      en: 'Excluded' },
-  { key: 'redacted',    th: 'แก้ไขแล้ว',   en: 'Redacted' },
-  { key: 'passed',      th: 'ผ่านแล้ว',    en: 'Passed' },
+const FILTERS: { key: string; label: Msg }[] = [
+  { key: 'pending',     label: m.filterPending },
+  { key: 'quarantined', label: m.filterQuarantined },
+  { key: 'excluded',    label: m.filterExcluded },
+  { key: 'redacted',    label: m.filterRedacted },
+  { key: 'passed',      label: m.filterPassed },
 ];
 
 export default function PrivacyReviewPage() {
+  const { t, lang } = useT();
+  const locale = dateLocale(lang);
   const [filter, setFilter] = useState('pending');
   const [ples, setPles] = useState<CleRow[] | null>(null);
   const [err, setErr] = useState(false);
@@ -58,7 +69,7 @@ export default function PrivacyReviewPage() {
       const d = await apiFetch<{ messages: Message[] }>(`/admin/ples/${id}/transcript`);
       setTranscript(Array.isArray(d?.messages) ? d.messages : []);
     } catch {
-      toast('โหลด transcript ไม่สำเร็จ / Could not load the transcript', 'error');
+      toast(lt(m.transcriptLoadFailed), 'error');
       setTranscriptError(true);
     }
   }
@@ -68,7 +79,7 @@ export default function PrivacyReviewPage() {
     if (spec.needsNote && !note.trim()) {
       // Mirrors the server rule. A quarantine with no stated reason is unreviewable later, and the
       // ethics committee is entitled to ask why any given session was withheld.
-      toast('กรุณาระบุเหตุผล / Please give a reason before this decision', 'error');
+      toast(lt(m.reasonRequired), 'error');
       return;
     }
     setActing(true);
@@ -76,19 +87,19 @@ export default function PrivacyReviewPage() {
       const res = await apiFetch<ApiResult<unknown>>(`/admin/ples/${id}/privacy-review`, {
         method: 'POST', body: JSON.stringify({ decision, note: note.trim() || undefined }),
       });
-      if (res?.error) { toast(`ไม่สำเร็จ / Failed: ${String(res.error)}`, 'error'); return; }
-      toast('บันทึกแล้ว / Recorded', 'success');
+      if (res?.error) { toast(lt(common.ui.failed, { error: String(res.error) }), 'error'); return; }
+      toast(lt(m.recorded), 'success');
       setOpenId(null); setNote(''); load();
-    } catch { toast('เกิดข้อผิดพลาด / Error saving the decision', 'error'); }
+    } catch { toast(lt(m.saveError), 'error'); }
     finally { setActing(false); }
   }
 
   return (
     <div className="max-w-4xl mx-auto p-6 md:p-10">
       <PageIntro
-        eyebrow="Admin · Privacy review"
-        title="ตรวจสอบความเป็นส่วนตัว"
-        subtitle="Every transcript is read by a person before any rater sees it (CREC082 §5–6)"
+        eyebrow={t(m.eyebrow)}
+        title={t(m.title)}
+        subtitle={t(m.subtitle)}
       />
 
       <div className="flex flex-wrap gap-2 mb-5">
@@ -100,23 +111,23 @@ export default function PrivacyReviewPage() {
             className={`rounded-full border px-3 py-1.5 text-xs transition-colors ${
               filter === f.key ? 'bg-coral-active text-primary-foreground border-coral-active' : 'text-muted-foreground hover:bg-secondary'}`}
           >
-            {f.th} <span className="text-[length:max(0.84em,12px)] font-normal">/ {f.en}</span>
+            {t(f.label)}
           </button>
         ))}
       </div>
 
       {err ? (
         <div className="text-center py-10">
-          <p className="text-muted-foreground mb-3">โหลดคิวไม่สำเร็จ / Could not load the queue.</p>
-          <button className="text-sm text-link underline" onClick={load}>ลองใหม่ / Retry</button>
+          <p className="text-muted-foreground mb-3">{t(m.queueLoadFailed)}</p>
+          <button className="text-sm text-link underline" onClick={load}>{t(shell.ui.retry)}</button>
         </div>
       ) : ples === null ? (
-        <p className="text-muted-foreground text-center py-10">กำลังโหลด… / Loading…</p>
+        <p className="text-muted-foreground text-center py-10">{t(common.ui.loading)}</p>
       ) : ples.length === 0 ? (
         <p className="text-muted-foreground text-center py-10">
           {filter === 'pending'
-            ? 'ตรวจครบทุก session แล้ว / Every session has been reviewed.'
-            : 'ไม่มี session ในสถานะนี้ / No sessions in this state.'}
+            ? t(m.allReviewed)
+            : t(m.noneInState)}
         </p>
       ) : ples.map(p => (
         <div key={p.id} className="border rounded-xl p-5 mb-3">
@@ -128,25 +139,25 @@ export default function PrivacyReviewPage() {
             <div className="min-w-0">
               <p className="font-semibold break-words">{p.ple_code ?? p.id.slice(0, 8)}</p>
               <p className="text-xs text-muted-foreground">
-                {p.turn_count ?? 0} รอบ · {p.token_count ?? 0} tokens
-                {p.is_test ? ' · TEST' : ''}
-                {p.ended_at ? ` · ${new Date(p.ended_at).toLocaleDateString('th-TH')}` : ''}
+                {t(m.turnsTokens, { turns: p.turn_count ?? 0, tokens: p.token_count ?? 0 })}
+                {p.is_test ? ` · ${t(m.testMark)}` : ''}
+                {p.ended_at ? ` · ${new Date(p.ended_at).toLocaleDateString(locale)}` : ''}
               </p>
               {/* A rater's report is shown FIRST and marked as one. It is why this session is back in
                   the queue, and it is not the reviewer's note. */}
               {p.privacy_concern_open ? (
                 <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-xs">
-                  <span className="font-medium text-danger">ผู้ตรวจแจ้งข้อกังวล / Reported by a rater</span>
+                  <span className="font-medium text-danger">{t(m.reportedByRater)}</span>
                   {p.privacy_concern_at ? (
-                    <span className="text-muted-foreground">{new Date(p.privacy_concern_at).toLocaleDateString('th-TH')}</span>
+                    <span className="text-muted-foreground">{new Date(p.privacy_concern_at).toLocaleDateString(locale)}</span>
                   ) : null}
                 </p>
               ) : null}
               {p.privacy_concern_note ? (
-                <p className="mt-1 text-sm text-muted-foreground italic break-words">“{p.privacy_concern_note}”</p>
+                <p className="mt-1 text-sm text-muted-foreground italic break-words">“<span {...contentProps(p.privacy_concern_note, lang)}>{p.privacy_concern_note}</span>”</p>
               ) : null}
               {p.privacy_review_note ? (
-                <p className="mt-1 text-sm text-muted-foreground italic break-words">“{p.privacy_review_note}”</p>
+                <p className="mt-1 text-sm text-muted-foreground italic break-words">“<span {...contentProps(p.privacy_review_note, lang)}>{p.privacy_review_note}</span>”</p>
               ) : null}
             </div>
             <ChevronDown className={`size-5 shrink-0 text-muted-foreground transition-transform ${openId === p.id ? 'rotate-180' : ''}`} />
@@ -155,13 +166,13 @@ export default function PrivacyReviewPage() {
           {openId === p.id && (
             <div className="mt-4">
               {transcriptError
-                ? <p role="alert" className="text-danger text-sm py-6 text-center">โหลด transcript ไม่สำเร็จ กรุณาลองเปิดใหม่ / Could not load the transcript. Reopen to retry.</p>
+                ? <p role="alert" className="text-danger text-sm py-6 text-center">{t(m.transcriptLoadFailedRetry)}</p>
                 : transcript === null
-                ? <p className="text-muted-foreground text-sm py-6 text-center">กำลังโหลด transcript… / Loading transcript…</p>
+                ? <p className="text-muted-foreground text-sm py-6 text-center">{t(m.loadingTranscript)}</p>
                 : <TranscriptView messages={transcript} />}
 
               <label className="mt-4 block text-sm font-medium" htmlFor={`note-${p.id}`}>
-                เหตุผล / Reason <span className="text-muted-foreground font-normal">— จำเป็นสำหรับทุกกรณีที่ไม่ใช่ &ldquo;ผ่าน&rdquo; / required for anything other than a pass</span>
+                {t(m.reasonLabel)} <span className="text-muted-foreground font-normal">— {t(m.reasonHint)}</span>
               </label>
               <textarea
                 id={`note-${p.id}`}
@@ -169,7 +180,7 @@ export default function PrivacyReviewPage() {
                 onChange={e => setNote(e.target.value)}
                 rows={2}
                 maxLength={2000}
-                placeholder="เช่น พบเลข HN ในรอบที่ 3 / e.g. HN visible in turn 3"
+                placeholder={t(m.reasonPlaceholder)}
                 className="mt-1.5 w-full rounded-lg border bg-background p-2.5 text-sm"
               />
 
@@ -177,7 +188,7 @@ export default function PrivacyReviewPage() {
                 {DECISIONS.map(d => (
                   <Button key={d.key} size="sm" variant={d.variant} disabled={acting || transcript === null || transcriptError}
                           onClick={() => decide(p.id, d.key)}>
-                    <d.icon className="size-4" /> {d.th} <span className="text-[length:max(0.84em,12px)] font-normal">/ {d.en}</span>
+                    <d.icon className="size-4" /> {t(d.label)}
                   </Button>
                 ))}
               </div>

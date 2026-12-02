@@ -658,8 +658,8 @@ Loose ends a successor inherits, most urgent first:
   since #224 / #238, and the `แซ่` clan-surname class is masked verbatim as of
   2026-06-22 — see `rimpl/src/services/pii-filter.js`).
 - **#12b full i18n** — done for the Portal in #550 (`physician-ui/public/js/lang.js`, one language at a time,
-  switch in the profile menu and on the public pages; Booth excluded). The audit-dashboard still has only the
-  *label hierarchy* (`BiLabel`); its turn is #551.
+  switch in the profile menu and on the public pages; Booth excluded) and for the audit-dashboard in #551
+  (`lib/i18n/`, switch in the profile menu). Both read the one device key `clics_lang`.
 - **Per-council usage billing is a branch, not a feature.** `feat/council-billing-thai-caching`
   carries the `council_usage` table + `increment_council_usage`, `council_id` threaded through the
   spend paths, and `GET /admin/council-usage` — but **the migration has never been applied** and the

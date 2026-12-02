@@ -24,7 +24,13 @@ import { apiFetch } from '@/lib/api';
 import { BiLabel } from '@/components/BiLabel';
 import { Skeleton } from '@/components/Skeleton';
 import { fmtTokens } from '@/lib/labels';
+import { ai } from '@/lib/i18n/messages/ai';
+import { lt, useT, type Text } from '@/lib/i18n/use-t';
+import { dateLocale } from '@/lib/i18n/format';
+import { langSnapshot } from '@/lib/i18n/lang';
+import type { Msg } from '@/lib/i18n/types';
 import { type ApiResult, type EvalQueueStatus, type HealthDeep, type UsageSettings, formatApiError } from '@/lib/types';
+import { common } from '@/lib/i18n/messages/common';
 
 type NumericKey =
   | 'standard_limit_tokens' | 'auditor_standard_limit_tokens'
@@ -35,20 +41,17 @@ const CODES_KEY: FieldKey = 'eval_drain_exclude_councils';
 
 // Bounds mirror UsageSettingsSchema in backend/src/routes/superadmin.js. `noCap` fields read 0 as
 // "no ceiling" (usage.js standardTokenLimit), so the current value is shown in words, not as 0.
-const NUMERIC: { key: NumericKey; th: string; en: string; min: number; max: number; noCap?: boolean; note: string }[] = [
-  { key: 'standard_limit_tokens', th: 'เพดานโทเคนต่อแพทย์', en: 'Physician token ceiling', min: 0, max: 50_000_000, noCap: true,
-    note: 'ใช้กับแพทย์ทุกคนที่ไม่มีค่าเฉพาะราย · 0 = ไม่จำกัด / Applies to every physician without a per-user override · 0 = no cap.' },
-  { key: 'auditor_standard_limit_tokens', th: 'เพดานโทเคนต่อผู้ตรวจ', en: 'Auditor token ceiling', min: 0, max: 50_000_000, noCap: true,
-    note: 'พูลผู้ตรวจแยกต่างหาก · 0 = ไม่จำกัด / The separate auditor pool · 0 = no cap.' },
-  { key: 'ple_max_transcript_tokens', th: 'ขนาดบทสนทนาสูงสุด (โทเคน)', en: 'Transcript cap (tokens)', min: 8000, max: 200_000,
-    note: 'บริบทสูงสุดที่ PLE หนึ่งไปถึงได้ก่อนต้องจบเซสชัน (8,000–200,000) / The largest context a PLE may reach before it must end (8,000–200,000).' },
-  { key: 'ple_transcript_warn_pct', th: 'เตือนเมื่อถึง (% ของขนาดสูงสุด)', en: 'Warn at (% of cap)', min: 50, max: 95,
-    note: 'พอร์ทัลแจ้งเตือนแพทย์เมื่อบทสนทนาถึงสัดส่วนนี้ (50–95) / The portal warns the physician at this share of the cap (50–95).' },
-  { key: 'eval_drain_concurrency', th: 'ให้คะแนนพร้อมกันสูงสุด', en: 'Drain concurrency', min: 1, max: 8,
-    note: 'จำนวน PLE ที่ backend นี้ส่งให้โมเดลประเมินพร้อมกัน (1–8) — DGX รับได้ราว 2 / Evaluations this backend keeps in flight at once (1–8); the DGX serves about 2.' },
-  { key: 'eval_p50_seconds', th: 'เวลาให้คะแนนกลาง p50 (วินาที)', en: 'Eval p50 (seconds)', min: 10, max: 1800,
-    note: 'ใช้คำนวณเวลารอโดยประมาณของคิว (10–1800) / Used for the queue’s estimated wait (10–1800).' },
+// The label and the note of each field are ai.capacityField[key] and ai.capacityNote[key].
+const NUMERIC: { key: NumericKey; min: number; max: number; noCap?: boolean }[] = [
+  { key: 'standard_limit_tokens', min: 0, max: 50_000_000, noCap: true },
+  { key: 'auditor_standard_limit_tokens', min: 0, max: 50_000_000, noCap: true },
+  { key: 'ple_max_transcript_tokens', min: 8000, max: 200_000 },
+  { key: 'ple_transcript_warn_pct', min: 50, max: 95 },
+  { key: 'eval_drain_concurrency', min: 1, max: 8 },
+  { key: 'eval_p50_seconds', min: 10, max: 1800 },
 ];
+const m = ai.capacity;
+const shared = ai.confirm;
 
 // Same character class the backend regex accepts; the normalisation matches its upper-case/trim step.
 const CODES_RE = /^[A-Za-z0-9_,\s-]*$/;
@@ -65,16 +68,17 @@ const fmtWait = (s: number | undefined) => {
 
 // self-stretch here and on the input beside it: one shared height. The text-sm input grew past this
 // text-xs button below 1280px, and on touch the 44px floor grows the button past the input.
-function SaveButton({ th, en, busy, disabled, onClick }: { th: string; en: string; busy: boolean; disabled: boolean; onClick: () => void }) {
+function SaveButton({ field, busy, disabled, onClick }: { field: Msg; busy: boolean; disabled: boolean; onClick: () => void }) {
+  const { t } = useT();
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
-      aria-label={`บันทึก ${th} / Save ${en}`}
+      aria-label={t(m.saveAria, { field: t(field) })}
       className="shrink-0 self-stretch rounded-md border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary disabled:opacity-50"
     >
-      {busy ? 'กำลังบันทึก… / Saving…' : 'บันทึก / Save'}
+      {t(busy ? common.ui.saving : common.ui.save)}
     </button>
   );
 }
@@ -86,6 +90,7 @@ function SaveButton({ th, en, busy, disabled, onClick }: { th: string; en: strin
 // aria-busy stays true until the first read settles (success or not), so a reader — or a test — can
 // tell "not read yet" from "read, and there is nothing there".
 function QueueNow() {
+  const { t } = useT();
   // undefined = not read yet, null = the probe was unreachable or had no eval_queue block.
   const [queue, setQueue] = useState<EvalQueueStatus | null | undefined>(undefined);
   const [queueAt, setQueueAt] = useState('');
@@ -104,7 +109,7 @@ function QueueNow() {
     )
     .then((q) => {
       setQueue(q);
-      setQueueAt(new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+      setQueueAt(new Date().toLocaleTimeString(dateLocale(langSnapshot()), { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
     }), []);
   useEffect(() => { void loadQueue(); }, [loadQueue]);
 
@@ -119,35 +124,31 @@ function QueueNow() {
   return (
     <div
       role="group"
-      aria-label="คิวตอนนี้ / Queue now"
+      aria-label={t(m.queueNow)}
       aria-busy={queue === undefined}
       className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t pt-3 text-xs tabular-nums"
     >
-      <span className="font-medium text-foreground"><BiLabel th="คิวตอนนี้" en="Queue now" /></span>
-      <span className="text-muted-foreground">รอคิว / queued <span className="text-foreground">{num(queue?.queued)}</span></span>
-      <span className="text-muted-foreground">กำลังให้คะแนน / scoring <span className="text-foreground">{num(queue?.scoring)}</span></span>
-      <span className="text-muted-foreground">รอนานสุด / oldest wait <span className="text-foreground">{fmtWait(queue?.oldest_wait_s)}</span></span>
+      <span className="font-medium text-foreground"><BiLabel m={m.queueNow} /></span>
+      <span className="text-muted-foreground">{t(m.queued)} <span className="text-foreground">{num(queue?.queued)}</span></span>
+      <span className="text-muted-foreground">{t(m.scoring)} <span className="text-foreground">{num(queue?.scoring)}</span></span>
+      <span className="text-muted-foreground">{t(m.oldestWait)} <span className="text-foreground">{fmtWait(queue?.oldest_wait_s)}</span></span>
       <span className="text-muted-foreground">
-        drain{' '}
+        {t(m.drain)}{' '}
         <span className={running === true ? 'text-ok' : running === false ? 'text-danger' : 'text-foreground'}>
-          {running == null ? '—' : running ? 'ทำงาน / running' : 'หยุด / stopped'}
+          {running == null ? '—' : t(running ? m.running : m.stopped)}
         </span>
       </span>
-      {lastError && <span className="break-all text-danger">ข้อผิดพลาดล่าสุด / last error: {lastError}</span>}
-      {queue === null && <span className="text-muted-foreground">อ่านสถานะคิวไม่ได้ / queue status unavailable</span>}
+      {lastError && <span className="break-all text-danger">{t(m.lastError)} {lastError}</span>}
+      {queue === null && <span className="text-muted-foreground">{t(m.queueUnavailable)}</span>}
       {failedClosed && (
         <p role="alert" className="w-full text-sm font-medium text-danger">
-          ขอบเขตสภาไม่ตรงกับสภาใด — ไม่มีการให้คะแนนเลย ตรวจรหัสสภาในช่องด้านบน
-          {' · '}
-          Council scope matched nothing — no session is being scored. Check the codes above.
+          {t(m.failedClosed)}
           {' ('}<span className="break-all font-mono">{failedClosed}</span>{')'}
         </p>
       )}
       {stuck && !failedClosed && (
         <p role="alert" className="w-full text-sm font-medium text-danger">
-          มีงานจริงค้างคิวเกินเวลาที่กำหนด — ตรวจว่า drain ทำงานอยู่หรือไม่
-          {' · '}
-          Real work has waited past the grace period. Check that the drain is running.
+          {t(m.stuck)}
         </p>
       )}
       <button
@@ -155,17 +156,18 @@ function QueueNow() {
         onClick={() => void loadQueue()}
         className="ml-auto rounded-md border px-2 py-1 text-xs text-foreground hover:bg-secondary"
       >
-        รีเฟรช / Refresh{queueAt && <span className="ml-1 text-muted-foreground">· {queueAt}</span>}
+        {t(m.refresh)}{queueAt && <span className="ml-1 text-muted-foreground">· {queueAt}</span>}
       </button>
     </div>
   );
 }
 
 export function LocalAiCapacityCard({ usage, onChange }: { usage: UsageSettings | null; onChange: (next: UsageSettings) => void }) {
+  const { t, show } = useT();
   const [drafts, setDrafts] = useState<Partial<Record<FieldKey, string>>>({});
   const [saving, setSaving] = useState<FieldKey | null>(null);
   const [savedKey, setSavedKey] = useState<FieldKey | null>(null);
-  const [err, setErr] = useState('');
+  const [err, setErr] = useState<Text>('');
 
   const serverValue = (current: UsageSettings, key: FieldKey): string => {
     const v = current[key];
@@ -182,7 +184,7 @@ export function LocalAiCapacityCard({ usage, onChange }: { usage: UsageSettings 
     let value: number | string;
     if (key === CODES_KEY) {
       if (raw.length > 200 || !CODES_RE.test(raw)) {
-        setErr('รหัสสภาไม่ถูกต้อง — ใช้ A–Z, 0–9, _ หรือ - คั่นด้วยจุลภาค / Invalid council codes — use A–Z, 0–9, _ or -, comma-separated.');
+        setErr(lt(m.codesInvalid));
         return;
       }
       value = normaliseCodes(raw);
@@ -190,7 +192,7 @@ export function LocalAiCapacityCard({ usage, onChange }: { usage: UsageSettings 
       const f = NUMERIC.find((x) => x.key === key)!;
       const n = Number(raw);
       if (raw === '' || !Number.isInteger(n) || n < f.min || n > f.max) {
-        setErr(`${f.th} ต้องเป็นจำนวนเต็ม ${fmtTokens(f.min)}–${fmtTokens(f.max)} / ${f.en} must be a whole number from ${fmtTokens(f.min)} to ${fmtTokens(f.max)}.`);
+        setErr(lt(m.numberInvalid, { field: lt(ai.capacityField[f.key]), min: fmtTokens(f.min), max: fmtTokens(f.max) }));
         return;
       }
       value = n;
@@ -198,7 +200,7 @@ export function LocalAiCapacityCard({ usage, onChange }: { usage: UsageSettings 
     setSaving(key);
     const res = await apiFetch<ApiResult<UsageSettings>>('/admin/usage-settings', { method: 'PATCH', body: JSON.stringify({ [key]: value }) });
     if (!res || res.error) {
-      setErr(formatApiError(res?.error, 'บันทึกไม่สำเร็จ / Could not save.'));
+      setErr(formatApiError(res?.error, lt(shared.saveFailed)));
       setSaving(null);
       return;
     }
@@ -217,14 +219,14 @@ export function LocalAiCapacityCard({ usage, onChange }: { usage: UsageSettings 
         <div className="grid grid-cols-1 gap-4 @min-[640px]:grid-cols-2">
           {NUMERIC.map((f) => {
             const value = current[f.key];
-            const currentText = f.noCap && (value == null || Number(value) <= 0) ? 'ไม่จำกัด / no cap' : fmtTokens(value);
+            const currentText = f.noCap && (value == null || Number(value) <= 0) ? t(m.noCap) : fmtTokens(value);
             const id = `lac-${f.key}`;
             return (
               <div key={f.key} className="rounded-lg border border-border p-3">
-                <label htmlFor={id} className="block text-sm font-medium"><BiLabel th={f.th} en={f.en} /></label>
+                <label htmlFor={id} className="block text-sm font-medium"><BiLabel m={ai.capacityField[f.key]} /></label>
                 <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-                  ปัจจุบัน / Current: <span className="text-foreground">{currentText}</span>
-                  {savedKey === f.key && <span className="ml-2 text-ok">บันทึกแล้ว / Saved</span>}
+                  {t(shared.current)}: <span className="text-foreground">{currentText}</span>
+                  {savedKey === f.key && <span className="ml-2 text-ok">{t(common.ui.saved)}</span>}
                 </p>
                 <div className="mt-2 flex items-center gap-2">
                   <input
@@ -238,9 +240,9 @@ export function LocalAiCapacityCard({ usage, onChange }: { usage: UsageSettings 
                     value={shown(f.key)}
                     onChange={(e) => edit(f.key, e.target.value)}
                   />
-                  <SaveButton th={f.th} en={f.en} busy={saving === f.key} disabled={saving !== null} onClick={() => void save(current, f.key)} />
+                  <SaveButton field={ai.capacityField[f.key]} busy={saving === f.key} disabled={saving !== null} onClick={() => void save(current, f.key)} />
                 </div>
-                <p className="mt-1.5 text-sm text-muted-foreground">{f.note}</p>
+                <p className="mt-1.5 text-sm text-muted-foreground">{t(ai.capacityNote[f.key])}</p>
               </div>
             );
           })}
@@ -248,11 +250,11 @@ export function LocalAiCapacityCard({ usage, onChange }: { usage: UsageSettings 
           {/* Council-code partition — full width, since the explanation is the important part. */}
           <div className="rounded-lg border border-border p-3 @min-[640px]:col-span-2">
             <label htmlFor="lac-eval_drain_exclude_councils" className="block text-sm font-medium">
-              <BiLabel th="สภาที่ยกเว้นจากคิวให้คะแนน (รหัส)" en="Exclude councils from the drain (codes)" />
+              <BiLabel m={m.codesLabel} />
             </label>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              ปัจจุบัน / Current: <span className="font-mono text-foreground">{current.eval_drain_exclude_councils || 'ไม่มี / none'}</span>
-              {savedKey === CODES_KEY && <span className="ml-2 text-ok">บันทึกแล้ว / Saved</span>}
+              {t(shared.current)}: <span className="font-mono text-foreground">{current.eval_drain_exclude_councils || t(m.none)}</span>
+              {savedKey === CODES_KEY && <span className="ml-2 text-ok">{t(common.ui.saved)}</span>}
             </p>
             <div className="mt-2 flex items-center gap-2">
               <input
@@ -261,19 +263,14 @@ export function LocalAiCapacityCard({ usage, onChange }: { usage: UsageSettings 
                 autoCapitalize="characters"
                 spellCheck={false}
                 maxLength={200}
-                placeholder="เช่น SANDBOX / e.g. SANDBOX"
+                placeholder={t(m.codesPlaceholder)}
                 className="w-full min-w-0 flex-1 self-stretch rounded-md border bg-background px-2 py-1.5 font-mono text-sm uppercase"
                 value={shown(CODES_KEY)}
                 onChange={(e) => edit(CODES_KEY, e.target.value)}
               />
-              <SaveButton th="สภาที่ยกเว้น" en="Exclude councils" busy={saving === CODES_KEY} disabled={saving !== null} onClick={() => void save(current, CODES_KEY)} />
+              <SaveButton field={m.codesShort} busy={saving === CODES_KEY} disabled={saving !== null} onClick={() => void save(current, CODES_KEY)} />
             </div>
-            <p className="mt-1.5 text-sm text-muted-foreground">
-              รหัสสภาตัวพิมพ์ใหญ่ คั่นด้วยจุลภาค — นี่คือพาร์ติชันสำหรับ sandbox smoke: backend นี้จะไม่ดึง PLE ของสภาเหล่านี้ไปให้คะแนน
-              ปล่อยให้เครื่องที่รันโมเดลภายในเป็นผู้ให้คะแนนแทน เว้นว่างเพื่อกลับมารวมทุกสภา •
-              Upper-case council codes, comma-separated. This is the sandbox-smoke partition: this backend leaves those councils’
-              queued evaluations alone so a laptop stack scoring on the local model can take them. Clear it to include every council again.
-            </p>
+            <p className="mt-1.5 text-sm text-muted-foreground">{t(m.codesNote)}</p>
           </div>
         </div>
         <QueueNow />
@@ -283,17 +280,13 @@ export function LocalAiCapacityCard({ usage, onChange }: { usage: UsageSettings 
 
   return (
     <section className="space-y-3">
-      <h3 className="font-heading text-xl text-foreground">ความจุ AI ภายใน / Local AI capacity</h3>
+      <h3 className="font-heading text-xl text-foreground">{t(m.heading)}</h3>
       <div className="space-y-4 rounded-xl border p-5">
-        <p className="text-sm text-muted-foreground">
-          เพดานโทเคน ขนาดบทสนทนา และคิวการให้คะแนนของโมเดลในองค์กร — โมเดลภายในคิดราคา $0 จึงใช้โทเคนเป็นหน่วยจำกัดแทนเงิน •
-          Token ceilings, the transcript cap and the scoring queue for the on-prem model. The local model is priced at $0,
-          so tokens — not dollars — are the unit that throttles it.
-        </p>
+        <p className="text-sm text-muted-foreground">{t(m.intro)}</p>
 
         {err && (
           <p role="alert" className="rounded-lg border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-foreground">
-            {err}
+            {show(err)}
           </p>
         )}
 

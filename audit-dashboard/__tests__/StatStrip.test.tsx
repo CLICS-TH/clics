@@ -16,7 +16,7 @@ describe('StatStrip', () => {
     expect(link).toHaveClass('group', 'hover:bg-secondary');
     expect(figure('12')).toHaveClass('text-primary', 'group-hover:text-coral-on-tint');
     // No title given: the bilingual drill-in hint is the default.
-    expect(link).toHaveAttribute('title', expect.stringContaining('Click to explore'));
+    expect(link).toHaveAttribute('title', 'คลิกเพื่อดูรายการในหมวดนี้');
   });
 
   it('a static card is not a link and never tints', () => {

@@ -168,42 +168,42 @@ const DASH_PAGES = [
   // help text that used to be on the overview. Both markers come from fixture data: the unbound-lock note
   // needs evaluator_lock.manifest_bound false, and 64,000 is the fixture's transcript cap, shown as the
   // card's current value.
-  { path: '/admin/settings', role: 'superadmin', expect: ['text:declared before locks were bound', 'text:64,000'] },
+  { path: '/admin/settings', role: 'superadmin', expect: ['text:บันทึกการล็อกนี้ทำก่อนผูกกับ model manifest', 'text:64,000'] },
   // Booth Mode: BoothCard (HA-2026 is the fixture's event code) and the leaderboard, from the standings
   // fixture: a four-digit tag, a padded one, and a raw composite.
-  { path: '/admin/booth', role: 'superadmin', expect: ['text:HA-2026', 'text:หมายเลขผู้เข้าร่วม 1207', 'text:Participant #042', 'text:63.8'] },
+  { path: '/admin/booth', role: 'superadmin', expect: ['text:HA-2026', 'text:หมายเลขผู้เข้าร่วม 1207', 'text:หมายเลขผู้เข้าร่วม 042', 'text:63.8'] },
   // The integrity queue. Its severity badges paint text on a TINT (`bg-primary/12`,
   // `bg-destructive/10`), which is where --link and --destructive both fail as text and where
   // --coral-on-tint / --danger exist — so it is exactly the kind of page this gate is for. It had no
   // fixture and no markers until 2026-10-16, so all 8 renders measured "No sessions are flagged".
   // PLE-301 carries every signal's explanatory note and the paste-genre disclaimer, for PROSE.
   { path: '/admin/integrity', role: 'superadmin',
-    expect: ['text:PLE-302', 'sel:[data-slot=badge]', 'text:PLE-301', 'text:Raw counts, not a conclusion'] },
+    expect: ['text:PLE-302', 'sel:[data-slot=badge]', 'text:PLE-301', 'text:ตัวเลขดิบ ไม่ใช่ข้อสรุป'] },
   // ---- added 2026-10-16: pages a 26-route render pass found failing that this gate never opened.
   // ThreeWayIcc renders only for analyst/ethics/superadmin (the blinding guard), so it needs the role.
   // Its small-sample note and contract-rate figure were raw-palette amber; they are tokens now.
   // Markers here render only WITH data: the candidate's model_version comes from the three-way fixture
   // alone ("Three-way agreement", the frame heading, also renders on the panel's error state).
-  { path: '/analyst', role: 'analyst', expect: ['text:deepseek-v3.1-local@2026-09', 'text:Small shared sample'] },
+  { path: '/analyst', role: 'analyst', expect: ['text:deepseek-v3.1-local@2026-09', 'text:ชุดข้อมูลร่วมยังเล็ก'] },
   { path: '/admin/icc', role: 'superadmin', expect: ['text:deepseek-v3.1-local@2026-09', 'text:0.710'] },
   // DomainScorer, both halves: the unscored form ("ยังไม่ให้คะแนน" per domain) and the submitted one
   // (the comment prompt at an extreme level, the AI reveal, both radars and the AI discussion).
   { path: `/auditor/ples/${AUDITOR_PLE_OPEN}`, expect: ['text:ยังไม่ให้คะแนน', 'text:ผู้ป่วยกังวลเรื่องภาระค่าใช้จ่าย'] },
   { path: `/auditor/ples/${AUDITOR_PLE_REVEALED}`,
-    expect: ['text:A comment is expected at this level', 'sel:.recharts-legend-item-text'] },
+    expect: ['text:ควรบันทึกเหตุผลสำหรับคะแนนนี้', 'sel:.recharts-legend-item-text'] },
   { path: '/admin/lpdp/p1', role: 'superadmin', expect: ['sel:.recharts-line'] },
   { path: '/admin/flagged', role: 'superadmin', expect: ['text:C5:'] },
   // No Supabase in the audit build, so /reset renders its "not configured" error at once — the same
   // red text the expired-link state uses.
-  { path: '/reset', expect: ['text:Password reset is not configured'] },
+  { path: '/reset', expect: ['text:การตั้งรหัสผ่านยังไม่ถูกตั้งค่าในระบบนี้'] },
   // The dashboard's longest help text, for PROSE: readiness's drift explanations, and the Model Lock
   // form's hints with a lock in force (so the re-lock warning and its typed confirmation render too).
   // Data-only markers: the evaluator-scope drift block needs the fixture's evaluator_drift_keys, the
   // re-lock confirmation needs a lock in force, and the model version is the fixture's candidate.
   { path: '/admin/ai-readiness', role: 'superadmin',
-    expect: ['text:These belong to the scoring instrument', 'text:EVAL_MAX_TOKENS', 'text:Expected while production runs'] },
+    expect: ['text:ค่าเหล่านี้เป็นส่วนของเครื่องมือวัด', 'text:EVAL_MAX_TOKENS', 'text:คาดว่าจะต่างขณะ production ใช้ Claude ทุกงาน'] },
   { path: '/admin/evaluator-lock', role: 'superadmin',
-    expect: ['sel:#lock-relock-confirm', 'text:CCME_LLM_v8.0+qwen-2.5-72b', 'text:Expected while production runs'] },
+    expect: ['sel:#lock-relock-confirm', 'text:CCME_LLM_v8.0+qwen-2.5-72b', 'text:คาดว่าจะต่างขณะ production ใช้ Claude ทุกงาน'] },
 ];
 
 // ---- the in-page collector -------------------------------------------------------------------

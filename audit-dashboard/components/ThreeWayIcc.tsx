@@ -19,10 +19,15 @@ import { getUser } from '@/lib/auth';
 import { DOMAIN_KEYS, DOMAIN_LABELS } from '@/lib/labels';
 import { PIS7_RUBRIC } from '@/lib/pis7-rubric';
 import { Skeleton } from '@/components/Skeleton';
+import { useT } from '@/lib/i18n/use-t';
+import { oversight } from '@/lib/i18n/messages/oversight';
+import type { Msg } from '@/lib/i18n/types';
+import { iccInterpretation, verdictWhy } from '@/lib/server-text';
 import type { IccStat, IccVerdict, ThreeWayArm, ThreeWayIccData } from '@/lib/types';
 
 // Mirrors the backend route guard. Anything else (auditor, admin, physician) gets nothing.
 const OVERSIGHT_ROLES = ['analyst', 'ethics', 'superadmin'];
+const m = oversight.threeWay;
 
 // The signed-in role, read during RENDER (not from an effect — see the set-state-in-effect gate) via
 // useSyncExternalStore: it never changes within a mounted page, so the store never notifies, and the
@@ -40,12 +45,17 @@ const CONTRACT_OK = 0.99;
 const CONTRACT_WARN = 0.95;
 
 // Thai has no inter-word spaces, so the browser's dictionary line-breaker is free to split a
-// compound term — it renders "ผู้ตรวจสอบ" as "ผู้ตรวจ / สอบ" in a narrow card, which reads as two
-// different words. NoBreak keeps a term whole. Only short terms go in here (< ~140px at 14px), so it
-// can never be the thing that overflows the narrowest container.
+// compound term: it rendered the Thai for "auditor" as two words in a narrow card. NoBreak keeps a
+// term whole. Only short terms go in here (< ~140px at 14px), so it can never be the thing that
+// overflows the narrowest container.
 const NoBreak = ({ children }: { children: React.ReactNode }) => (
   <span className="whitespace-nowrap">{children}</span>
 );
+// A dictionary string with its <nb>term</nb> marks drawn as NoBreak (the Thai sides use them).
+function rich(s: string): React.ReactNode {
+  const parts = s.split(/<nb>(.*?)<\/nb>/);
+  return parts.length === 1 ? s : parts.map((p, i) => (i % 2 ? <NoBreak key={i}>{p}</NoBreak> : p));
+}
 
 const fmt = (v: number | null | undefined, d = 3) =>
   v == null || !Number.isFinite(v) ? '—' : v.toFixed(d);
@@ -120,6 +130,7 @@ function GateBar({ stat }: { stat: IccStat }) {
 // says nobody knows yet. Colouring them the same way would present the absence of evidence as
 // evidence against — and early in a study, `insufficient` is the honest answer almost every time.
 function VerdictBadge({ verdict }: { verdict: IccVerdict | null | undefined }) {
+  const { t } = useT();
   if (!verdict) return null;
   const { state, threshold, why } = verdict;
   const look =
@@ -127,52 +138,50 @@ function VerdictBadge({ verdict }: { verdict: IccVerdict | null | undefined }) {
     : state === 'fail' ? 'border-danger/40 text-danger'
     : 'border-border text-muted-foreground';   // deliberately neutral: no verdict has been reached
   const label =
-    state === 'pass' ? `ผ่านเกณฑ์ ≥ ${threshold} / Meets ≥ ${threshold}`
-    : state === 'fail' ? `ไม่ผ่านเกณฑ์ ≥ ${threshold} / Below ≥ ${threshold}`
-    : `ยังตัดสินไม่ได้ / Not yet decidable`;
+    state === 'pass' ? t(m.meets, { threshold })
+    : state === 'fail' ? t(m.below, { threshold })
+    : t(m.undecided);
   return (
     <p className={`mt-2 rounded-lg border px-3 py-2 text-sm ${look}`}>
       <span className="font-semibold">{label}</span>
-      <span className="mt-0.5 block text-muted-foreground">{why}</span>
+      <span className="mt-0.5 block text-muted-foreground">{t(verdictWhy(why).msg, verdictWhy(why).vars)}</span>
     </p>
   );
 }
 
 function ArmCard({
   arm,
-  th,
-  en,
+  title,
   accent,
   commonN,
 }: {
   arm: ThreeWayArm | null | undefined;
-  th: React.ReactNode;
-  en: string;
+  title: Msg;
   accent: string;
   commonN: number | null;
 }) {
+  const { t } = useT();
   const s = arm?.overall ?? null;
   const n = arm?.n ?? s?.n ?? 0;
   return (
     <div className="rounded-xl border border-l-4 p-5" style={{ borderLeftColor: accent }}>
-      <h3 className="leading-snug font-semibold break-words">{th}</h3>
-      <p className="mt-0.5 text-xs break-words text-muted-foreground">{en}</p>
+      <h3 className="leading-snug font-semibold break-words">{rich(t(title))}</h3>
       <p className={`mt-3 text-3xl font-bold tabular-nums sm:text-4xl ${gateClass(s?.icc)}`}>
         {fmt(s?.icc)}
       </p>
       <p className="mt-1 text-sm tabular-nums text-muted-foreground">
-        95% CI [{fmt(s?.lower)}, {fmt(s?.upper)}] · n = {n}
+        {t(m.ciN, { lower: fmt(s?.lower), upper: fmt(s?.upper), n })}
       </p>
       <span
         className={`mt-2 inline-block rounded-full px-3 py-1 text-xs font-semibold ${bandClass(s?.icc)}`}
       >
-        {s?.interpretation ?? 'ยังไม่มีข้อมูล / No data yet'}
+        {s?.interpretation ? t(iccInterpretation(s.interpretation).msg) : t(m.noData)}
       </span>
       <GateBar stat={s} />
       <VerdictBadge verdict={arm?.verdict} />
       {commonN != null && commonN > 0 && n !== commonN && (
         <p className="mt-2 text-sm text-muted-foreground">
-          คำนวณจาก {n} PLE จากชุดร่วม {commonN} PLE / computed on {n} of the {commonN} shared PLEs.
+          {t(m.computedOn, { n, common: commonN })}
         </p>
       )}
     </div>
@@ -182,22 +191,20 @@ function ArmCard({
 // A coverage denominator. `tone` only recolours the figure; the label always says what it counts.
 function CoverageTile({
   value,
-  th,
-  en,
+  label,
   tone = 'text-foreground',
   emphasis = false,
 }: {
   value: string | number;
-  th: React.ReactNode;
-  en: string;
+  label: Msg;
   tone?: string;
   emphasis?: boolean;
 }) {
+  const { t } = useT();
   return (
     <div className={`rounded-xl border p-4 ${emphasis ? 'border-primary/40 bg-secondary' : ''}`}>
       <p className={`text-2xl font-bold tabular-nums ${tone}`}>{value}</p>
-      <p className="mt-1 text-sm leading-snug break-words">{th}</p>
-      <p className="text-xs text-muted-foreground break-words">{en}</p>
+      <p className="mt-1 text-sm leading-snug break-words">{rich(t(label))}</p>
     </div>
   );
 }
@@ -221,14 +228,12 @@ function DomainCell({ stat, neutral = false }: { stat: IccStat; neutral?: boolea
 
 // Shared frame so every state (loading / unavailable / ready) reads as the same panel.
 function Frame({ children }: { children: React.ReactNode }) {
+  const { t } = useT();
   return (
     <section className="space-y-5 rounded-xl border p-5">
       <div>
-        <h2 className="text-lg font-semibold">เปรียบเทียบความสอดคล้องสามทาง / Three-way agreement</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          ICC(2,1) ระหว่างผู้ให้คะแนนสองรายต่อหนึ่งคู่ · Claude, <NoBreak>โมเดลผู้ท้าชิงภายในองค์กร</NoBreak> และ
-          <NoBreak>ผู้ตรวจสอบที่เป็นมนุษย์</NoBreak>
-        </p>
+        <h2 className="text-lg font-semibold">{t(m.title)}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">{rich(t(m.intro))}</p>
       </div>
       {children}
     </section>
@@ -238,6 +243,7 @@ function Frame({ children }: { children: React.ReactNode }) {
 export function ThreeWayIcc({ includeTest = false }: { includeTest?: boolean }) {
   // Client-side half of the blinding guard (the API route enforces the real one).
   const role = useSyncExternalStore(neverChanges, readRole, serverRole);
+  const { t, lang } = useT();
   const permitted = !!role && OVERSIGHT_ROLES.includes(role);
   const [data, setData] = useState<ThreeWayIccData | null>(null);
   const [failed, setFailed] = useState(false);
@@ -265,9 +271,7 @@ export function ThreeWayIcc({ includeTest = false }: { includeTest?: boolean }) 
   if (failed)
     return (
       <Frame>
-        <p className="text-sm text-muted-foreground">
-          โหลดข้อมูลเปรียบเทียบไม่สำเร็จ กรุณาลองใหม่ / Could not load the comparison. Please try again.
-        </p>
+        <p className="text-sm text-muted-foreground">{t(m.loadFailed)}</p>
       </Frame>
     );
   if (!data?.shadow) return <Skeleton className="h-64 w-full" />;
@@ -286,16 +290,11 @@ export function ThreeWayIcc({ includeTest = false }: { includeTest?: boolean }) 
     return (
       <Frame>
         <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-5">
-          <p className="text-sm font-medium">โมเดลผู้ท้าชิงยังให้คะแนนไม่สำเร็จเลยสักครั้ง</p>
+          <p className="text-sm font-medium">{t(m.failedTitle)}</p>
           <p className="mt-2 text-4xl font-semibold tabular-nums text-destructive">0%</p>
-          <p className="mt-1 text-sm">
-            <NoBreak>โมเดลภายในองค์กร</NoBreak>พยายามให้คะแนน {attempts} ครั้ง และ
-            <NoBreak>ไม่สำเร็จ</NoBreak> {failed} ครั้ง จึงยังไม่มีคะแนนที่ใช้เปรียบเทียบได้
-          </p>
+          <p className="mt-1 text-sm">{rich(t(m.failedBody, { attempts, failed }))}</p>
           <p className="mt-2 text-sm text-muted-foreground">
-            This is not missing data — the candidate model attempted {attempts} evaluation
-            {attempts === 1 ? '' : 's'} and produced a valid PIS-7 score set {'0'} times. A model that cannot hold
-            the scoring contract cannot be accepted regardless of how it would have scored.
+            {t(attempts === 1 ? m.failedCaveatOne : m.failedCaveat, { attempts })}
           </p>
         </div>
       </Frame>
@@ -308,19 +307,11 @@ export function ThreeWayIcc({ includeTest = false }: { includeTest?: boolean }) 
     return (
       <Frame>
         <div className="rounded-xl border border-dashed bg-muted/40 p-5">
-          <p className="text-sm font-medium">ยังไม่มีการเก็บคะแนนจากโมเดลผู้ท้าชิง</p>
-          <p className="mt-1 text-sm">
-            <NoBreak>โมเดลภายในองค์กร</NoBreak>ยังไม่เริ่มให้คะแนนคู่ขนาน จึงมีเพียงคู่ Claude เทียบ
-            <NoBreak>ผู้ตรวจสอบ</NoBreak>เท่านั้น เมื่อเริ่มเก็บแล้ว อีกสองคู่จะปรากฏที่นี่โดยอัตโนมัติ
-          </p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            The on-prem candidate model is not collecting scores yet, so only the Claude-vs-auditor arm exists. The
-            other two arms appear here automatically once shadow scoring starts.
-          </p>
+          <p className="text-sm font-medium">{t(m.idleTitle)}</p>
+          <p className="mt-1 text-sm">{rich(t(m.idleBody))}</p>
           {cov && (
             <p className="mt-3 text-sm tabular-nums text-muted-foreground">
-              PLE ที่มีคะแนน<NoBreak>ผู้ตรวจสอบ</NoBreak> {cov.ples_with_human} · Claude {cov.ples_with_ai} ·{' '}
-              <NoBreak>โมเดลภายในองค์กร</NoBreak> {cov.ples_with_shadow}
+              {rich(t(m.idleCoverage, { human: cov.ples_with_human, ai: cov.ples_with_ai, shadow: cov.ples_with_shadow }))}
             </p>
           )}
         </div>
@@ -345,16 +336,11 @@ export function ThreeWayIcc({ includeTest = false }: { includeTest?: boolean }) 
     <Frame>
       {/* The reference standard, stated before any number is read. */}
       <div className="rounded-xl border border-primary/40 bg-secondary p-4">
-        <p className="text-sm font-semibold">
-          <NoBreak>ผู้ตรวจสอบที่เป็นมนุษย์</NoBreak> คือ<NoBreak>มาตรฐานอ้างอิง</NoBreak> — Claude ไม่ใช่
-        </p>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Human auditors are the reference standard; Claude is not. เกณฑ์ผ่านคือ ICC ≥ {GATE} เฉพาะสองคู่ที่เทียบกับ
-          <NoBreak>ผู้ตรวจสอบ</NoBreak> / the ICC ≥ {GATE} gate applies only to the two vs-auditor arms.
-        </p>
+        <p className="text-sm font-semibold">{rich(t(m.reference))}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{rich(t(m.gateScope, { gate: GATE }))}</p>
         {(shadow.provider || shadow.model_version) && (
           <p className="mt-2 font-mono text-xs break-all text-muted-foreground">
-            candidate: {shadow.provider ?? '—'} · {shadow.model_version ?? '—'}
+            {t(m.candidate)} <span data-content>{shadow.provider ?? '—'} · {shadow.model_version ?? '—'}</span>
           </p>
         )}
       </div>
@@ -363,22 +349,13 @@ export function ThreeWayIcc({ includeTest = false }: { includeTest?: boolean }) 
           contract-failure rate carry the same weight as the point estimates. */}
       {cov && (
         <div>
-          <h3 className="mb-2 text-base font-semibold">ความครอบคลุมของข้อมูล / Coverage</h3>
+          <h3 className="mb-2 text-base font-semibold">{t(m.coverage)}</h3>
           {/* One column at 320px: the Thai labels are unspaced runs and a 2-up grid crushes them. */}
           <div className="grid grid-cols-1 gap-3 @min-[420px]:grid-cols-2 @min-[720px]:grid-cols-4">
-            <CoverageTile
-              emphasis
-              value={cov.ples_all_three}
-              th="ครบทั้งสามคะแนน"
-              en="Scored by all three — the shared set every arm below uses"
-            />
-            <CoverageTile value={cov.ples_with_human} th={<NoBreak>มีคะแนนผู้ตรวจสอบ</NoBreak>} en="With auditor scores" />
-            <CoverageTile value={cov.ples_with_ai} th="มีคะแนน Claude" en="With Claude scores" />
-            <CoverageTile
-              value={cov.ples_with_shadow}
-              th="มีคะแนนโมเดลภายใน"
-              en="With on-prem candidate scores"
-            />
+            <CoverageTile emphasis value={cov.ples_all_three} label={m.covAllThree} />
+            <CoverageTile value={cov.ples_with_human} label={m.covHuman} />
+            <CoverageTile value={cov.ples_with_ai} label={m.covAi} />
+            <CoverageTile value={cov.ples_with_shadow} label={m.covShadow} />
           </div>
 
           {/* The contract-failure rate is a first-class result, not a footnote: a candidate that
@@ -386,64 +363,36 @@ export function ThreeWayIcc({ includeTest = false }: { includeTest?: boolean }) 
           <div className="mt-3 rounded-xl border p-4">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <span className={`text-2xl font-bold tabular-nums ${rateTone}`}>{pct(rate)}</span>
-              <span className="text-sm font-medium break-words">
-                <NoBreak>อัตราการออกคะแนนสำเร็จ</NoBreak>ของ<NoBreak>โมเดลผู้ท้าชิง</NoBreak> / Candidate valid-score
-                rate
-              </span>
+              <span className="text-sm font-medium break-words">{rich(t(m.validRate))}</span>
             </div>
             <p className="mt-1 text-sm break-words text-muted-foreground">
-              ล้มเหลว {cov.shadow_failed} ครั้ง — รอบที่ล้มเหลวไม่มีคะแนนจึงไม่ถูกนำไปคำนวณ ICC แต่ถือเป็นผลลัพธ์สำคัญในตัวเอง /
-              {' '}
-              {cov.shadow_failed} failed run(s). They carry no scores, so they are excluded from every ICC — but the rate
-              itself is a result: a model that cannot produce a valid score set is disqualified however high its ICC.
+              {t(m.failedRuns, { failed: cov.shadow_failed })}
             </p>
           </div>
           {commonN != null && commonN > 0 && commonN < SMALL_SAMPLE && (
             <p className="mt-3 rounded-lg bg-notice-bg px-3 py-2 text-sm text-notice-text">
-              ชุดข้อมูลร่วมยังเล็ก ({commonN} PLE) ค่า ICC และช่วงความเชื่อมั่นยังไม่เสถียร / Small shared sample — these ICCs
-              and their intervals are unstable.
+              {t(m.smallSample, { n: commonN })}
             </p>
           )}
           {commonN === 0 && (
-            <p className="mt-3 text-sm text-muted-foreground">
-              ยังไม่มี PLE ที่มีคะแนนครบทั้งสามแหล่ง จึงยังเปรียบเทียบไม่ได้ / No PLE yet carries all three scores, so no arm
-              is comparable.
-            </p>
+            <p className="mt-3 text-sm text-muted-foreground">{t(m.noneShared)}</p>
           )}
         </div>
       )}
 
       {/* The two arms that matter — measured against the human reference standard. */}
       <div>
-        <h3 className="mb-2 text-base font-semibold">
-          เทียบกับ<NoBreak>ผู้ตรวจสอบ</NoBreak> (<NoBreak>มาตรฐานอ้างอิง</NoBreak>) / Measured against the human auditor
-        </h3>
+        <h3 className="mb-2 text-base font-semibold">{rich(t(m.vsAuditor))}</h3>
         <div className="grid grid-cols-1 gap-4 @min-[640px]:grid-cols-2">
-          <ArmCard
-            arm={arms.ai_vs_human}
-            th={<>Claude เทียบ<NoBreak>ผู้ตรวจสอบ</NoBreak></>}
-            en="Claude vs human auditor — the evaluator in production today"
-            accent="var(--chart-ai)"
-            commonN={commonN}
-          />
-          <ArmCard
-            arm={arms.shadow_vs_human}
-            th={
-              <>
-                <NoBreak>โมเดลภายในองค์กร</NoBreak> เทียบ<NoBreak>ผู้ตรวจสอบ</NoBreak>
-              </>
-            }
-            en="On-prem candidate vs human auditor — the acceptance test for moving on-premise"
-            accent="var(--chart-peer)"
-            commonN={commonN}
-          />
+          <ArmCard arm={arms.ai_vs_human} title={m.armAi} accent="var(--chart-ai)" commonN={commonN} />
+          <ArmCard arm={arms.shadow_vs_human} title={m.armShadow} accent="var(--chart-peer)" commonN={commonN} />
         </div>
       </div>
 
       {/* Subordinate by design: no gate colouring, no gate bar, smaller figure. */}
       <div>
         <h3 className="mb-2 text-base font-semibold text-muted-foreground">
-          สัญญาณรอง / Secondary signal — model vs model
+          {t(m.secondaryTitle)}
         </h3>
         <div className="rounded-xl border border-dashed bg-muted/40 p-4">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -451,19 +400,11 @@ export function ThreeWayIcc({ includeTest = false }: { includeTest?: boolean }) 
               {fmt(secondary?.overall?.icc)}
             </span>
             <span className="text-sm tabular-nums text-muted-foreground">
-              95% CI [{fmt(secondary?.overall?.lower)}, {fmt(secondary?.overall?.upper)}] · n = {secondaryN}
+              {t(m.ciN, { lower: fmt(secondary?.overall?.lower), upper: fmt(secondary?.overall?.upper), n: secondaryN })}
             </span>
           </div>
-          <p className="mt-1 text-sm font-medium">
-            Claude เทียบ<NoBreak>โมเดลภายในองค์กร</NoBreak> / Claude vs on-prem candidate
-          </p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            ค่านี้บอกได้แค่ว่าสองโมเดลให้คะแนนคล้ายกัน อาจผิดเหมือน ๆ กันก็ได้ ไม่ใช่หลักฐานความถูกต้อง ใช้ได้เพียงเพื่อ
-            คัดโมเดลที่ไม่ผ่านออกก่อน ไม่ใช่เพื่อรับรอง /
-            agreement here proves only that the two models are similar — possibly similarly wrong. It is a SCREENING
-            signal: it can reject a candidate before any human effort is spent, and it can never accept one. Only the
-            vs-auditor arm above can do that.
-          </p>
+          <p className="mt-1 text-sm font-medium">{rich(t(m.secondaryArm))}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{rich(t(m.secondaryCaveat))}</p>
           {/* Its own threshold, and deliberately a different one. Showing it beside the vs-auditor
               verdicts is what stops a reader treating a strong model-vs-model number as acceptance. */}
           <VerdictBadge verdict={secondary?.verdict} />
@@ -472,25 +413,23 @@ export function ThreeWayIcc({ includeTest = false }: { includeTest?: boolean }) 
 
       {/* Per-domain: wide by nature, so it scrolls inside its own container instead of the page. */}
       <div>
-        <h3 className="mb-2 text-base font-semibold">รายโดเมน PIS-7 / Per-domain (ICC · 95% CI)</h3>
+        <h3 className="mb-2 text-base font-semibold">{t(m.perDomainTitle)}</h3>
         <div className="overflow-x-auto rounded-xl border">
           <table className="w-full min-w-[560px] text-sm">
-            <caption className="sr-only">
-              ICC per PIS-7 domain for each of the three comparison arms, with 95% confidence intervals
-            </caption>
+            <caption className="sr-only">{t(m.caption)}</caption>
             <thead className="bg-secondary text-left">
               <tr>
                 <th scope="col" className="px-3 py-2 font-medium">
-                  โดเมน / Domain
+                  {t(m.colDomain)}
                 </th>
                 <th scope="col" className="px-3 py-2 font-medium">
-                  Claude vs <NoBreak>ผู้ตรวจสอบ</NoBreak>
+                  {rich(t(m.colAiHuman))}
                 </th>
                 <th scope="col" className="px-3 py-2 font-medium">
-                  <NoBreak>ภายในองค์กร</NoBreak> vs <NoBreak>ผู้ตรวจสอบ</NoBreak>
+                  {rich(t(m.colShadowHuman))}
                 </th>
                 <th scope="col" className="px-3 py-2 font-medium text-muted-foreground">
-                  Claude vs <NoBreak>ภายในองค์กร</NoBreak> (รอง)
+                  {rich(t(m.colAiShadow))}
                 </th>
               </tr>
             </thead>
@@ -500,9 +439,7 @@ export function ThreeWayIcc({ includeTest = false }: { includeTest?: boolean }) 
                   <th
                     scope="row"
                     className="px-3 py-2 text-left font-medium whitespace-nowrap"
-                    title={
-                      PIS7_RUBRIC[i] ? `${PIS7_RUBRIC[i].th} / ${PIS7_RUBRIC[i].en}` : undefined
-                    }
+                    title={PIS7_RUBRIC[i]?.[lang]}
                   >
                     {DOMAIN_LABELS[i]}
                   </th>
@@ -514,10 +451,7 @@ export function ThreeWayIcc({ includeTest = false }: { includeTest?: boolean }) 
             </tbody>
           </table>
         </div>
-        <p className="mt-2 text-sm text-muted-foreground">
-          สีเขียว = ผ่านเกณฑ์ ICC ≥ {GATE}, สีแดง = ยังไม่ผ่าน; คอลัมน์สุดท้ายเป็นสัญญาณรองจึงไม่ตัดสินด้วยเกณฑ์นี้ / green =
-          meets the ICC ≥ {GATE} gate, red = does not; the last column is a secondary signal and is not judged against it.
-        </p>
+        <p className="mt-2 text-sm text-muted-foreground">{t(m.legend, { gate: GATE })}</p>
       </div>
     </Frame>
   );

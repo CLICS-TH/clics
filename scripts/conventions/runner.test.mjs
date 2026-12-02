@@ -182,8 +182,9 @@ const SELECTOR_PROBE = `async ({ dashboard }) => {
 async function dashboardCheckCopy(probe = SELECTOR_PROBE) {
   const dir = await mkdtemp(join(tmpdir(), 'conventions-checks-'));
   const lib = new URL('./lib/', import.meta.url).href;
+  const fixtures = new URL('./fixtures/', import.meta.url).href;
   for (const f of (await readdir(CHECKS_DIR)).filter((n) => n.endsWith('.mjs'))) {
-    await writeFile(join(dir, f), (await readFile(join(CHECKS_DIR, f), 'utf8')).replaceAll("'../lib/", `'${lib}`));
+    await writeFile(join(dir, f), (await readFile(join(CHECKS_DIR, f), 'utf8')).replaceAll("'../lib/", `'${lib}`).replaceAll("'../fixtures/", `'${fixtures}`));
   }
   const shell = await readFile(join(dir, 'dashboard-shell.mjs'), 'utf8');
   // The probe replaces whatever the file holds for that key (PENDING or the real check, since #549): the file's
@@ -291,4 +292,188 @@ test('a dashboard check fails on a selector the page lacks', { skip: dashSkip },
   const r = await runDashboardCheck('#conventions-selftest-absent');
   assert.equal(r.code, 1, r.stdout);
   assert.match(r.stdout, /FAIL dashboard-shell\/sidebar: #conventions-selftest-absent is not on the signed-in \/home/);
+});
+
+// ---- #559: a request still in flight when its context closes does not end the run ----
+// The dashboard checks close a context mid-check, and the runner closes every context after a check. The real
+// runner and lib/dashboard.mjs run here against a stand-in page, so this needs no built dashboard: the stub API
+// holds one request, the check closes the context, and the stub then answers into it. Kept apart from the
+// helpers above (its own copy of the check files), so it sits beside #558's tests of the same shape.
+async function runProbeOnStandIn(probe) {
+  const { createServer } = await import('node:http');
+  const standIn = createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<!doctype html><title>stand-in</title><p>stand-in</p>'); });
+  await new Promise((r) => standIn.listen(0, '127.0.0.1', r));
+  const dir = await mkdtemp(join(tmpdir(), 'conventions-standin-'));
+  const lib = new URL('./lib/', import.meta.url).href;
+  const fixtures = new URL('./fixtures/', import.meta.url).href;
+  for (const f of (await readdir(CHECKS_DIR)).filter((n) => n.endsWith('.mjs'))) {
+    await writeFile(join(dir, f), (await readFile(join(CHECKS_DIR, f), 'utf8')).replaceAll("'../lib/", `'${lib}`).replaceAll("'../fixtures/", `'${fixtures}`));
+  }
+  const shell = await readFile(join(dir, 'dashboard-shell.mjs'), 'utf8');
+  const active = shell.replace('export default {', 'const fileChecks = {') + `\nexport default { ...fileChecks, 'dashboard-shell/sidebar': ${probe} };\n`;
+  assert.notEqual(active, shell);
+  await writeFile(join(dir, 'dashboard-shell.mjs'), active);
+  const line = original.split('\n').find((l) => l.includes('`dashboard-shell/sidebar`'));
+  const checklist = join(dir, 'checklist.md');
+  await writeFile(checklist, original.replace(line, line.replace(/pending #\d+/, 'active')));
+  try {
+    const { stdout } = await promisify(execFile)(process.execPath, [RUN, '--checklist', checklist, '--checks', dir, '--only', 'dashboard-shell/sidebar'], { env: { ...process.env, DASH_URL: `http://127.0.0.1:${standIn.address().port}/audit` }, timeout: 90000 });
+    return { code: 0, stdout };
+  } catch (e) {
+    return { code: e.code, stdout: `${e.stdout}${e.stderr}` };
+  } finally {
+    standIn.close();
+  }
+}
+
+test('#559: a dashboard request still in flight when its context closes does not end the run', async () => {
+  const probe = `async ({ dashboard }) => {
+    let held;
+    const asked = new Promise((r) => { held = r; });
+    dashboard.setApi(async (req, res) => {
+      held();
+      await new Promise((r) => setTimeout(r, 600));
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end('{}');
+    });
+    const page = await dashboard.open('/home');
+    await page.evaluate(() => { fetch('/api/held').catch(() => {}); });
+    await asked;
+    await page.context().close();
+    await new Promise((r) => setTimeout(r, 1500));
+  }`;
+  const r = await runProbeOnStandIn(probe);
+  assert.doesNotMatch(r.stdout, /route\.(fetch|fulfill|abort|continue)|has been (disposed|closed)/, r.stdout);
+  assert.equal(r.code, 0, r.stdout);
+  assert.match(r.stdout, /PASS dashboard-shell\/sidebar/);
+  assert.match(r.stdout, /1\/1 active checks passed/);
+});
+
+// Any other route-handler failure still ends the run: the stub drops the connection, so the handler in
+// lib/dashboard.mjs fails with a connection error while its context is open. The runner closes that context
+// right after the check, and the close must not excuse the failure.
+test('#559: a dashboard route handler that fails for another reason still ends the run', async () => {
+  const probe = `async ({ dashboard }) => {
+    let held;
+    const asked = new Promise((r) => { held = r; });
+    dashboard.setApi((req) => { req.socket.destroy(); held(); });
+    const page = await dashboard.open('/home');
+    await page.evaluate(() => { fetch('/api/dropped').catch(() => {}); });
+    await asked;
+    await new Promise((r) => setTimeout(r, 300));
+  }`;
+  const r = await runProbeOnStandIn(probe);
+  assert.notEqual(r.code, 0, r.stdout);
+  assert.match(r.stdout, /route\.fetch: .*(socket hang up|ECONNRESET)/, r.stdout);
+  assert.doesNotMatch(r.stdout, /PASS dashboard-shell\/sidebar/, r.stdout);
+});
+
+// ---- #559: the dashboard language scan fails on what it is there to catch ----
+// checks/dashboard-language.mjs scanPage, run on a small page: each control holds the pattern (the scan names
+// it) and the same page without it (the scan is silent). Thai mode: the stackings the dashboard drew before it
+// showed one language at a time (master's BiLabel and DomainScorer). English mode: Thai in a select, chosen or not.
+async function scanOf(mode, html, prepare, arg) {
+  const { scanPage, thaiRange } = await import('./checks/dashboard-language.mjs');
+  const page = await browser.newPage();
+  try {
+    await page.setContent(`<!doctype html><body>${html}</body>`);
+    if (prepare) await page.evaluate(prepare, arg);
+    return await page.evaluate(([fn, mode, range]) => new Function(`return (${fn})`)()(mode, range), [scanPage.toString(), mode, thaiRange()]);
+  } finally {
+    await page.close();
+  }
+}
+
+test('#559 Thai scan: the old BiLabel, Thai then English in a child span, is a stacked pair', async () => {
+  const stacked = await scanOf('th', '<a href="#"><span>ผู้ใช้งาน<span class="ml-1">Users</span></span></a>');
+  assert.equal(stacked.length, 1, JSON.stringify(stacked));
+  assert.match(stacked[0], /ผู้ใช้งาน.*Users/);
+  assert.deepEqual(await scanOf('th', '<a href="#"><span>ผู้ใช้งาน</span></a>'), []);
+  // A Thai label that introduces a stored or technical value is not a pair.
+  assert.deepEqual(await scanOf('th', '<p>ผู้ให้คะแนน: <span>anthropic</span></p><p>สำหรับ <span>local</span></p><p>ชื่อ<span data-content>Somchai Jaidee</span></p>'), []);
+});
+
+test('#559 Thai scan: a pair split over three text nodes of one element is a stacked pair', async () => {
+  // What React draws for `{a.th} · {a.en}`: three text nodes, none of which is a pair alone.
+  const split = (sep) => { document.querySelector('#anchor').append('ซักประวัติครบถ้วน', sep, 'Complete history'); };
+  for (const sep of [' · ', ' / ']) {
+    const stacked = await scanOf('th', '<p id="anchor"></p>', split, sep);
+    assert.equal(stacked.length, 1, `${sep}: ${JSON.stringify(stacked)}`);
+    assert.match(stacked[0], /ซักประวัติครบถ้วน . Complete history/);
+  }
+  // One Thai sentence that lists values around " · " is one language, Latin terms and all.
+  assert.deepEqual(await scanOf('th', '<p>ซักประวัติครบถ้วน</p><p>3 ครั้ง · 12 ราย</p><p>8 รอบ · 5200 tokens</p>'), []);
+});
+
+test('#559 English scan: unmarked Thai in an option fails, chosen or not, in a closed select', async () => {
+  const notChosen = await scanOf('en', '<select><option selected>All</option><option>แพทย์</option></select>');
+  assert.ok(notChosen.some((f) => f.includes('แพทย์')), JSON.stringify(notChosen));
+  const chosen = await scanOf('en', '<select><option>All</option><option selected>ผู้ตรวจ</option></select>');
+  assert.ok(chosen.some((f) => f.includes('ผู้ตรวจ')), JSON.stringify(chosen));
+  const byLabel = await scanOf('en', '<select><option label="ทั้งหมด" value="all"></option></select>');
+  assert.ok(byLabel.some((f) => f.includes('ทั้งหมด')), JSON.stringify(byLabel));
+  assert.deepEqual(await scanOf('en', '<select><option selected>All</option><option>Physician</option></select>'), []);
+  // Stored values in a marked select are content, and a select that is not drawn is not read.
+  assert.deepEqual(await scanOf('en', '<select data-content><option>อายุรศาสตร์</option></select><select><option>All</option><option data-content>ผศ. วิชัย</option></select><select hidden><option>แพทย์</option></select>'), []);
+});
+
+// Master's DomainScorer note: the Thai half names Latin terms (transcript, reflection, PLE), and the English
+// half follows in a child. Thai is whatever holds Thai script, so this is a stacked pair like the pure-Thai one.
+test('#559 Thai scan: a Thai half that names Latin terms, then English in a child, is a stacked pair', async () => {
+  const stacked = await scanOf('th', '<p>ให้คะแนนเฉพาะหลักฐานใน transcript/reflection ของ PLE นี้<span class="mt-1 block">Score only the evidence in THIS PLE\'s transcript and reflection.</span></p>');
+  assert.equal(stacked.length, 1, JSON.stringify(stacked));
+  assert.match(stacked[0], /ของ PLE นี้.*<span> Score only/);
+  // The same split over text nodes: `{th} · {en}` with Latin terms in the Thai half.
+  const split = () => { document.querySelector('#anchor').append('ให้คะแนนจาก transcript', ' · ', 'Score from the transcript'); };
+  assert.equal((await scanOf('th', '<p id="anchor"></p>', split)).length, 1);
+  // One language: the Thai sentence alone, and Thai that goes on to name a value after a space or a colon.
+  assert.deepEqual(await scanOf('th', '<p>ให้คะแนนเฉพาะหลักฐานใน transcript/reflection ของ PLE นี้</p><p>โมเดล local ที่ใช้: <span>qwen-2.5-72b</span></p><p>ข้อผิดพลาดที่ระบบรายงาน: <span>connect ECONNREFUSED</span></p>'), []);
+});
+
+// ---- #559: the tab title and the description follow the language from the first paint ----
+// checks/dashboard-language.mjs metaFindings, on what the gate recorded at 245d39d3 and on a correct page.
+test('#559 tab title: a Thai title before scripts run, or a second description, fails an English reader', async () => {
+  const { metaFindings } = await import('./checks/dashboard-language.mjs');
+  const EN = { titles: ['CLICS Audit Dashboard'], descriptions: ['CLICS — Case-based Learning Intelligence Credit System'] };
+  const TH = { titles: ['CLICS แดชบอร์ดตรวจประเมิน'], descriptions: ['CLICS — ระบบเครดิตการเรียนรู้จากกรณีศึกษาด้วย AI'] };
+  assert.deepEqual(metaFindings('en', EN), []);
+  assert.deepEqual(metaFindings('th', TH), []);
+  // 245d39d3: the HTML's Thai title showed until hydration, and React put it back once more.
+  const flashed = metaFindings('en', { ...EN, titles: [...TH.titles, ...EN.titles, ...TH.titles, ...EN.titles] });
+  assert.equal(flashed.length, 1, JSON.stringify(flashed));
+  assert.match(flashed[0], /the tab title was "CLICS แดชบอร์ดตรวจประเมิน" while loading in English/);
+  // 245d39d3: an English cold load left the rewritten description and a second, Thai one.
+  const twice = metaFindings('en', { ...EN, descriptions: [...EN.descriptions, ...TH.descriptions] });
+  assert.equal(twice.length, 1, JSON.stringify(twice));
+  assert.match(twice[0], /2 meta\[name=description\] tags, not one/);
+  assert.match(metaFindings('en', { ...EN, descriptions: TH.descriptions })[0], /the description is not in English/);
+  assert.match(metaFindings('th', EN)[0], /while loading in Thai/);
+  assert.match(metaFindings('en', { titles: [], descriptions: [] })[0], /no title/);
+});
+
+// ---- #559: the content marker is never on text the server wrote ----
+test('#559 content marker: a server-written sentence inside data-content is reported; stored content is not', async () => {
+  const { markedServerText, serverWritten } = await import('./checks/dashboard-language.mjs');
+  const { FIXTURES } = await import('./fixtures/dashboard.mjs');
+  const sentences = serverWritten(FIXTURES);
+  const DIM = 'provider "local" returns 1024 dimensions; the document corpus is 1536. Re-embed the corpus before switching, or set RAG_EMBED_DIM.';
+  // The fixtures carry rimpl's and the backend's own sentences; a stored note is not one of them.
+  for (const s of [DIM, 'connect ECONNREFUSED 10.0.0.5:8000', 'Invite rows carrying the invitee email address.']) assert.ok(sentences.includes(s), s);
+  assert.ok(!sentences.some((s) => s.includes('แจ้งผู้ดูแลเครือข่ายแล้ว')));
+  const read = async (html) => {
+    const page = await browser.newPage();
+    try {
+      await page.setContent(`<!doctype html><body>${html}</body>`);
+      return await page.evaluate(markedServerText, sentences);
+    } finally {
+      await page.close();
+    }
+  };
+  // 245d39d3 /admin/ai-readiness: the sentence drawn as sent, in a marked element.
+  const marked = await read(`<p class="mt-2 text-sm" data-content>${DIM}</p>`);
+  assert.equal(marked.length, 1, JSON.stringify(marked));
+  assert.match(marked[0], /provider "local" returns 1024 dimensions/);
+  assert.equal((await read('<p data-content><span>connect ECONNREFUSED 10.0.0.5:8000</span></p>')).length, 1);
+  // The same text unmarked, and stored content that is marked.
+  assert.deepEqual(await read(`<p>${DIM}</p><p><span data-server-detail>connect ECONNREFUSED 10.0.0.5:8000</span></p><span data-content>นพ. สมชาย ใจดี</span><span data-content>local</span>`), []);
 });

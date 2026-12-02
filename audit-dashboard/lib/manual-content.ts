@@ -172,15 +172,27 @@ export const AUDITOR_MANUAL: ManualContent = {
               },
               {
                 "t": "chip-neutral",
-                "v": "คิวประเมิน / Queue"
+                "v": "คิวประเมิน"
               },
               {
                 "t": "text",
-                "v": " ในแถบเมนูด้านซ้าย เพื่อดูบทเรียนที่ได้รับมอบหมาย (บนโทรศัพท์ กดปุ่มเมนูมุมซ้ายบนก่อน แถบเมนูจะเลื่อนออกมา) เมนูบัญชีที่มุมซ้ายล่างมีปุ่มเปลี่ยนธีมและ "
+                "v": " ในแถบเมนูด้านซ้าย เพื่อดูบทเรียนที่ได้รับมอบหมาย (บนโทรศัพท์ กดปุ่มเมนูมุมซ้ายบนก่อน แถบเมนูจะเลื่อนออกมา) เมนูบัญชีที่มุมซ้ายล่างมีปุ่มเปลี่ยนธีม แถว "
               },
               {
                 "t": "chip-neutral",
-                "v": "ออกจากระบบ / Sign out"
+                "v": "ภาษา: ไทย"
+              },
+              {
+                "t": "text",
+                "v": " และ "
+              },
+              {
+                "t": "chip-neutral",
+                "v": "ออกจากระบบ"
+              },
+              {
+                "t": "text",
+                "v": " — ทั้งแดชบอร์ดแสดงทีละภาษา กดแถวภาษาเพื่อเปลี่ยนเป็นภาษาอังกฤษ ป้ายและปุ่มที่คู่มือนี้อ้างถึงเป็นข้อความภาษาไทยตามที่เห็นบนจอ"
               }
             ]
           ]
@@ -209,7 +221,7 @@ export const AUDITOR_MANUAL: ManualContent = {
             },
             {
               "t": "chip",
-              "v": "ความยินยอมผู้เชี่ยวชาญประเมิน / Expert Auditor Consent"
+              "v": "ความยินยอมผู้เชี่ยวชาญประเมิน"
             },
             {
               "t": "text",
@@ -249,7 +261,7 @@ export const AUDITOR_MANUAL: ManualContent = {
             },
             {
               "t": "chip",
-              "v": "ยินยอมและส่งคะแนน / Consent & submit"
+              "v": "ยินยอมและส่งคะแนน"
             },
             {
               "t": "text",
@@ -295,7 +307,7 @@ export const AUDITOR_MANUAL: ManualContent = {
             },
             {
               "t": "text",
-              "v": " (สองป้ายนี้แสดงเป็นภาษาไทยอย่างเดียว) — กดที่รายการเพื่อเปิดตรวจ (ใช้แป้นพิมพ์ได้ด้วย)"
+              "v": " — กดที่รายการเพื่อเปิดตรวจ (ใช้แป้นพิมพ์ได้ด้วย)"
             }
           ]
         },
@@ -392,7 +404,7 @@ export const AUDITOR_MANUAL: ManualContent = {
               },
               {
                 "t": "chip",
-                "v": "ความชัดเจนของ anchor / Anchor clarity"
+                "v": "ความชัดเจนของ anchor"
               },
               {
                 "t": "text",
@@ -406,7 +418,7 @@ export const AUDITOR_MANUAL: ManualContent = {
               },
               {
                 "t": "chip",
-                "v": "ส่งคะแนน / Submit score"
+                "v": "ส่งคะแนน"
               }
             ]
           ]
@@ -423,7 +435,7 @@ export const AUDITOR_MANUAL: ManualContent = {
             [
               {
                 "t": "chip",
-                "v": "คะแนนรวม / Total"
+                "v": "คะแนนรวม"
               },
               {
                 "t": "text",
@@ -445,7 +457,7 @@ export const AUDITOR_MANUAL: ManualContent = {
             },
             {
               "t": "chip-neutral",
-              "v": "ให้คะแนนให้ครบทุกหมวด / Score all 7 domains"
+              "v": "ให้คะแนนให้ครบทุกหมวด"
             },
             {
               "t": "text",
@@ -453,7 +465,7 @@ export const AUDITOR_MANUAL: ManualContent = {
             },
             {
               "t": "chip-neutral",
-              "v": "ยืนยันให้ครบทุกข้อ / Confirm every item above"
+              "v": "ยืนยันให้ครบทุกข้อ"
             },
             {
               "t": "text",
@@ -461,7 +473,7 @@ export const AUDITOR_MANUAL: ManualContent = {
             },
             {
               "t": "chip",
-              "v": "ส่งคะแนน / Submit score"
+              "v": "ส่งคะแนน"
             }
           ]
         },
@@ -480,31 +492,31 @@ export const AUDITOR_MANUAL: ManualContent = {
             [
               {
                 "t": "chip",
-                "v": "ให้คะแนน D1–D7 ครบ / Scored all seven domains"
+                "v": "ให้คะแนน D1–D7 ครบ"
               }
             ],
             [
               {
                 "t": "chip",
-                "v": "บันทึกความเห็นที่จำเป็นแล้ว / Recorded the comments the form expects"
+                "v": "บันทึกความเห็นที่จำเป็นแล้ว"
               }
             ],
             [
               {
                 "t": "chip",
-                "v": "ให้คะแนนโดยอิสระ และไม่ได้เห็นคะแนน AI / Scored independently, without seeing the AI score"
+                "v": "ให้คะแนนโดยอิสระ และไม่ได้เห็นคะแนน AI"
               }
             ],
             [
               {
                 "t": "chip",
-                "v": "ไม่พบข้อมูลระบุตัวบุคคล หรือแจ้งแล้ว / Found no identifying information, or reported it"
+                "v": "ไม่พบข้อมูลระบุตัวบุคคล หรือแจ้งแล้ว"
               }
             ],
             [
               {
                 "t": "chip",
-                "v": "เข้าใจว่าน้ำหนักแต่ละหมวดยังเป็นค่าชั่วคราว / Understand the domain weights are provisional"
+                "v": "เข้าใจว่าน้ำหนักแต่ละหมวดยังเป็นค่าชั่วคราว"
               }
             ]
           ]
@@ -568,7 +580,7 @@ export const AUDITOR_MANUAL: ManualContent = {
               },
               {
                 "t": "chip",
-                "v": "พบข้อมูลที่อาจระบุตัวบุคคล — หยุดและแจ้งผู้วิจัย / Report a suspected identifier instead of scoring"
+                "v": "พบข้อมูลที่อาจระบุตัวบุคคล — หยุดและแจ้งผู้วิจัย"
               },
               {
                 "t": "text",
@@ -582,7 +594,7 @@ export const AUDITOR_MANUAL: ManualContent = {
               },
               {
                 "t": "chip",
-                "v": "ระบุตำแหน่งและลักษณะของข้อมูล / Where in the transcript, and what kind"
+                "v": "ระบุตำแหน่งและลักษณะของข้อมูล"
               },
               {
                 "t": "text",
@@ -596,7 +608,7 @@ export const AUDITOR_MANUAL: ManualContent = {
               },
               {
                 "t": "chip",
-                "v": "ส่งรายงาน / Send report"
+                "v": "ส่งรายงาน"
               },
               {
                 "t": "text",
@@ -604,7 +616,7 @@ export const AUDITOR_MANUAL: ManualContent = {
               },
               {
                 "t": "chip-neutral",
-                "v": "ยกเลิก / Cancel"
+                "v": "ยกเลิก"
               },
               {
                 "t": "text",
@@ -715,7 +727,7 @@ export const AUDITOR_MANUAL: ManualContent = {
             },
             {
               "t": "chip",
-              "v": "เทียบกับ AI รายหมวด PIS-7 / PIS-7 by domain — vs AI"
+              "v": "เทียบกับ AI รายหมวด PIS-7"
             },
             {
               "t": "text",
@@ -732,7 +744,7 @@ export const AUDITOR_MANUAL: ManualContent = {
             },
             {
               "t": "chip",
-              "v": "เทียบกับค่าเฉลี่ยผู้ประเมินคนอื่น / vs Other auditors"
+              "v": "เทียบกับค่าเฉลี่ยผู้ประเมินคนอื่น"
             },
             {
               "t": "text",
@@ -740,7 +752,7 @@ export const AUDITOR_MANUAL: ManualContent = {
             },
             {
               "t": "chip",
-              "v": "เทียบกับผู้ประเมินอีกคน / vs the other auditor"
+              "v": "เทียบกับผู้ประเมินอีกคน"
             },
             {
               "t": "text",
@@ -774,7 +786,7 @@ export const AUDITOR_MANUAL: ManualContent = {
             },
             {
               "t": "chip-neutral",
-              "v": "ส่ง / Send"
+              "v": "ส่ง"
             },
             {
               "t": "text",
@@ -782,7 +794,7 @@ export const AUDITOR_MANUAL: ManualContent = {
             },
             {
               "t": "chip-neutral",
-              "v": "คัดลอก / Copy"
+              "v": "คัดลอก"
             },
             {
               "t": "text",
@@ -1104,15 +1116,27 @@ export const AUDITOR_MANUAL: ManualContent = {
               },
               {
                 "t": "chip-neutral",
-                "v": "คิวประเมิน / Queue"
+                "v": "Queue"
               },
               {
                 "t": "text",
-                "v": " in the sidebar on the left to see the episodes assigned to you (on a phone, press the menu button at the top left first and the sidebar slides out). The account menu at the bottom left holds the theme switch and "
+                "v": " in the sidebar on the left to see the episodes assigned to you (on a phone, press the menu button at the top left first and the sidebar slides out). The account menu at the bottom left holds the theme switch, the "
               },
               {
                 "t": "chip-neutral",
-                "v": "ออกจากระบบ / Sign out"
+                "v": "Language: English"
+              },
+              {
+                "t": "text",
+                "v": " row and "
+              },
+              {
+                "t": "chip-neutral",
+                "v": "Sign out"
+              },
+              {
+                "t": "text",
+                "v": ". The dashboard shows one language at a time: press the language row to switch to Thai. The labels this manual quotes are the English ones you see on screen"
               }
             ]
           ]
@@ -1141,7 +1165,7 @@ export const AUDITOR_MANUAL: ManualContent = {
             },
             {
               "t": "chip",
-              "v": "ความยินยอมผู้เชี่ยวชาญประเมิน / Expert Auditor Consent"
+              "v": "Expert Auditor Consent"
             },
             {
               "t": "text",
@@ -1181,7 +1205,7 @@ export const AUDITOR_MANUAL: ManualContent = {
             },
             {
               "t": "chip",
-              "v": "ยินยอมและส่งคะแนน / Consent & submit"
+              "v": "Consent & submit"
             },
             {
               "t": "text",
@@ -1215,7 +1239,7 @@ export const AUDITOR_MANUAL: ManualContent = {
             },
             {
               "t": "chip-neutral",
-              "v": "รอประเมิน"
+              "v": "To score"
             },
             {
               "t": "text",
@@ -1223,11 +1247,11 @@ export const AUDITOR_MANUAL: ManualContent = {
             },
             {
               "t": "chip",
-              "v": "ให้คะแนนแล้ว"
+              "v": "Scored"
             },
             {
               "t": "text",
-              "v": " (these two badges are in Thai only) — click a row to open it. It also opens from the keyboard."
+              "v": " — click a row to open it. It also opens from the keyboard."
             }
           ]
         },
@@ -1288,7 +1312,7 @@ export const AUDITOR_MANUAL: ManualContent = {
             },
             {
               "t": "chip",
-              "v": "แตะระดับ 0–5 ของแต่ละหมวด"
+              "v": "Tap a 0–5 level per domain"
             }
           ]
         },
@@ -1324,7 +1348,7 @@ export const AUDITOR_MANUAL: ManualContent = {
               },
               {
                 "t": "chip",
-                "v": "ความชัดเจนของ anchor / Anchor clarity"
+                "v": "Anchor clarity"
               },
               {
                 "t": "text",
@@ -1338,7 +1362,7 @@ export const AUDITOR_MANUAL: ManualContent = {
               },
               {
                 "t": "chip",
-                "v": "ส่งคะแนน / Submit score"
+                "v": "Submit score"
               }
             ]
           ]
@@ -1359,7 +1383,7 @@ export const AUDITOR_MANUAL: ManualContent = {
               },
               {
                 "t": "chip",
-                "v": "คะแนนรวม / Total"
+                "v": "Total"
               },
               {
                 "t": "text",
@@ -1381,7 +1405,7 @@ export const AUDITOR_MANUAL: ManualContent = {
             },
             {
               "t": "chip-neutral",
-              "v": "ให้คะแนนให้ครบทุกหมวด / Score all 7 domains"
+              "v": "Score all 7 domains"
             },
             {
               "t": "text",
@@ -1389,7 +1413,7 @@ export const AUDITOR_MANUAL: ManualContent = {
             },
             {
               "t": "chip-neutral",
-              "v": "ยืนยันให้ครบทุกข้อ / Confirm every item above"
+              "v": "Confirm every item above"
             },
             {
               "t": "text",
@@ -1397,7 +1421,7 @@ export const AUDITOR_MANUAL: ManualContent = {
             },
             {
               "t": "chip",
-              "v": "ส่งคะแนน / Submit score"
+              "v": "Submit score"
             },
             {
               "t": "text",
@@ -1428,31 +1452,31 @@ export const AUDITOR_MANUAL: ManualContent = {
             [
               {
                 "t": "chip",
-                "v": "ให้คะแนน D1–D7 ครบ / Scored all seven domains"
+                "v": "Scored all seven domains"
               }
             ],
             [
               {
                 "t": "chip",
-                "v": "บันทึกความเห็นที่จำเป็นแล้ว / Recorded the comments the form expects"
+                "v": "Recorded the comments the form expects"
               }
             ],
             [
               {
                 "t": "chip",
-                "v": "ให้คะแนนโดยอิสระ และไม่ได้เห็นคะแนน AI / Scored independently, without seeing the AI score"
+                "v": "Scored independently, without seeing the AI score"
               }
             ],
             [
               {
                 "t": "chip",
-                "v": "ไม่พบข้อมูลระบุตัวบุคคล หรือแจ้งแล้ว / Found no identifying information, or reported it"
+                "v": "Found no identifying information, or reported it"
               }
             ],
             [
               {
                 "t": "chip",
-                "v": "เข้าใจว่าน้ำหนักแต่ละหมวดยังเป็นค่าชั่วคราว / Understand the domain weights are provisional"
+                "v": "Understand the domain weights are provisional"
               }
             ]
           ]
@@ -1516,7 +1540,7 @@ export const AUDITOR_MANUAL: ManualContent = {
               },
               {
                 "t": "chip",
-                "v": "พบข้อมูลที่อาจระบุตัวบุคคล — หยุดและแจ้งผู้วิจัย / Report a suspected identifier instead of scoring"
+                "v": "Report a suspected identifier instead of scoring"
               },
               {
                 "t": "text",
@@ -1530,7 +1554,7 @@ export const AUDITOR_MANUAL: ManualContent = {
               },
               {
                 "t": "chip",
-                "v": "ระบุตำแหน่งและลักษณะของข้อมูล / Where in the transcript, and what kind"
+                "v": "Where in the transcript, and what kind"
               },
               {
                 "t": "text",
@@ -1544,7 +1568,7 @@ export const AUDITOR_MANUAL: ManualContent = {
               },
               {
                 "t": "chip",
-                "v": "ส่งรายงาน / Send report"
+                "v": "Send report"
               },
               {
                 "t": "text",
@@ -1552,7 +1576,7 @@ export const AUDITOR_MANUAL: ManualContent = {
               },
               {
                 "t": "chip-neutral",
-                "v": "ยกเลิก / Cancel"
+                "v": "Cancel"
               },
               {
                 "t": "text",
@@ -1663,7 +1687,7 @@ export const AUDITOR_MANUAL: ManualContent = {
             },
             {
               "t": "chip",
-              "v": "เทียบกับ AI รายหมวด PIS-7 / PIS-7 by domain — vs AI"
+              "v": "PIS-7 by domain — vs AI"
             },
             {
               "t": "text",
@@ -1680,7 +1704,7 @@ export const AUDITOR_MANUAL: ManualContent = {
             },
             {
               "t": "chip",
-              "v": "เทียบกับค่าเฉลี่ยผู้ประเมินคนอื่น / vs Other auditors"
+              "v": "vs Other auditors"
             },
             {
               "t": "text",
@@ -1688,7 +1712,7 @@ export const AUDITOR_MANUAL: ManualContent = {
             },
             {
               "t": "chip",
-              "v": "เทียบกับผู้ประเมินอีกคน / vs the other auditor"
+              "v": "vs the other auditor"
             },
             {
               "t": "text",
@@ -1726,7 +1750,7 @@ export const AUDITOR_MANUAL: ManualContent = {
             },
             {
               "t": "chip-neutral",
-              "v": "ส่ง / Send"
+              "v": "Send"
             },
             {
               "t": "text",
@@ -1734,7 +1758,7 @@ export const AUDITOR_MANUAL: ManualContent = {
             },
             {
               "t": "chip-neutral",
-              "v": "คัดลอก / Copy"
+              "v": "Copy"
             },
             {
               "t": "text",

@@ -5,6 +5,9 @@ import { apiFetch } from '@/lib/api';
 import { ClicsLogo } from '@/components/ClicsLogo';
 import { PORTAL } from '@/lib/portal';
 import { clearSession } from '@/lib/auth';
+import { auth } from '@/lib/i18n/messages/auth';
+import { useT } from '@/lib/i18n/use-t';
+import type { Msg } from '@/lib/i18n/types';
 
 // The Portal and this dashboard share one origin (Portal at /, dashboard at /audit), so the Portal's sign-in
 // leaves the session in localStorage and sends admin/auditor/superadmin here. A visit without one goes to the
@@ -44,7 +47,9 @@ function LoginGate() {
   const [loggingOut] = useState(() => params.get('logout') === '1');
   const [hadUrlToken] = useState(() => params.has('token'));
   const [token] = useState(() => (loggingOut ? null : readToken()));
-  const [error, setError] = useState<string | null>(null);
+  // A Msg is this page's own wording, drawn in the reader's language; a string is the backend's, shown as sent.
+  const [error, setError] = useState<Msg | string | null>(null);
+  const { t } = useT();
 
   useEffect(() => {
     if (hadUrlToken) {
@@ -71,11 +76,11 @@ function LoginGate() {
           } else {
             localStorage.removeItem('clics_token');
             localStorage.removeItem('clics_user');
-            setError(typeof res?.error === 'string' ? res.error : 'เข้าสู่ระบบไม่สำเร็จ / Sign-in failed.');
+            setError(typeof res?.error === 'string' ? res.error : auth.login.failed);
           }
         })
         .catch(() => {
-          setError('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ / Could not reach the server.');
+          setError(auth.login.unreachable);
         });
     } else {
       window.location.replace(PORTAL.login);
@@ -86,7 +91,7 @@ function LoginGate() {
   return (
     <div className="flex items-center justify-center min-h-dvh bg-background p-6">
       <div className="w-full max-w-sm space-y-2 p-8 bg-card rounded-xl shadow border border-border text-center animate-in fade-in slide-in-from-bottom-2 duration-500 motion-reduce:animate-none">
-        <p className="text-xs font-semibold uppercase tracking-[0.15em] text-link">Audit Dashboard</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.15em] text-link">{t(auth.eyebrow)}</p>
         {/* The ECG pulse loops while the token is validating; it rests once an error stops the sign-in. */}
         <h1 className="mt-2 flex justify-center">
           <ClicsLogo size={30} animated={error ? 'none' : hasToken ? 'loading' : 'once'} />
@@ -94,14 +99,14 @@ function LoginGate() {
         </h1>
         {error ? (
           <>
-            <p className="mt-1 text-sm text-danger">{error}</p>
+            <p className="mt-1 text-sm text-danger">{typeof error === 'string' ? error : t(error)}</p>
             <a href={PORTAL.login} className="mt-3 inline-block text-sm text-link underline underline-offset-4">
-              กลับไปหน้าเข้าสู่ระบบ / Back to the sign-in portal
+              {t(auth.login.backToPortal)}
             </a>
           </>
         ) : (
           <p className="mt-1 text-sm text-muted-foreground">
-            {hasToken ? 'กำลังเข้าสู่ระบบ… / Signing you in…' : 'กำลังนำไปยังหน้าเข้าสู่ระบบ… / Redirecting to sign-in…'}
+            {t(hasToken ? auth.login.signingIn : auth.login.redirecting)}
           </p>
         )}
       </div>

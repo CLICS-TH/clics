@@ -46,13 +46,13 @@ it('the bounce from a dashboard visit without a session', () => {
 it('Sign out', () => {
   render(<AppShell><p /></AppShell>);
   profile();
-  fireEvent.click(screen.getByRole('button', { name: /Sign out/ }));
+  fireEvent.click(screen.getByRole('button', { name: /ออกจากระบบ/ }));
   expect(window.location.href).toBe('https://portal.example.test/login?logout=1');
 });
 
 it('Return to Physician', () => {
   render(<AppShell><p /></AppShell>);
   profile();
-  fireEvent.click(screen.getByRole('button', { name: /Return to Physician/ }));
+  fireEvent.click(screen.getByRole('button', { name: /กลับสู่หน้าแพทย์/ }));
   expect(replace).toHaveBeenCalledWith('https://portal.example.test/dashboard');
 });

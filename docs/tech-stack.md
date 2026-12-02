@@ -9,7 +9,7 @@
 
 ## Design system
 
-Anthropic warm-editorial: cream canvas `#faf9f5`, coral `#cc785c` (active `#a9583e`), dark navy `#181715`, ink `#141413`. Display = Cormorant Garamond + Noto Serif Thai; body = Inter + Noto Sans Thai; mono = JetBrains Mono. Thai and English: the Portal shows one language at a time (DESIGN.md "Single-language display", #550); the audit-dashboard still stacks both until #551. Full spec: `DESIGN.md` (`DESIGN-claude.md` is an older analysis, reference only).
+Anthropic warm-editorial: cream canvas `#faf9f5`, coral `#cc785c` (active `#a9583e`), dark navy `#181715`, ink `#141413`. Display = Cormorant Garamond + Noto Serif Thai; body = Inter + Noto Sans Thai; mono = JetBrains Mono. Thai and English: the Portal and the audit-dashboard each show one language at a time (DESIGN.md "Single-language display"); Booth pages still stack both. Full spec: `DESIGN.md` (`DESIGN-claude.md` is an older analysis, reference only).
 
 The two apps get those fonts differently:
 

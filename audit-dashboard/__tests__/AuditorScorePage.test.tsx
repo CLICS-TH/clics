@@ -23,8 +23,10 @@ jest.mock('@/components/AuditorChatBox', () => ({ AuditorChatBox: () => null }))
 
 import AuditorScorePage from '@/app/auditor/ples/[id]/page';
 
-const NOT_FOUND = /could not be found, or it is not assigned to you/;
-const OUTAGE_TITLE = /การแสดงบทสนทนาขัดข้องชั่วคราว \/ The transcript is temporarily unavailable/;
+// Thai is the default language; the English wording is checked in the last block.
+const NOT_FOUND = /ไม่พบเซสชันนี้ หรือคุณไม่ได้รับมอบหมายให้ตรวจ/;
+const OUTAGE_TITLE = /การแสดงบทสนทนาขัดข้องชั่วคราว/;
+const THAI = /[\u0E00-\u0E7F]/;
 
 beforeEach(() => {
   mockApiFetch.mockReset();
@@ -47,13 +49,13 @@ describe('a de-identification outage is shown as temporary, never as a missing a
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(OUTAGE_TITLE);
     expect(alert).toHaveTextContent(/ไม่มีข้อมูลใดสูญหาย/);
-    expect(alert).toHaveTextContent(/Nothing was lost/);
-    expect(alert).toHaveTextContent(/try again in a moment/);
+    expect(alert).toHaveTextContent(/กรุณาลองใหม่อีกครั้งในอีกสักครู่/);
+    expect(alert).not.toHaveTextContent(/Nothing was lost/);          // one language at a time
     expect(alert).not.toHaveTextContent(NOT_FOUND);
     // The raw machine code is not copy for a reader.
     expect(alert).not.toHaveTextContent('deidentify_unavailable');
-    expect(screen.getByRole('button', { name: 'ลองใหม่ / Retry' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Back to queue/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'ลองใหม่' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /กลับไปที่คิว/ })).toBeInTheDocument();
   });
 
   it('Retry re-fetches in place and shows the transcript once the service is back', async () => {
@@ -62,7 +64,7 @@ describe('a de-identification outage is shown as temporary, never as a missing a
       .mockResolvedValueOnce({ messages: [{ role: 'physician', content: 'Masked transcript' }], audit_score: null });
     render(<AuditorScorePage />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'ลองใหม่ / Retry' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'ลองใหม่' }));
 
     expect(await screen.findByTestId('transcript')).toHaveTextContent('Masked transcript');
     expect(screen.queryByText(OUTAGE_TITLE)).not.toBeInTheDocument();
@@ -77,7 +79,7 @@ describe('a de-identification outage is shown as temporary, never as a missing a
     mockApiFetch.mockResolvedValueOnce(outage).mockResolvedValueOnce(outage);
     render(<AuditorScorePage />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'ลองใหม่ / Retry' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'ลองใหม่' }));
 
     await waitFor(() => expect(mockApiFetch).toHaveBeenCalledTimes(2));
     expect(await screen.findByRole('alert')).toHaveTextContent(OUTAGE_TITLE);
@@ -91,11 +93,11 @@ describe('only a 404/403 says "not found or not assigned"', () => {
     render(<AuditorScorePage />);
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('ไม่พบเซสชันนี้ หรือคุณไม่ได้รับมอบหมายให้ตรวจ');
     expect(alert).toHaveTextContent(NOT_FOUND);
-    expect(screen.queryByRole('button', { name: 'ลองใหม่ / Retry' })).not.toBeInTheDocument();
+    expect(alert).not.toHaveTextContent(/could not be found/);
+    expect(screen.queryByRole('button', { name: 'ลองใหม่' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Back to queue/ }));
+    fireEvent.click(screen.getByRole('button', { name: /กลับไปที่คิว/ }));
     expect(mockPush).toHaveBeenCalledWith('/auditor/queue');
   });
 
@@ -107,10 +109,68 @@ describe('only a 404/403 says "not found or not assigned"', () => {
     render(<AuditorScorePage />);
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('โหลดเซสชันนี้ไม่สำเร็จ / Could not load this session');
+    expect(alert).toHaveTextContent(/^โหลดเซสชันนี้ไม่สำเร็จไม่มีข้อมูลใดสูญหาย/);
     expect(alert).toHaveTextContent(body.error);
     expect(alert).not.toHaveTextContent(NOT_FOUND);
     expect(alert).not.toHaveTextContent(OUTAGE_TITLE);
-    expect(screen.getByRole('button', { name: 'ลองใหม่ / Retry' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'ลองใหม่' })).toBeInTheDocument();
+  });
+});
+
+describe('English mode: one language, and the stored transcript untouched', () => {
+  beforeEach(() => document.documentElement.setAttribute('lang', 'en'));
+  afterEach(() => document.documentElement.removeAttribute('lang'));
+
+  it('the outage reads in English only', async () => {
+    mockApiFetch.mockResolvedValueOnce({ error: 'x', code: 'deidentify_unavailable', httpStatus: 503 });
+    render(<AuditorScorePage />);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/^The transcript is temporarily unavailable/);
+    expect(alert).toHaveTextContent(/Nothing was lost/);
+    expect(alert).toHaveTextContent(/Please try again in a moment\./);
+    expect(alert).not.toHaveTextContent(THAI);
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Back to queue/ })).toBeInTheDocument();
+  });
+
+  it('a 404 says not found or not assigned, in English', async () => {
+    mockApiFetch.mockResolvedValueOnce({ error: 'Not found or not assigned', httpStatus: 404 });
+    render(<AuditorScorePage />);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/^This session could not be found, or it is not assigned to you\./);
+    expect(alert).not.toHaveTextContent(THAI);
+  });
+
+  it('the scoring form holds no Thai: headings, rubric, confirmations, controls and their names', async () => {
+    mockApiFetch.mockResolvedValueOnce({ messages: [{ role: 'physician', content: 'Masked transcript' }], audit_score: null });
+    const { container } = render(<AuditorScorePage />);
+    expect(await screen.findByRole('heading', { name: 'Score a PLE' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'PIS-7 scoring' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Score all 7 domains' })).toBeDisabled();
+    expect(screen.getByLabelText('Notes')).toHaveAttribute('placeholder', 'Notes (optional)');
+    // The confirmations are the approved English lines, one per item.
+    expect(screen.getByText('Scored independently, without seeing the AI score')).toBeInTheDocument();
+    expect(screen.getAllByRole('checkbox')).toHaveLength(5);
+    expect(container).not.toHaveTextContent(THAI);
+    for (const attr of ['aria-label', 'title', 'placeholder']) {
+      for (const el of container.querySelectorAll(`[${attr}]`)) expect(el.getAttribute(attr)).not.toMatch(THAI);
+    }
+  });
+});
+
+describe('Thai mode shows each confirmation once, in Thai', () => {
+  it('no stacked pair in the form', async () => {
+    mockApiFetch.mockResolvedValueOnce({ messages: [], audit_score: null });
+    const { container } = render(<AuditorScorePage />);
+    expect(await screen.findByText('ให้คะแนนโดยอิสระ และไม่ได้เห็นคะแนน AI')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'ให้คะแนนให้ครบทุกหมวด' })).toBeDisabled();
+    expect(container).not.toHaveTextContent('Scored independently');
+    // Read as the browser check reads it: one text node at a time.
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+    const stacked: string[] = [];
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (/[\u0E00-\u0E7F][^/]* \/ [^/\u0E00-\u0E7F]*[A-Za-z]{3,}|[A-Za-z]{3,}[^/\u0E00-\u0E7F]* \/ [^/]*[\u0E00-\u0E7F]/.test(n.nodeValue ?? '')) stacked.push(n.nodeValue ?? '');
+    }
+    expect(stacked).toEqual([]);
   });
 });

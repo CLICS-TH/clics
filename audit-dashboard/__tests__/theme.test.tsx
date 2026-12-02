@@ -168,15 +168,15 @@ describe('ThemeProvider + ThemeToggle', () => {
   it('the toggle steps system -> light -> dark -> system and persists accordingly', () => {
     render(<ThemeProvider><ThemeToggle /><Probe /></ThemeProvider>);
     const btn = () => screen.getByRole('button');
-    expect(btn().getAttribute('aria-label')).toBe('Theme: System. Switch to Light');
+    expect(btn().getAttribute('aria-label')).toBe('ธีม: ตามระบบ กดเพื่อเปลี่ยนเป็นสว่าง');
     fireEvent.click(btn());
     expect(screen.getByTestId('probe').textContent).toBe('light/light');
     expect(localStorage.getItem('clics_theme')).toBe('light');
-    expect(btn().getAttribute('aria-label')).toBe('Theme: Light. Switch to Dark');
+    expect(btn().getAttribute('aria-label')).toBe('ธีม: สว่าง กดเพื่อเปลี่ยนเป็นมืด');
     fireEvent.click(btn());
     expect(screen.getByTestId('probe').textContent).toBe('dark/dark');
     expect(localStorage.getItem('clics_theme')).toBe('dark');
-    expect(btn().getAttribute('aria-label')).toBe('Theme: Dark. Switch to System');
+    expect(btn().getAttribute('aria-label')).toBe('ธีม: มืด กดเพื่อเปลี่ยนเป็นตามระบบ');
     fireEvent.click(btn());
     expect(screen.getByTestId('probe').textContent).toBe('system/light');
     expect(localStorage.getItem('clics_theme')).toBeNull();   // system = no stored value

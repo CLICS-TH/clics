@@ -17,7 +17,7 @@ function Table({
   label,
   ...props
 }: React.ComponentProps<"table"> & {
-  /** Accessible name of the scroll region, e.g. "PLEs ทั้งหมด / All PLEs". */
+  /** Accessible name of the scroll region, in the reader's language, e.g. t(common.pleCard.total). */
   label: string
   containerClassName?: string
 }) {

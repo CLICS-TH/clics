@@ -4,7 +4,11 @@ import Link from 'next/link';
 import { AlertTriangle, Lock } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import type { ProviderEvaluatorLock } from '@/lib/types';
-import { UNBOUND_COPY } from '@/lib/evaluator-lock';
+import { UNBOUND_COPY, fmtDate } from '@/lib/evaluator-lock';
+import { ai } from '@/lib/i18n/messages/ai';
+import { shell } from '@/lib/i18n/messages/shell';
+import { lt, useT, type Text } from '@/lib/i18n/use-t';
+import type { Msg } from '@/lib/i18n/types';
 
 // Superadmin control for WHICH model serves each AI purpose — Claude in the cloud, or the on-prem
 // model on the DGX. Reads and writes /admin/ai-providers; RIMPL layers those values over its env
@@ -39,41 +43,28 @@ type ApiShape = {
 // What each purpose actually is, in the operator's terms — not the internal key. Someone deciding
 // whether to move a purpose on-prem needs to know what breaks if the box is slow, not what the
 // route is called.
-const PURPOSE_COPY: Record<Purpose, { th: string; en: string; note: string; icon: string }> = {
-  chat: { th: 'บทสนทนากับแพทย์', en: 'Physician chat', icon: '💬',
-    note: 'ตอบแพทย์ระหว่างทำ PLE — ผู้ใช้รู้สึกถึงความเร็วโดยตรง / Answers the physician during a PLE. Latency here is felt directly.' },
-  criteria: { th: 'ตัวคัดกรอง C1–C6', en: 'C1–C6 screening', icon: '🔍',
-    note: 'ตัดสินว่า PLE ผ่านเกณฑ์ขั้นต้นหรือไม่ / Decides whether a PLE clears the entry criteria.' },
-  discuss: { th: 'ผู้ช่วยสอบเทียบผู้ตรวจ', en: 'Auditor calibration tutor', icon: '🎓',
-    note: 'คุยกับผู้ตรวจหลังให้คะแนนแล้วเท่านั้น — ไม่แตะคะแนน / Talks to the auditor only after they have scored. Never touches a score.' },
-  embed: { th: 'ค้นคืนเอกสารอ้างอิง (RAG)', en: 'Reference retrieval (RAG)', icon: '📚',
-    note: 'ฝังข้อความเพื่อค้นคลังอ้างอิง — ต้องฝังคลังใหม่ก่อนย้ายผู้ให้บริการ / Embeds text to search the reference corpus. The corpus must be re-embedded before switching provider.' },
-  evaluate: { th: 'ผู้ให้คะแนน PIS-7', en: 'PIS-7 evaluator', icon: '⚖️',
-    note: 'เครื่องมือวัดของงานวิจัย — ICC ≥ 0.75 และหน่วยกิตอ้างอิงจากตัวนี้ / The study’s measuring instrument: ICC ≥ 0.75 and every credit decision are defined against it.' },
-};
+const m = ai.provider;
+const PURPOSE_ICON: Record<Purpose, string> = { chat: '💬', criteria: '🔍', discuss: '🎓', embed: '📚', evaluate: '⚖️' };
 
-const PROVIDER_COPY: Record<string, { label: string; where: string }> = {
-  anthropic: { label: 'Claude', where: 'คลาวด์ / cloud' },
-  openai: { label: 'OpenAI', where: 'คลาวด์ / cloud' },
-  local: { label: 'DGX ในองค์กร', where: 'on-premise' },
-  // The on-prem TUTOR model (rimpl providers/local-tutor.js) — offered for chat and discuss only.
-  'local-tutor': { label: 'โมเดลผู้สอนในองค์กร', where: 'on-premise tutor' },
-};
+// A provider option: its name, and where the data goes. The second is the one that must never be faded.
+const PROVIDER_NAME: Record<string, Msg> = ai.providerName;
+const PROVIDER_WHERE: Record<string, Msg> = ai.providerWhere;
 
 const OPERATIONAL: Purpose[] = ['chat', 'criteria', 'discuss', 'embed'];
 
 export function AiProviderPanel() {
+  const { t, lang, show } = useT();
   const [data, setData] = useState<ApiShape | null>(null);
   const [saving, setSaving] = useState<Purpose | 'lock' | null>(null);
-  const [err, setErr] = useState('');
+  const [err, setErr] = useState<Text>('');
   // The purpose whose change is waiting on a typed confirmation, plus what it is waiting to become.
   const [pending, setPending] = useState<{ purpose: Purpose; provider: string; phrase: string } | null>(null);
   const [typed, setTyped] = useState('');
 
   useEffect(() => {
     apiFetch<ApiShape>('/admin/ai-providers')
-      .then(d => { if (d && d.providers) setData(d); else setErr(d?.error || 'โหลดค่าไม่สำเร็จ / Could not load provider settings.'); })
-      .catch(() => setErr('โหลดค่าไม่สำเร็จ / Could not load provider settings.'));
+      .then(d => { if (d && d.providers) setData(d); else setErr(d?.error || lt(m.loadFailed)); })
+      .catch(() => setErr(lt(m.loadFailed)));
   }, []);
 
   const locked = !!data?.evaluator_locked_at;
@@ -83,7 +74,7 @@ export function AiProviderPanel() {
     const next = await apiFetch<ApiShape>('/admin/ai-providers', { method: 'PATCH', body: JSON.stringify(body) });
     setSaving(null);
     if (next?.providers) { setData(next); setPending(null); setTyped(''); return true; }
-    setErr(next?.error || 'บันทึกไม่สำเร็จ / Could not save.');
+    setErr(next?.error || lt(ai.confirm.saveFailed));
     return false;
   }
 
@@ -105,6 +96,8 @@ export function AiProviderPanel() {
     // option a keyboard user just pressed blurs it and drops their focus to <body>, so they would
     // have to Tab back from the top of the page. The click guard below does what `disabled` did.
     const busy = saving === p;
+    const providerName = (name: string) => (PROVIDER_NAME[name] ? t(PROVIDER_NAME[name]) : name);
+    const providerWhere = (name: string) => (PROVIDER_WHERE[name] ? t(PROVIDER_WHERE[name]) : '');
     // Layout is intrinsic, not breakpoint-tuned, because the choice count differs per purpose (chat
     // and discuss offer three since the on-prem tutor, the rest two) and the panel can be mounted at
     // any width:
@@ -117,17 +110,16 @@ export function AiProviderPanel() {
     //     stack instead of overflowing. Separate bordered options rather than one joined segment:
     //     a joined segment cannot wrap cleanly, and its overflow-hidden clipped the focus ring.
     //   · Each option is two nowrap lines, provider over location. A label is never split, and the
-    //     longest one ('โมเดลผู้สอนในองค์กร') still fits a 320px phone.
+    //     longest one (the on-prem tutor model, in either language) still fits a 320px phone.
     return (
       <div key={p} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-t py-4 first:border-t-0 first:pt-0">
         <div className="min-w-0 flex-[1_1_28rem]">
           <p className="text-sm font-medium">
-            {PURPOSE_COPY[p].icon} {PURPOSE_COPY[p].th}
-            <span className="ml-1 text-[0.8em] font-normal opacity-[0.85]">{PURPOSE_COPY[p].en}</span>
+            {PURPOSE_ICON[p]} {t(ai.purpose[p])}
           </p>
-          <p className="mt-0.5 text-sm text-muted-foreground">{PURPOSE_COPY[p].note}</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">{t(ai.purposeNote[p])}</p>
         </div>
-        <div role="radiogroup" aria-label={`${PURPOSE_COPY[p].en} provider`} className="flex flex-wrap gap-2">
+        <div role="radiogroup" aria-label={t(m.radiogroup, { purpose: t(ai.purpose[p]) })} className="flex flex-wrap gap-2">
           {data!.choices[p].map(name => {
             const on = name === current;
             return (
@@ -138,7 +130,7 @@ export function AiProviderPanel() {
                 disabled={disabled}
                 aria-disabled={busy || undefined}
                 onClick={() => { if (!busy) choose(p, name); }}
-                title={`${PROVIDER_COPY[name]?.label ?? name} — ${PROVIDER_COPY[name]?.where ?? name}`}
+                title={t(m.optionTitle, { label: providerName(name), where: providerWhere(name) || name })}
                 // Selected state is a TINT + an inset ring, not solid --primary. White on #cc785c
                 // measures 3.28:1, which fails WCAG body text at this 13px size (the large-text
                 // exemption starts at 18.66px bold). The tint keeps --foreground on the label at
@@ -149,10 +141,10 @@ export function AiProviderPanel() {
                     ? 'border-primary bg-primary/15 font-semibold text-foreground ring-2 ring-inset ring-primary'
                     : 'border-field text-muted-foreground hover:bg-muted hover:text-foreground'}`}
               >
-                <span className="block whitespace-nowrap">{PROVIDER_COPY[name]?.label ?? name}</span>{' '}
+                <span className="block whitespace-nowrap">{providerName(name)}</span>{' '}
                 {/* No opacity on this: dimming 13px text pushed it to ~3.5:1. Where the data goes
                     is the single most important thing on this control — it does not get faded. */}
-                <span className="block whitespace-nowrap">{PROVIDER_COPY[name]?.where ?? ''}</span>
+                <span className="block whitespace-nowrap">{providerWhere(name)}</span>
               </button>
             );
           })}
@@ -164,11 +156,11 @@ export function AiProviderPanel() {
   return (
     // id: the Model Lock page links here (#ai-provider) when the candidate is not the serving evaluator.
     <section id="ai-provider" className="scroll-mt-20 space-y-3">
-      <h3 className="font-heading text-xl text-foreground">ผู้ให้บริการ AI / AI provider</h3>
+      <h3 className="font-heading text-xl text-foreground">{t(m.heading)}</h3>
 
       {err && (
         <p role="alert" className="rounded-lg border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-foreground">
-          {err}
+          {show(err)}
         </p>
       )}
 
@@ -177,20 +169,17 @@ export function AiProviderPanel() {
       ) : (
         <>
           <div className="rounded-xl border p-5">
-            <p className="mb-1 text-sm font-medium">งานทั่วไป / Operational purposes</p>
-            <p className="mb-3 text-sm text-muted-foreground">
-              ย้ายไป–กลับได้ตลอด มีผลกับคำขอถัดไปทันที ไม่ต้อง deploy ใหม่ •
-              Switch freely; the change takes effect on the next request, with no redeploy.
-            </p>
+            <p className="mb-1 text-sm font-medium">{t(m.operational)}</p>
+            <p className="mb-3 text-sm text-muted-foreground">{t(m.operationalBody)}</p>
             {rows(OPERATIONAL, false)}
           </div>
 
           {/* The evaluator: same control, deliberately different framing and different guards. */}
           <div className="rounded-xl border-2 border-primary/30 p-5">
             <div className="mb-3 flex flex-wrap items-center gap-2">
-              <p className="text-sm font-medium">เครื่องมือวัด / Measuring instrument</p>
+              <p className="text-sm font-medium">{t(m.instrument)}</p>
               <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${locked ? 'bg-primary/20 text-foreground ring-1 ring-primary' : 'bg-muted text-foreground'}`}>
-                {locked ? '🔒 ล็อกแล้ว / locked' : '🔓 ยังไม่ล็อก / unlocked'}
+                {t(locked ? m.locked : m.unlocked)}
               </span>
             </div>
 
@@ -199,13 +188,8 @@ export function AiProviderPanel() {
             {locked ? (
               <div className="mt-3 border-l-4 border-l-chart-warn bg-muted px-4 py-3">
                 <p className="text-sm text-foreground">
-                  ล็อกไว้ตั้งแต่ <span className="font-mono">{new Date(data.evaluator_locked_at!).toLocaleString('th-TH')}</span> —
-                  เปลี่ยนผู้ให้คะแนนระหว่าง pilot ไม่ได้ เพราะคะแนนทั้งหมดและเกณฑ์ ICC อ้างอิงจากโมเดลตัวนี้
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Locked — the PIS-7 evaluator cannot change while the pilot runs. Every score and the ICC credit
-                  gate are defined against this model, so swapping it mid-cohort would confound the outcome with
-                  the instrument.
+                  {t(m.lockedSinceBefore)} <span className="font-mono">{fmtDate(data.evaluator_locked_at, lang)}</span>{' '}
+                  {t(m.lockedSinceAfter)}
                 </p>
                 {/* A lock the health check cannot tie to the instrument that is scoring. `=== false`, not
                     falsy: null (unlocked) and absent (an older backend) say nothing either way. */}
@@ -213,10 +197,10 @@ export function AiProviderPanel() {
                   <div role="status" className="mt-3 flex gap-2 text-sm text-foreground">
                     <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden="true" />
                     <div className="min-w-0">
-                      <p className="font-medium">ไม่ได้ผูกกับ model manifest / Not bound to the model manifest</p>
-                      <p className="mt-0.5 text-sm">{UNBOUND_COPY[data.evaluator_lock.record ?? ''] ?? UNBOUND_COPY.unreadable}</p>
+                      <p className="font-medium">{t(m.notBound)}</p>
+                      <p className="mt-0.5 text-sm">{t(UNBOUND_COPY[data.evaluator_lock.record ?? ''] ?? UNBOUND_COPY.unreadable)}</p>
                       <Link href="/admin/evaluator-lock" className="mt-1 inline-block text-xs text-foreground underline underline-offset-2">
-                        แทนที่ที่หน้า Model Lock / Replace it on Model Lock
+                        {t(m.replaceOnLock)}
                       </Link>
                     </div>
                   </div>
@@ -226,28 +210,21 @@ export function AiProviderPanel() {
                   disabled={saving === 'lock'}
                   className="mt-3 rounded-lg border px-3 py-1.5 text-xs text-foreground hover:bg-background disabled:opacity-50"
                 >
-                  ปลดล็อก / Unlock…
+                  {t(m.unlock)}
                 </button>
               </div>
             ) : (
               <div className="mt-3">
-                {/* A link, styled as the control it replaces — not a Button nested in an <a>. Thai over
-                    English, each a nowrap line, as the provider options do: on one line the label was 257px
-                    in a 213px card at 320px. max-w-full keeps it inside the card whatever the width. */}
+                {/* A link, styled as the control it replaces — not a Button nested in an <a>. One nowrap
+                    line in the reader's language; max-w-full keeps it inside the card whatever the width. */}
                 <Link
                   href="/admin/evaluator-lock"
                   className="inline-flex max-w-full items-center gap-2 rounded-lg border-2 border-primary bg-primary/15 px-3 py-2 text-left text-xs font-semibold text-foreground hover:bg-primary/25 pointer-coarse:min-h-11"
                 >
                   <Lock className="size-3.5 shrink-0" aria-hidden="true" />
-                  <span className="min-w-0">
-                    <span className="block whitespace-nowrap">ล็อกผู้ให้คะแนน</span>{' '}
-                    <span className="block whitespace-nowrap">Lock the evaluator</span>
-                  </span>
+                  <span className="min-w-0 whitespace-nowrap">{t(m.lockEvaluator)}</span>
                 </Link>
-                <p className="mt-1.5 text-sm text-muted-foreground">
-                  เปิดหน้า Model Lock ซึ่งบันทึกค่าที่ล็อก ผลความสอดคล้องกับผู้ตรวจ และ model manifest ไว้ด้วยกัน /
-                  Opens Model Lock, which records the frozen configuration, the agreement verdict and the model manifest together.
-                </p>
+                <p className="mt-1.5 text-sm text-muted-foreground">{t(m.lockEvaluatorBody)}</p>
               </div>
             )}
           </div>
@@ -260,16 +237,14 @@ export function AiProviderPanel() {
         <div className="rounded-xl border-2 border-destructive/50 p-5">
           <p className="text-sm font-medium text-foreground">
             {pending.provider
-              ? `เปลี่ยนผู้ให้คะแนน PIS-7 เป็น ${PROVIDER_COPY[pending.provider]?.label ?? pending.provider}?`
-              : 'ปลดล็อกผู้ให้คะแนน PIS-7?'}
+              ? t(m.confirmChange, { provider: PROVIDER_NAME[pending.provider] ? t(PROVIDER_NAME[pending.provider]) : pending.provider })
+              : t(m.confirmUnlock)}
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
-            {pending.provider
-              ? 'คะแนนที่ให้หลังจากนี้จะมาจากโมเดลคนละตัวกับคะแนนก่อนหน้า และค่า ICC จะเทียบข้ามเครื่องมือ · Scores produced after this come from a different model than the ones before it, and the ICC would then compare across two instruments.'
-              : 'การปลดล็อกทำให้เปลี่ยนเครื่องมือวัดระหว่าง pilot ได้ · Unlocking makes it possible to change the measuring instrument mid-pilot.'}
+            {t(pending.provider ? m.confirmChangeBody : m.confirmUnlockBody)}
           </p>
           <label className="mt-3 block text-xs text-muted-foreground" htmlFor="ai-provider-confirm">
-            พิมพ์ <span className="font-mono font-semibold text-foreground">{pending.phrase}</span> เพื่อยืนยัน / Type it to confirm
+            {t(ai.confirm.typeBefore)} <span className="font-mono font-semibold text-foreground">{pending.phrase}</span> {t(ai.confirm.typeAfter)}
           </label>
           <input
             id="ai-provider-confirm"
@@ -289,13 +264,13 @@ export function AiProviderPanel() {
               )}
               className="rounded-lg bg-destructive px-3 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-40"
             >
-              ยืนยัน / Confirm
+              {t(shell.overlay.confirm)}
             </button>
             <button
               onClick={() => { setPending(null); setTyped(''); setErr(''); }}
               className="rounded-lg border px-3 py-2 text-xs text-foreground hover:bg-muted"
             >
-              ยกเลิก / Cancel
+              {t(shell.overlay.cancel)}
             </button>
           </div>
         </div>

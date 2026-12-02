@@ -12,7 +12,7 @@
  *
  *   node scripts/conventions/run.mjs --checks <dir> the check files in <dir> instead of checks/ (the selftest)
  *
- * From the repo root; ~15 s. A check is `async ({ portal, dashboard }) => {}` and throws to fail. `portal` is
+ * From the repo root; ~75 s. A check is `async ({ portal, dashboard }) => {}` and throws to fail. `portal` is
  * lib/portal.mjs; `dashboard` is lib/dashboard.mjs, a built audit-dashboard served on :3002 (DASH_URL), which
  * the runner reaches only when a check opens a dashboard page.
  */

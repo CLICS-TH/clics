@@ -15,9 +15,13 @@
 //     an overflow box that cannot take focus. role=group, not region: a long reply would otherwise add
 //     a landmark per table (matches the physician portal).
 // Link behaviour is deliberately unchanged.
+import type { ReactNode } from "react";
 import type { Components } from "react-markdown";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { auditor as m } from "@/lib/i18n/messages/auditor";
+import { contentProps } from "@/lib/i18n/content";
+import { useLang, useT } from "@/lib/i18n/use-t";
 
 // Visual style per ORIGINAL level (what the author meant), applied to the SHIFTED element.
 // rem steps only, never px: the body is text-sm (15.36px below 1280, 16.52px at 1280), and a px size
@@ -35,34 +39,67 @@ function clean<T extends { node?: unknown }>(p: T): Omit<T, "node"> {
   return rest;
 }
 
-// h1->h3, h2->h4, h3->h5, h4..h6->h6.
-const COMPONENTS: Components = {
-  h1: (p) => <h3 className={H1} {...clean(p)} />,
-  h2: (p) => <h4 className={H2} {...clean(p)} />,
-  h3: (p) => <h5 className={H3} {...clean(p)} />,
-  h4: (p) => <h6 className={H3} {...clean(p)} />,
-  h5: (p) => <h6 className={H3} {...clean(p)} />,
-  h6: (p) => <h6 className={H3} {...clean(p)} />,
-  // No size of its own: cells inherit the body's text-sm. It was text-[13px], so a Thai table in an
-  // AI reply read under the body floor at every width. Wide tables scroll inside this group.
-  table: (p) => (
+// No size of its own: cells inherit the body's text-sm. It was text-[13px], so a Thai table in an
+// AI reply read under the body floor at every width. Wide tables scroll inside this group.
+const ScrollTable: NonNullable<Components["table"]> = (p) => {
+  const { t, lang } = useT();
+  return (
     <div
       role="group"
       tabIndex={0}
-      aria-label="ตาราง / Table"
+      aria-label={t(m.markdown.table)}
       className="my-3 max-w-full overflow-x-auto"
     >
       <table
+        {...contentProps(hastText(p.node), lang)}
         className="w-full border-collapse [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:px-2.5 [&_th]:py-2 [&_th]:text-left [&_th]:font-semibold [&_td]:border [&_td]:border-border [&_td]:px-2.5 [&_td]:py-2 [&_td]:align-top"
         {...clean(p)}
       />
     </div>
-  ),
+  );
+};
+
+const CodeBlock: NonNullable<Components["pre"]> = (p) => {
+  const { t } = useT();
+  return <pre role="group" tabIndex={0} aria-label={t(m.markdown.code)} {...clean(p)} />;
+};
+
+// The text under a hast node: what a block of the reply says, for its language.
+function hastText(node: unknown): string {
+  const n = node as { value?: unknown; children?: unknown[] } | null | undefined;
+  if (!n) return "";
+  return (typeof n.value === "string" ? n.value : "") + (n.children ?? []).map(hastText).join("");
+}
+
+type BlockTag = "h3" | "h4" | "h5" | "h6" | "p" | "ul" | "ol" | "blockquote" | "code";
+type BlockProps = { node?: unknown; children?: ReactNode; className?: string };
+
+// One stored block: data-content, and lang="th" on a Thai block of an English page (lib/i18n/content.ts).
+const block = (Tag: BlockTag, className?: string) =>
+  function Block(p: BlockProps) {
+    const lang = useLang();
+    return <Tag className={className} {...clean(p)} {...contentProps(hastText(p.node), lang)} />;
+  };
+
+// Everything a reply holds is stored text, marked data-content block by block and not on the root: the labels
+// this file puts around a table and a code block are interface text, and the language scan must still read them.
+// h1->h3, h2->h4, h3->h5, h4..h6->h6.
+const COMPONENTS: Components = {
+  h1: block("h3", H1),
+  h2: block("h4", H2),
+  h3: block("h5", H3),
+  h4: block("h6", H3),
+  h5: block("h6", H3),
+  h6: block("h6", H3),
+  p: block("p"),
+  ul: block("ul"),
+  ol: block("ol"),
+  blockquote: block("blockquote"),
+  code: block("code"),
+  table: ScrollTable,
   // The src is never used: no <img>, no preload, no request. Only the alt survives, as text.
   img: ({ alt }) => (alt ? <span data-md-img-alt="">{alt}</span> : null),
-  pre: (p) => (
-    <pre role="group" tabIndex={0} aria-label="โค้ด / Code" {...clean(p)} />
-  ),
+  pre: CodeBlock,
 };
 
 export function Markdown({ children }: { children: string }) {

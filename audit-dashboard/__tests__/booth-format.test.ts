@@ -2,7 +2,7 @@
 // and the score must read as the kiosk shows them (physician-ui/public/js/booth-copy.js tagText, scoreText), and
 // the file name as the backend names it (backend/src/services/booth-monitor.js exportPlays).
 import path from 'path';
-import { bangkokDayKey, bangkokDayLabel, bangkokDayTime, bangkokTime, boothDays, boothExportFilename, playerTag, playerTagTh, rawScore, rowScore, shownScore, TIER_POINTS, TIER_STEPS, tierScore } from '@/lib/booth';
+import { bangkokDate, bangkokDayKey, bangkokDayLabel, bangkokDayTime, bangkokTime, boothDays, boothExportFilename, playerTag, playerTagParts, rawScore, rowScore, shownScore, TIER_POINTS, TIER_STEPS, tierScore } from '@/lib/booth';
 
 // The backend's scale, read as the backend runs it: the dashboard's copy must agree on every path.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -15,7 +15,8 @@ const allPaths = (n: number): string[] => (n === 0 ? [''] : allPaths(n - 1).flat
 describe('booth formatting', () => {
   it('pads the participant number to three digits, in both languages, and never cuts a longer one', () => {
     expect(playerTag(42, 'th')).toBe('หมายเลขผู้เข้าร่วม 042');
-    expect(playerTagTh(1234)).toEqual(['หมายเลข', 'ผู้เข้าร่วม 1234']);
+    expect(playerTagParts(1234, 'th')).toEqual(['หมายเลข', 'ผู้เข้าร่วม 1234']);
+    expect(playerTagParts(1234, 'en')).toEqual(['Participant', '#1234']);
     expect(playerTag(42, 'en')).toBe('Participant #042');
     expect(playerTag(7, 'en')).toBe('Participant #007');
     expect(playerTag(1234, 'en')).toBe('Participant #1234');
@@ -56,6 +57,16 @@ describe('booth formatting', () => {
     // Past 17:00 UTC it is already the next day in Bangkok.
     expect(bangkokDayTime('2026-11-24T17:30:00Z')).toBe('25 พ.ย. 00:30');
     expect(bangkokDayTime('not a date')).toBe('—');
+    // The month's name follows the reader's language; the clock is the same.
+    expect(bangkokDayTime('2026-11-24T07:05:00Z', 'th')).toBe('24 พ.ย. 14:05');
+    expect(bangkokDayTime('2026-11-24T07:05:00Z', 'en')).toBe('24 Nov 14:05');
+    expect(bangkokDayTime('2026-11-24T17:30:00Z', 'en')).toBe('25 Nov 00:30');
+    expect(bangkokDayTime('not a date', 'en')).toBe('—');
+    // A date alone: the Thai form counts the Buddhist year, and the Bangkok day is the one that counts.
+    expect(bangkokDate('2026-11-20', 'th')).toBe('20/11/2569');
+    expect(bangkokDate('2026-11-20', 'en')).toBe('20/11/2026');
+    expect(bangkokDate('2026-11-24T17:30:00Z', 'en')).toBe('25/11/2026');
+    expect(bangkokDate('not a date', 'en')).toBe('—');
     expect(bangkokTime('not a date')).toBe('—');
   });
 

@@ -8,8 +8,9 @@ export function PageIntro({
   action,
 }: {
   eyebrow: string;
-  title: string;
-  subtitle?: string;
+  /** Interface text; a stored value inside it (a name) is wrapped in an element carrying data-content. */
+  title: React.ReactNode;
+  subtitle?: React.ReactNode;
   action?: React.ReactNode;
 }) {
   return (

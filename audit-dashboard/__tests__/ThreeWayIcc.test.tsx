@@ -20,7 +20,7 @@ const stat = (icc: number, n = 24) => ({
   lower: icc - 0.1,
   upper: icc + 0.05,
   n,
-  interpretation: icc >= 0.75 ? 'Good' : 'Below target',
+  interpretation: icc >= 0.75 ? 'Good' : 'Below target (< 0.75)',
 });
 // Each domain gets its OWN value so a per-domain cell can never be mistaken for the arm's overall
 // figure (and so the exact-text queries below stay unambiguous).
@@ -49,7 +49,12 @@ const FULL: ThreeWayIccData = {
   shadow: { available: true, provider: 'ollama', model_version: 'qwen2.5:32b' },
 };
 
+// The panel shows one language at a time; these cases read it in English unless a case says Thai.
+const thai = () => document.documentElement.removeAttribute('lang');
+afterEach(() => document.documentElement.removeAttribute('lang'));
+
 beforeEach(() => {
+  document.documentElement.setAttribute('lang', 'en');
   apiFetch.mockReset();
   getUser.mockReset();
   getUser.mockReturnValue({ role: 'analyst' });
@@ -96,8 +101,15 @@ describe('ThreeWayIcc', () => {
     expect(screen.getByText('24')).toBeInTheDocument(); // ples_all_three tile
     expect(container.textContent).toContain('the shared set every arm below uses');
     expect(screen.getByText('92.0%')).toBeInTheDocument(); // shadow_contract_rate
-    expect(container.textContent).toContain('ล้มเหลว 2 ครั้ง'); // shadow_failed
+    expect(container.textContent).toContain('2 failed run(s)'); // shadow_failed
     expect(container.textContent).toContain('excluded from every ICC');
+  });
+
+  it('shows the failed-run count in Thai too', async () => {
+    thai();
+    const { container } = render(<ThreeWayIcc />);
+    await screen.findByText('0.820');
+    expect(container.textContent).toContain('ล้มเหลว 2 ครั้ง');
   });
 
   it('warns when the shared sample is small', async () => {
@@ -107,7 +119,7 @@ describe('ThreeWayIcc', () => {
     });
     const { container } = render(<ThreeWayIcc />);
     await screen.findByText('0.820');
-    expect(container.textContent).toContain('Small shared sample');
+    expect(container.textContent).toContain('Small shared sample (4 PLE)');
   });
 
   // REGRESSION (confirmed 2026-08-24). available=false has TWO opposite causes: nothing attempted,
@@ -132,7 +144,23 @@ describe('ThreeWayIcc', () => {
     expect(text).toContain('0%');
     // ...and the "hasn't started" framing must NOT be.
     expect(text).not.toContain('not collecting scores yet');
+    expect(text).toContain('This is not missing data');
+    expect(text).toContain('attempted 40 evaluations');
+  });
+
+  it('a candidate that FAILED every run reads as a failure in Thai too', async () => {
+    thai();
+    apiFetch.mockResolvedValue({
+      arms: { ai_vs_human: FULL.arms!.ai_vs_human, shadow_vs_human: null, ai_vs_shadow: null },
+      coverage: { ...FULL.coverage!, ples_with_shadow: 0, shadow_failed: 1, shadow_contract_rate: 0, shadow_scored_corpus: 0, shadow_failed_corpus: 1 },
+      shadow: { available: false, provider: 'local', model_version: 'deepseek-v4-flash' },
+    } as ThreeWayIccData);
+    const { container } = render(<ThreeWayIcc />);
+    await screen.findByText('โมเดลผู้ท้าชิงยังให้คะแนนไม่สำเร็จเลยสักครั้ง');
+    const text = container.textContent ?? '';
+    expect(text).toContain('นี่ไม่ใช่ข้อมูลที่ขาดหาย');
     expect(text).not.toContain('ยังไม่มีการเก็บคะแนนจากโมเดลผู้ท้าชิง');
+    expect(text).not.toMatch(/missing data|evaluation/);
   });
 
   it('renders a calm empty state (no error wording, no shadow numbers) when the candidate is not collecting', async () => {
@@ -142,9 +170,7 @@ describe('ThreeWayIcc', () => {
       shadow: { available: false, provider: null, model_version: null },
     } as ThreeWayIccData);
     const { container } = render(<ThreeWayIcc />);
-    expect(
-      await screen.findByText('ยังไม่มีการเก็บคะแนนจากโมเดลผู้ท้าชิง')
-    ).toBeInTheDocument();
+    expect(await screen.findByText('No scores collected from the candidate model yet')).toBeInTheDocument();
     expect(container.textContent).toContain('not collecting scores yet');
     expect(container.textContent).not.toMatch(/Could not load|error/i);
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
@@ -155,7 +181,7 @@ describe('ThreeWayIcc', () => {
       ...FULL,
       arms: {
         ai_vs_human: {
-          overall: { icc: null, lower: null, upper: null, n: 3, interpretation: 'Insufficient variance' },
+          overall: { icc: null, lower: null, upper: null, n: 3, interpretation: 'Insufficient variance (identical scores)' },
           per_domain: {},
           n: 3,
         },
@@ -164,8 +190,31 @@ describe('ThreeWayIcc', () => {
       },
     } as ThreeWayIccData);
     render(<ThreeWayIcc />);
-    expect(await screen.findByText('Insufficient variance')).toBeInTheDocument();
+    expect(await screen.findByText('Insufficient variance (identical scores)')).toBeInTheDocument();
     expect(screen.getAllByText('—').length).toBeGreaterThan(0);
+  });
+
+  it('reads in Thai by default: one language, the compound terms kept whole', async () => {
+    thai();
+    const { container } = render(<ThreeWayIcc />);
+    await screen.findByText('0.820');
+    const text = container.textContent ?? '';
+    expect(text).toContain('ผู้ตรวจสอบที่เป็นมนุษย์ คือมาตรฐานอ้างอิง — Claude ไม่ใช่');
+    expect(text).not.toMatch(/reference standard|SCREENING|Coverage|<nb>/);
+    // A <nb> mark in the dictionary is drawn as a span that does not wrap.
+    const whole = [...container.querySelectorAll('span.whitespace-nowrap')].map((el) => el.textContent);
+    expect(whole).toContain('ผู้ตรวจสอบที่เป็นมนุษย์');
+    // The domain name in the row title follows the reader's language.
+    expect(screen.getByRole('rowheader', { name: 'CQI' })).toHaveAttribute('title', 'ปัญญาในการตั้งคำถามคลินิก');
+  });
+
+  it('reads in English with no Thai left on screen', async () => {
+    const { container } = render(<ThreeWayIcc />);
+    await screen.findByText('0.820');
+    expect(container.textContent).not.toMatch(/[\u0E00-\u0E7F]/);
+    expect(screen.getByRole('rowheader', { name: 'CQI' })).toHaveAttribute('title', 'Clinical Question Intelligence');
+    // The candidate's identity is stored data; the label beside it is not.
+    expect(container.querySelector('[data-content]')?.textContent).toBe('ollama · qwen2.5:32b');
   });
 
   it('BLINDING: renders nothing — and never fetches — for an auditor', async () => {
@@ -233,7 +282,7 @@ describe('ThreeWayIcc — verdicts', () => {
   it('gives fail and insufficient visibly different treatments', async () => {
     apiFetch.mockResolvedValue(withVerdicts({
       shadow_vs_human: { state: 'fail', why: 'the whole interval is below 0.75' },
-      ai_vs_shadow: { state: 'insufficient', why: 'the interval spans 0.75' },
+      ai_vs_shadow: { state: 'insufficient', why: 'the interval spans 0.75 — more pairs are needed to decide' },
     }));
     render(<ThreeWayIcc />);
     const failed = await screen.findByText(/Below ≥ 0\.75/);

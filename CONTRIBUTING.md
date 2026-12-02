@@ -71,7 +71,7 @@ rimpl → Claude via the Anthropic SDK.
 - **audit-dashboard** — Next.js 16 App Router + React 19 + Tailwind **v4** (`@theme` block in
   `app/globals.css`, config-less) + shadcn-on-Base-UI. Design tokens (`--coral-active`, `--chart-*`) are
   CSS vars in `globals.css`; **recharts needs hex constants** (CSS `var()` doesn't resolve in SVG
-  attributes) so charts import `lib/chart-colors.ts`. Bilingual labels via `components/BiLabel.tsx`;
+  attributes) so charts import `lib/chart-colors.ts`. One interface language at a time (DESIGN.md "Single-language display"): wording lives in `lib/i18n/messages/`, drawn with `useT()` or `components/BiLabel.tsx`;
   toasts/confirms via `components/Overlays.tsx`; markdown via `components/Markdown.tsx`. ⚠️ This Next is
   newer than most training data — **read `audit-dashboard/node_modules/next/dist/docs/` before any Next
   API change** (see `audit-dashboard/AGENTS.md`).
@@ -92,7 +92,7 @@ rimpl → Claude via the Anthropic SDK.
   `physician-ui/protected-text.json` (`node scripts/conventions/protected-text.mjs --check`). Then run
   `node scripts/conventions/run.mjs --only portal-language/one-language`. No build — just add the `.html`
   under `public/` and the `.js` under `public/js/`.
-- **An audit-dashboard page/component** — add an App Router page under `app/`, reuse `BiLabel`,
+- **An audit-dashboard page/component** — add an App Router page under `app/`, put its wording in `lib/i18n/messages/`, reuse `BiLabel`,
   `Overlays`, `Markdown`, and the design tokens; the page consumes the backend via `lib/api.ts`.
 - **A DB migration** — write `db/migration-*.sql`, then apply it in the **Supabase SQL editor**. The
   editor runs a script as **one transaction** — if any statement errors the whole thing rolls back, so

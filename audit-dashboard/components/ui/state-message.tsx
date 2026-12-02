@@ -1,6 +1,10 @@
+"use client"
+
 import * as React from "react"
 import { CircleAlert, Info, Lock } from "lucide-react"
 
+import { shell } from "@/lib/i18n/messages/shell"
+import { useT } from "@/lib/i18n/use-t"
 import { cn } from "@/lib/utils"
 
 // One component for the states a screen can be in besides "showing data". Each kind carries the ARIA
@@ -35,21 +39,22 @@ const TONE: Record<StateKind, string> = {
 
 const ICON = { error: CircleAlert, locked: Lock, notice: Info } as const
 
-export const RETRY_LABEL = "ลองใหม่ / Retry"
+/** The default Retry wording, a dictionary entry: draw it with t(RETRY_LABEL). */
+export const RETRY_LABEL = shell.ui.retry
 
 function StateMessage({
   kind,
   title,
   children,
   onRetry,
-  retryLabel = RETRY_LABEL,
+  retryLabel,
   heading,
   center = false,
   className,
   ...props
 }: Omit<React.ComponentProps<"div">, "title"> & {
   kind: StateKind
-  /** The one-line statement of the state. Bilingual string, Thai first. */
+  /** The one-line statement of the state, in the reader's language. */
   title: React.ReactNode
   /** Optional detail: why, and what the reader can do. */
   children?: React.ReactNode
@@ -60,6 +65,7 @@ function StateMessage({
   heading?: "h2" | "h3"
   center?: boolean
 }) {
+  const { t } = useT()
   const Icon = kind in ICON ? ICON[kind as keyof typeof ICON] : null
   const Title = heading ?? "p"
   return (
@@ -96,7 +102,7 @@ function StateMessage({
             kind === "error" ? "text-error-text" : "text-link"
           )}
         >
-          {retryLabel}
+          {retryLabel ?? t(RETRY_LABEL)}
         </button>
       )}
     </div>

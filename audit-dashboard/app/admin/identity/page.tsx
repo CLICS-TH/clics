@@ -16,6 +16,15 @@ import { PageIntro } from '@/components/PageIntro';
 import { toast } from '@/components/Overlays';
 import type { ApiResult } from '@/lib/types';
 import { BadgeCheck, XCircle, ShieldQuestion } from 'lucide-react';
+import { dateLocale, pickStored } from '@/lib/i18n/format';
+import { people } from '@/lib/i18n/messages/people';
+import { shell } from '@/lib/i18n/messages/shell';
+import { lt, useT } from '@/lib/i18n/use-t';
+import type { Msg } from '@/lib/i18n/types';
+import { common } from '@/lib/i18n/messages/common';
+import { contentProps } from '@/lib/i18n/content';
+
+const m = people.identity;
 
 interface Verification {
   id: string;
@@ -34,20 +43,21 @@ interface Verification {
 
 // How much weight the lookup deserves, said plainly. 'verified' is the only encouraging one, and
 // even that is not a decision — hence the neutral wording rather than a green tick.
-const CHECK_VIEW: Record<string, { label: string; tone: string }> = {
-  verified:      { label: 'ใบอนุญาตตรงกับชื่อ / Licence found, name matches', tone: 'text-ok' },
-  name_mismatch: { label: 'ชื่อไม่ตรงกับใบอนุญาต / Licence found, name does NOT match', tone: 'text-danger' },
-  not_found:     { label: 'ไม่พบใบอนุญาตนี้ / Licence not found', tone: 'text-danger' },
-  unavailable:   { label: 'ตรวจสอบอัตโนมัติไม่สำเร็จ — ต้องตรวจด้วยตนเอง / Automatic check unavailable — verify manually', tone: 'text-muted-foreground' },
+const CHECK_VIEW: Record<string, { label: Msg; tone: string }> = {
+  verified:      { label: m.checkVerified, tone: 'text-ok' },
+  name_mismatch: { label: m.checkNameMismatch, tone: 'text-danger' },
+  not_found:     { label: m.checkNotFound, tone: 'text-danger' },
+  unavailable:   { label: m.checkUnavailable, tone: 'text-muted-foreground' },
 };
 
-const FILTERS = [
-  { key: 'pending',  th: 'รอตรวจสอบ', en: 'Pending' },
-  { key: 'verified', th: 'ยืนยันแล้ว', en: 'Verified' },
-  { key: 'rejected', th: 'ไม่ผ่าน',   en: 'Rejected' },
+const FILTERS: { key: string; label: Msg }[] = [
+  { key: 'pending',  label: m.filterPending },
+  { key: 'verified', label: m.filterVerified },
+  { key: 'rejected', label: m.filterRejected },
 ];
 
 export default function IdentityQueuePage() {
+  const { lang, t } = useT();
   const [filter, setFilter] = useState('pending');
   const [rows, setRows] = useState<Verification[] | null>(null);
   const [err, setErr] = useState(false);
@@ -67,7 +77,7 @@ export default function IdentityQueuePage() {
     if (decision === 'rejected' && !why) {
       // Mirrors the server rule. A rejection with no reason sends the physician back to resubmit the
       // same thing, which is a loop rather than a decision.
-      toast('กรุณาระบุเหตุผลที่ไม่ผ่าน / Please give a reason before rejecting', 'error');
+      toast(lt(m.errReasonRequired), 'error');
       return;
     }
     setActing(id);
@@ -75,20 +85,20 @@ export default function IdentityQueuePage() {
       const res = await apiFetch<ApiResult<unknown>>(`/admin/identity/${id}/decide`, {
         method: 'POST', body: JSON.stringify({ decision, reason: why || undefined }),
       });
-      if (res?.error) { toast(`ไม่สำเร็จ / Failed: ${String(res.error)}`, 'error'); return; }
-      toast('บันทึกแล้ว / Recorded', 'success');
+      if (res?.error) { toast(lt(common.ui.failed, { error: String(res.error) }), 'error'); return; }
+      toast(lt(m.recorded), 'success');
       setReason(r => ({ ...r, [id]: '' }));
       load();
-    } catch { toast('เกิดข้อผิดพลาด / Error saving the decision', 'error'); }
+    } catch { toast(lt(m.errSaving), 'error'); }
     finally { setActing(null); }
   }
 
   return (
     <div className="max-w-3xl mx-auto p-6 md:p-10">
       <PageIntro
-        eyebrow="Admin · Identity"
-        title="ยืนยันตัวตนวิชาชีพ"
-        subtitle="National ID + medical licence, confirmed by a person before the first PLE (CREC082 §4)"
+        eyebrow={t(m.eyebrow)}
+        title={t(m.title)}
+        subtitle={t(m.subtitle)}
       />
 
       <div className="flex flex-wrap gap-2 mb-5">
@@ -96,40 +106,40 @@ export default function IdentityQueuePage() {
           <button key={f.key} onClick={() => setFilter(f.key)} aria-pressed={filter === f.key}
             className={`rounded-full border px-3 py-1.5 text-xs transition-colors ${
               filter === f.key ? 'bg-coral-active text-primary-foreground border-coral-active' : 'text-muted-foreground hover:bg-secondary'}`}>
-            {f.th} <span className="text-[length:max(0.84em,12px)] font-normal">/ {f.en}</span>
+            {t(f.label)}
           </button>
         ))}
       </div>
 
       {err ? (
         <div className="text-center py-10">
-          <p className="text-muted-foreground mb-3">โหลดคิวไม่สำเร็จ / Could not load the queue.</p>
-          <button className="text-sm text-link underline" onClick={load}>ลองใหม่ / Retry</button>
+          <p className="text-muted-foreground mb-3">{t(m.loadFailed)}</p>
+          <button className="text-sm text-link underline" onClick={load}>{t(shell.ui.retry)}</button>
         </div>
       ) : rows === null ? (
-        <p className="text-muted-foreground text-center py-10">กำลังโหลด… / Loading…</p>
+        <p className="text-muted-foreground text-center py-10">{t(common.ui.loading)}</p>
       ) : rows.length === 0 ? (
         <p className="text-muted-foreground text-center py-10">
-          {filter === 'pending' ? 'ไม่มีคำขอรอตรวจสอบ / Nothing waiting for review.' : 'ไม่มีรายการในสถานะนี้ / No records in this state.'}
+          {t(filter === 'pending' ? m.emptyPending : m.emptyOther)}
         </p>
       ) : rows.map(v => {
         const check = CHECK_VIEW[v.license_check_status ?? ''] ?? CHECK_VIEW.unavailable;
         return (
           <div key={v.id} className="border rounded-xl p-5 mb-3">
-            <p className="font-semibold break-words">
-              {v.professionals?.full_name_th || v.professionals?.full_name_en || v.professionals?.pseudonym || v.professional_id.slice(0, 8)}
+            <p className="font-semibold break-words" {...contentProps(pickStored(lang, v.professionals?.full_name_th, v.professionals?.full_name_en), lang)}>
+              {pickStored(lang, v.professionals?.full_name_th, v.professionals?.full_name_en) || v.professionals?.pseudonym || v.professional_id.slice(0, 8)}
             </p>
             <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-              <dt className="text-muted-foreground">เลขบัตร / National ID</dt>
+              <dt className="text-muted-foreground">{t(m.nationalId)}</dt>
               <dd className="tabular-nums">•••• •••• • {v.national_id_last4 ?? '—'}</dd>
-              <dt className="text-muted-foreground">ใบอนุญาต / Licence</dt>
-              <dd className="break-words">{v.license_number ?? '—'}</dd>
-              <dt className="text-muted-foreground">ส่งเมื่อ / Submitted</dt>
-              <dd>{new Date(v.submitted_at).toLocaleString('th-TH')}</dd>
+              <dt className="text-muted-foreground">{t(m.licence)}</dt>
+              <dd className="break-words" {...contentProps(v.license_number ?? '—', lang)}>{v.license_number ?? '—'}</dd>
+              <dt className="text-muted-foreground">{t(m.submitted)}</dt>
+              <dd>{new Date(v.submitted_at).toLocaleString(dateLocale(lang))}</dd>
             </dl>
 
             <p className={`mt-3 inline-flex items-center gap-1.5 text-xs ${check.tone}`}>
-              <ShieldQuestion className="size-3.5 shrink-0" /> {check.label}
+              <ShieldQuestion className="size-3.5 shrink-0" /> {t(check.label)}
             </p>
             {/* WHERE the claim came from. The backend has always sent license_check_source and this
                 card has always dropped it, so "Licence found, name matches" appeared in green with
@@ -139,43 +149,43 @@ export default function IdentityQueuePage() {
                 a warning that appears only when something is wrong teaches people to read its
                 absence as a guarantee. */}
             <p className="mt-0.5 text-sm text-muted-foreground">
-              ที่มาของการตรวจ / Source: <span className="font-mono">{v.license_check_source || 'none'}</span>
+              {t(m.source)} <span className="font-mono">{v.license_check_source || t(m.sourceNone)}</span>
               {v.license_check_source === 'stub' && (
-                <span className="text-danger"> — ค่าจำลองสำหรับทดสอบ ไม่ได้ตรวจกับทะเบียนจริง / test stub, no registry was consulted</span>
+                <span className="text-danger"> — {t(m.sourceStub)}</span>
               )}
               {v.license_check_source === 'manual' && (
-                <span> — ระบบไม่ได้ตั้งการตรวจอัตโนมัติไว้ ต้องตรวจด้วยตนเอง / no automatic lookup is configured; verify by hand</span>
+                <span> — {t(m.sourceManual)}</span>
               )}
             </p>
             {/* text-sm, not the text-xs used for metadata elsewhere: this line is the reason the
                 screen exists, and 12px Thai sits below the legibility floor where the loop detail closes. */}
             <p className="mt-1 text-sm text-muted-foreground">
-              การตรวจอัตโนมัติเป็นเพียงหลักฐานประกอบ ไม่ใช่การยืนยันตัวบุคคล / The automatic check is supporting evidence, not proof of identity.
+              {t(m.evidenceNote)}
             </p>
 
             {v.status === 'pending' ? (
               <>
                 <label className="mt-4 block text-sm font-medium" htmlFor={`why-${v.id}`}>
-                  เหตุผล / Reason <span className="font-normal text-muted-foreground">— จำเป็นเมื่อไม่ผ่าน / required to reject</span>
+                  {t(m.reason)} <span className="font-normal text-muted-foreground">— {t(m.reasonHint)}</span>
                 </label>
                 <input id={`why-${v.id}`} value={reason[v.id] ?? ''} maxLength={500}
                   onChange={e => setReason(r => ({ ...r, [v.id]: e.target.value }))}
-                  placeholder="เช่น ชื่อไม่ตรงกับใบอนุญาต / e.g. name does not match the licence"
+                  placeholder={t(m.reasonPlaceholder)}
                   className="mt-1.5 w-full rounded-lg border bg-background p-2.5 text-sm" />
                 <div className="mt-3 flex flex-wrap gap-2">
                   <Button size="sm" disabled={acting !== null} onClick={() => decide(v.id, 'verified')}>
-                    <BadgeCheck className="size-4" /> ยืนยัน <span className="text-[length:max(0.84em,12px)] font-normal">/ Verify</span>
+                    <BadgeCheck className="size-4" /> {t(m.verify)}
                   </Button>
                   <Button size="sm" variant="destructive" disabled={acting !== null} onClick={() => decide(v.id, 'rejected')}>
-                    <XCircle className="size-4" /> ไม่ผ่าน <span className="text-[length:max(0.84em,12px)] font-normal">/ Reject</span>
+                    <XCircle className="size-4" /> {t(m.reject)}
                   </Button>
                 </div>
               </>
             ) : (
               <p className="mt-3 text-sm text-muted-foreground">
-                {v.status === 'verified' ? 'ยืนยันแล้ว / Verified' : 'ไม่ผ่าน / Rejected'}
-                {v.decided_at ? ` · ${new Date(v.decided_at).toLocaleString('th-TH')}` : ''}
-                {v.reject_reason ? ` · ${v.reject_reason}` : ''}
+                {t(v.status === 'verified' ? m.filterVerified : m.filterRejected)}
+                {v.decided_at ? ` · ${new Date(v.decided_at).toLocaleString(dateLocale(lang))}` : ''}
+                {v.reject_reason ? <> · <span {...contentProps(v.reject_reason, lang)}>{v.reject_reason}</span></> : ''}
               </p>
             )}
           </div>

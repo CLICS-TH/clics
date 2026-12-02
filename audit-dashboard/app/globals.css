@@ -372,3 +372,8 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* An English reader's page is hidden until React has drawn it in English: the server renders Thai, and showing
+   that first would flash the other language. LANG_BOOT (lib/i18n/lang.ts) sets the attribute before paint and
+   clears it itself after 4s; components/LangReady.tsx clears it as soon as the English render is in. */
+html[data-lang-pending] body { visibility: hidden; }

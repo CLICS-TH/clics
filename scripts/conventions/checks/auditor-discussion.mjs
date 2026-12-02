@@ -37,8 +37,9 @@ function discussionApi(dashboard, { delayMs = 0, history = true } = {}) {
   return posted;
 }
 
-const BOX = 'textarea[aria-label*="Your question for the AI"]';
-const SEND = 'button[aria-label="ส่ง / Send"]';
+// Data hooks, not names: the names follow the interface language (#551).
+const BOX = 'textarea[data-discussion-box]';
+const SEND = 'button[data-discussion-send]';
 
 async function openDiscussion(dashboard, opts = {}) {
   const page = await dashboard.open(`/auditor/ples/${ID}`, { role: 'auditor', ...opts });

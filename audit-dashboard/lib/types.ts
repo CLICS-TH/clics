@@ -1,6 +1,7 @@
 // Shared API-response shapes for the admin/auditor dashboard pages. These mirror the JSON returned
 // by backend/src/routes/{admin,superadmin,auditor}.js — only the fields the front-end actually reads
 // are typed here. Kept in one place so the shapes can't drift across the pages that consume them.
+import type { Text } from './i18n/text';
 
 // The error carried by a non-2xx / network response. apiFetch's own envelopes are strings; backend
 // validation failures resolve a zod-flatten object ({ fieldErrors, formErrors }). Callers either
@@ -17,7 +18,8 @@ export type ApiResult<T> = Partial<T> & { error?: ApiError };
 // Render an ApiError for display: a zod-flatten object → its fieldErrors JSON; a string → itself;
 // anything else (undefined / unexpected) → the caller's fallback. Single home for the
 // `error?.fieldErrors ? JSON.stringify : string` dance repeated across the create/edit handlers.
-export function formatApiError(error: ApiError | undefined, fallback: string): string {
+// The fallback is the page's own wording: pass `lt(msg)` (lib/i18n/text.ts) when the result is kept on screen.
+export function formatApiError<F extends Text>(error: ApiError | undefined, fallback: F): string | F {
   if (error && typeof error === 'object' && error.fieldErrors) return JSON.stringify(error.fieldErrors);
   if (typeof error === 'string') return error;
   return fallback;

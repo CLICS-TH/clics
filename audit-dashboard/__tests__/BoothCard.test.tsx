@@ -11,7 +11,20 @@ jest.mock('@/lib/api', () => ({ apiFetch: (...a: unknown[]) => apiFetch(...a) })
 jest.mock('@/components/Overlays', () => ({ toast: (...a: unknown[]) => toast(...a) }));
 
 import { BoothCard, toBangkokInput, fromBangkokInput, signedGap } from '@/components/BoothCard';
+import { PIS7_RUBRIC } from '@/lib/pis7-rubric';
 import type { BoothAuditSummary, BoothCase, BoothSettings } from '@/lib/types';
+
+// What the reader meets apart from stored content ([data-content]): the text, and the attributes that name things.
+function interfaceText(root: HTMLElement = document.body): string {
+  const copy = root.cloneNode(true) as HTMLElement;
+  copy.querySelectorAll('[data-content]').forEach((el) => el.remove());
+  const attrs = [...copy.querySelectorAll('*')].flatMap((el) =>
+    ['aria-label', 'title', 'placeholder', 'alt'].map((a) => el.getAttribute(a) ?? ''));
+  return [copy.textContent ?? '', ...attrs].join(' ');
+}
+const THAI = /[\u0E00-\u0E7F]/;
+const english = () => document.documentElement.setAttribute('lang', 'en');
+afterEach(() => document.documentElement.removeAttribute('lang'));
 
 const CASE: BoothCase = {
   case_id: 'cap-adult', teaser: { th: 'ชายวัย 52 ปี มีไข้และไอมา 3 วัน', en: 'A 52-year-old man with fever and cough for 3 days' },
@@ -30,7 +43,7 @@ function wire(get: unknown = BOOTH, patch: (body: Record<string, unknown>) => un
   });
 }
 const patches = () => apiFetch.mock.calls.filter(([, o]) => o?.method === 'PATCH').map(([, o]) => JSON.parse(String(o.body)));
-const loaded = () => screen.findByRole('switch', { name: 'Booth event switch' });
+const loaded = () => screen.findByRole('switch', { name: /^(เปิดบูธ|Booth event switch)$/ });
 
 beforeEach(() => { wire(); toast.mockReset(); });
 
@@ -53,23 +66,23 @@ describe('BoothCard', () => {
     render(<BoothCard />);
     const sw = await loaded();
     expect(sw).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByLabelText(/Opens at/)).toHaveValue('2026-11-03T08:00');
-    expect(screen.getByLabelText(/Closes at/)).toHaveValue('2026-11-04T18:00');
-    expect(screen.getByLabelText(/Per-play ceiling/)).toHaveValue(3);
-    const totals = within(screen.getByRole('group', { name: 'Booth totals' }));
+    expect(screen.getByLabelText(/เวลาเปิด/)).toHaveValue('2026-11-03T08:00');
+    expect(screen.getByLabelText(/เวลาปิด/)).toHaveValue('2026-11-04T18:00');
+    expect(screen.getByLabelText(/เพดานต่อการเล่น/)).toHaveValue(3);
+    const totals = within(screen.getByRole('group', { name: 'ยอดรวมของบูธ' }));
     expect(totals.getByText('12')).toBeInTheDocument();
     expect(totals.getByText('9')).toBeInTheDocument();
     expect(totals.getByText('$4.20')).toBeInTheDocument();
-    expect(screen.getByTestId('booth-state')).toHaveTextContent('Off');
+    expect(screen.getByTestId('booth-state')).toHaveTextContent('ปิดอยู่');
   });
 
   it('flips the switch to the value the server echoes', async () => {
     wire(BOOTH, (b) => ({ ...BOOTH, ...b, state: 'not_yet' }));
     render(<BoothCard />);
     fireEvent.click(await loaded());
-    await waitFor(() => expect(screen.getByRole('switch', { name: 'Booth event switch' })).toHaveAttribute('aria-checked', 'true'));
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'เปิดบูธ' })).toHaveAttribute('aria-checked', 'true'));
     expect(patches()).toEqual([{ enabled: true }]);
-    expect(screen.getByTestId('booth-state')).toHaveTextContent('Not open yet');
+    expect(screen.getByTestId('booth-state')).toHaveTextContent('ยังไม่ถึงเวลาเปิด');
   });
 
   it('never lets a slow save echo leave the switch showing a state the server does not hold', async () => {
@@ -88,15 +101,15 @@ describe('BoothCard', () => {
     });
     render(<BoothCard />);
     await loaded();
-    fireEvent.change(screen.getByLabelText(/Opens at/), { target: { value: '2026-11-03T09:30' } });
-    fireEvent.click(screen.getByRole('button', { name: /Save/ }));
+    fireEvent.change(screen.getByLabelText(/เวลาเปิด/), { target: { value: '2026-11-03T09:30' } });
+    fireEvent.click(screen.getByRole('button', { name: /บันทึก/ }));
     await waitFor(() => expect(patches()).toHaveLength(1));
-    fireEvent.click(screen.getByRole('switch', { name: 'Booth event switch' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'เปิดบูธ' }));
     await act(async () => { await Promise.resolve(); });
     releaseSave();
-    await waitFor(() => expect(screen.getByRole('button', { name: /Save/ })).toBeDisabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: /บันทึก/ })).toBeDisabled());
     await act(async () => { await Promise.resolve(); });
-    expect(screen.getByRole('switch', { name: 'Booth event switch' })).toHaveAttribute('aria-checked', String(server.enabled));
+    expect(screen.getByRole('switch', { name: 'เปิดบูธ' })).toHaveAttribute('aria-checked', String(server.enabled));
   });
 
   it('sends the state shown on the switch the moment it is clicked', async () => {
@@ -111,27 +124,27 @@ describe('BoothCard', () => {
     render(<BoothCard />);
     fireEvent.click(await loaded());
     await waitFor(() => expect(toast).toHaveBeenCalledWith('boom', 'error'));
-    expect(screen.getByRole('switch', { name: 'Booth event switch' })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByRole('switch', { name: 'เปิดบูธ' })).toHaveAttribute('aria-checked', 'false');
   });
 
   it('saves only the edited fields, with the +07:00 offset', async () => {
     render(<BoothCard />);
     await loaded();
-    fireEvent.change(screen.getByLabelText(/Opens at/), { target: { value: '2026-11-03T09:30' } });
-    fireEvent.change(screen.getByLabelText(/Per-play ceiling/), { target: { value: '2.5' } });
-    fireEvent.click(screen.getByRole('button', { name: /Save/ }));
+    fireEvent.change(screen.getByLabelText(/เวลาเปิด/), { target: { value: '2026-11-03T09:30' } });
+    fireEvent.change(screen.getByLabelText(/เพดานต่อการเล่น/), { target: { value: '2.5' } });
+    fireEvent.click(screen.getByRole('button', { name: /บันทึก/ }));
     await waitFor(() => expect(patches()).toEqual([{ opens_at: '2026-11-03T09:30:00+07:00', ceiling_usd: 2.5 }]));
   });
 
   it.each([
-    ['a window that closes before it opens', /Opens at/, '2026-11-05T08:00', /Closes-at must be after opens-at/],
-    ['a ceiling of 0', /Per-play ceiling/, '0', /ceiling must be above 0/],
-    ['a ceiling past $20', /Per-play ceiling/, '25', /ceiling must be above 0/],
+    ['a window that closes before it opens', /เวลาเปิด/, '2026-11-05T08:00', /^เวลาปิดต้องอยู่หลังเวลาเปิด$/],
+    ['a ceiling of 0', /เพดานต่อการเล่น/, '0', /^เพดานต้องมากกว่า 0 และไม่เกิน \$20$/],
+    ['a ceiling past $20', /เพดานต่อการเล่น/, '25', /^เพดานต้องมากกว่า 0 และไม่เกิน \$20$/],
   ])('refuses %s before it leaves the page', async (_name, field, value, message) => {
     render(<BoothCard />);
     await loaded();
     fireEvent.change(screen.getByLabelText(field), { target: { value } });
-    fireEvent.click(screen.getByRole('button', { name: /Save/ }));
+    fireEvent.click(screen.getByRole('button', { name: /บันทึก/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent(message);
     expect(patches()).toEqual([]);
   });
@@ -140,9 +153,9 @@ describe('BoothCard', () => {
     wire({ ...BOOTH, enabled: true, state: 'open' });
     render(<BoothCard />);
     await loaded();
-    fireEvent.change(screen.getByLabelText(/Closes at/), { target: { value: '' } });
-    fireEvent.click(screen.getByRole('button', { name: /Save/ }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Switch the booth off/);
+    fireEvent.change(screen.getByLabelText(/เวลาปิด/), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: /บันทึก/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^ปิดสวิตช์ก่อนล้างช่วงเวลา$/);
     expect(patches()).toEqual([]);
   });
 
@@ -150,27 +163,28 @@ describe('BoothCard', () => {
     wire({ ...BOOTH, plays: null, scored: null, spend_usd: null });
     render(<BoothCard />);
     await loaded();
-    expect(within(screen.getByRole('group', { name: 'Booth totals' })).getAllByText('—')).toHaveLength(3);
+    expect(within(screen.getByRole('group', { name: 'ยอดรวมของบูธ' })).getAllByText('—')).toHaveLength(3);
   });
 
   it('lists each admitted case with its teaser, version, admission date, plays and switch', async () => {
     render(<BoothCard />);
     await loaded();
-    const pool = within(screen.getByRole('group', { name: 'Case pool' }));
-    expect(pool.getByText(CASE.teaser.th)).toBeInTheDocument();
-    expect(pool.getByText(CASE.teaser.en)).toBeInTheDocument();
+    const pool = within(screen.getByRole('group', { name: 'ชุดเคสที่ผ่านการรับรอง' }));
+    // The teaser is stored content, shown in the reader's language only.
+    expect(pool.getByText(CASE.teaser.th)).toHaveAttribute('data-content');
+    expect(pool.queryByText(CASE.teaser.en)).not.toBeInTheDocument();
     expect(pool.getByText(/cap-adult · v3/)).toBeInTheDocument();
     expect(pool.getByText(/2026-10-29/)).toBeInTheDocument();
-    expect(pool.getByText(/Plays/).parentElement?.parentElement).toHaveTextContent(/Plays\s*7$/);
-    expect(pool.getByRole('switch', { name: 'Case cap-adult switch' })).toHaveAttribute('aria-checked', 'true');
+    expect(pool.getByText(/เล่นแล้ว/).parentElement?.parentElement).toHaveTextContent(/เล่นแล้ว\s*7$/);
+    expect(pool.getByRole('switch', { name: 'สวิตช์เคส cap-adult' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('switches a case off with its own PATCH and shows the server\'s echo', async () => {
     wire(BOOTH, (b) => ({ ...BOOTH, cases: [{ ...CASE, on: (b.cases as Record<string, boolean>)['cap-adult'] }] }));
     render(<BoothCard />);
     await loaded();
-    fireEvent.click(screen.getByRole('switch', { name: 'Case cap-adult switch' }));
-    await waitFor(() => expect(screen.getByRole('switch', { name: 'Case cap-adult switch' })).toHaveAttribute('aria-checked', 'false'));
+    fireEvent.click(screen.getByRole('switch', { name: 'สวิตช์เคส cap-adult' }));
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'สวิตช์เคส cap-adult' })).toHaveAttribute('aria-checked', 'false'));
     expect(patches()).toEqual([{ cases: { 'cap-adult': false } }]);
   });
 
@@ -178,23 +192,23 @@ describe('BoothCard', () => {
     wire(BOOTH, () => ({ error: 'boom' }));
     render(<BoothCard />);
     await loaded();
-    fireEvent.click(screen.getByRole('switch', { name: 'Case cap-adult switch' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'สวิตช์เคส cap-adult' }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith('boom', 'error'));
-    expect(screen.getByRole('switch', { name: 'Case cap-adult switch' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('switch', { name: 'สวิตช์เคส cap-adult' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('says so when the event has no admitted case', async () => {
     wire({ ...BOOTH, cases: [] });
     render(<BoothCard />);
     await loaded();
-    expect(screen.getByText(/No admitted case/)).toBeInTheDocument();
+    expect(screen.getByText(/^ยังไม่มีเคสที่ผ่านการรับรอง$/)).toBeInTheDocument();
   });
 
   it('says so when the settings cannot be loaded', async () => {
     wire({ error: 'Could not read the booth settings — try again' });
     render(<BoothCard />);
     expect(await screen.findByText(/Could not read the booth settings/)).toBeInTheDocument();
-    expect(screen.queryByRole('switch', { name: 'Booth event switch' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'เปิดบูธ' })).not.toBeInTheDocument();
   });
 });
 
@@ -203,7 +217,7 @@ describe('BoothCard case-study audits', () => {
     audits: 42, auditors: 9, plays: 30,
     mean_gap: { d1: 0.4, d2: -0.17, d3: 0, d4: 0.62, d5: -0.5, d6: 0.1, d7: -0.05 },
   };
-  const block = async () => { await loaded(); return within(screen.getByRole('group', { name: 'Booth audits' })); };
+  const block = async () => { await loaded(); return within(screen.getByRole('group', { name: 'ผลประเมินกรณีศึกษา' })); };
 
   it('prints a gap signed, and zero without a sign', () => {
     expect(signedGap(0.4)).toBe('+0.4');
@@ -217,21 +231,21 @@ describe('BoothCard case-study audits', () => {
     wire({ ...BOOTH, audits: AUDITS });
     render(<BoothCard />);
     const g = await block();
-    expect(g.getByText(/all events/)).toBeInTheDocument();
-    expect(g.getByTestId('booth-audit-counts')).toHaveTextContent('42 ผลประเมิน / audits · 9 ผู้ประเมิน / auditors · 30 การเล่น / plays');
+    expect(g.getByText('ผลประเมินกรณีศึกษา (ทุกงาน)')).toBeInTheDocument();
+    expect(g.getByTestId('booth-audit-counts')).toHaveTextContent(/^42 ผลประเมิน · 9 ผู้ประเมิน · 30 การเล่น$/);
     const cells = g.getAllByRole('definition').map((dd) => dd.textContent);
     expect(cells).toEqual(['+0.4', '-0.17', '0', '+0.62', '-0.5', '+0.1', '-0.05']);
     const terms = g.getAllByRole('term');
     expect(terms.map((dt) => dt.textContent)).toEqual(['CQI', 'RD', 'CI', 'II', 'CA', 'RS', 'ALPS']);
-    expect(terms[0]).toHaveAttribute('title', 'Clinical Question Intelligence');
-    expect(g.getByText(/\+ means auditors score above the table/)).toBeInTheDocument();
+    expect(terms[0]).toHaveAttribute('title', PIS7_RUBRIC[0].th);
+    expect(g.getByText(/บวก = ผู้ประเมินให้สูงกว่าตาราง$/)).toBeInTheDocument();
   });
 
   it('says "no audits yet" when nobody has audited, and shows no gaps', async () => {
     wire({ ...BOOTH, audits: { audits: 0, auditors: 0, plays: 0, mean_gap: null } });
     render(<BoothCard />);
     const g = await block();
-    expect(g.getByText(/No audits yet/)).toBeInTheDocument();
+    expect(g.getByText('ยังไม่มีผลประเมิน')).toBeInTheDocument();
     expect(g.queryAllByRole('definition')).toHaveLength(0);
   });
 
@@ -240,13 +254,73 @@ describe('BoothCard case-study audits', () => {
     const g = await block();
     expect(g.getByText('—')).toBeInTheDocument();
     expect(g.queryByTestId('booth-audit-counts')).not.toBeInTheDocument();
-    expect(screen.getByRole('group', { name: 'Booth totals' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'ยอดรวมของบูธ' })).toBeInTheDocument();
   });
 
   it('keeps the audits block after a PATCH, from the echo', async () => {
     wire({ ...BOOTH, audits: AUDITS }, (b) => ({ ...BOOTH, ...b, audits: { ...AUDITS, audits: 43 } }));
     render(<BoothCard />);
     fireEvent.click(await loaded());
-    await waitFor(() => expect(screen.getByTestId('booth-audit-counts')).toHaveTextContent('43 ผลประเมิน / audits'));
+    await waitFor(() => expect(screen.getByTestId('booth-audit-counts')).toHaveTextContent('43 ผลประเมิน ·'));
+  });
+});
+
+describe('BoothCard in English', () => {
+  const AUDITS: BoothAuditSummary = {
+    audits: 42, auditors: 9, plays: 30,
+    mean_gap: { d1: 0.4, d2: -0.17, d3: 0, d4: 0.62, d5: -0.5, d6: 0.1, d7: -0.05 },
+  };
+
+  it('names every control, total and state in English, and shows the English teaser as stored content', async () => {
+    english();
+    wire({ ...BOOTH, audits: AUDITS });
+    render(<BoothCard />);
+    expect(await screen.findByRole('switch', { name: 'Booth event switch' })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Event settings · NFCME-2026');
+    expect(screen.getByLabelText('Opens at')).toHaveValue('2026-11-03T08:00');
+    expect(screen.getByLabelText('Closes at')).toHaveValue('2026-11-04T18:00');
+    expect(screen.getByLabelText('Per-play ceiling ($)')).toHaveValue(3);
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByTestId('booth-state')).toHaveTextContent(/^Off$/);
+    const totals = within(screen.getByRole('group', { name: 'Booth totals' }));
+    expect(totals.getAllByRole('term').map((dt) => dt.textContent)).toEqual(['Plays', 'Scored', 'Spend']);
+    const audits = within(screen.getByRole('group', { name: 'Booth audits' }));
+    expect(audits.getByTestId('booth-audit-counts')).toHaveTextContent(/^42 audits · 9 auditors · 30 plays$/);
+    expect(audits.getAllByRole('term')[0]).toHaveAttribute('title', PIS7_RUBRIC[0].en);
+    const pool = within(screen.getByRole('group', { name: 'Case pool' }));
+    expect(pool.getByText(CASE.teaser.en)).toHaveAttribute('data-content');
+    expect(pool.queryByText(CASE.teaser.th)).not.toBeInTheDocument();
+    expect(pool.getByRole('switch', { name: 'Case cap-adult switch' })).toBeInTheDocument();
+    expect(interfaceText()).not.toMatch(THAI);
+  });
+
+  it('refuses a bad window in English', async () => {
+    english();
+    render(<BoothCard />);
+    await loaded();
+    fireEvent.change(screen.getByLabelText('Opens at'), { target: { value: '2026-11-05T08:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^Closes-at must be after opens-at\.$/);
+    fireEvent.change(screen.getByLabelText('Opens at'), { target: { value: '2026-11-03T08:00' } });
+    fireEvent.change(screen.getByLabelText('Per-play ceiling ($)'), { target: { value: '25' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^The ceiling must be above 0 and at most \$20\.$/);
+    expect(patches()).toEqual([]);
+  });
+
+  it('every state has its own English and Thai name', async () => {
+    for (const [state, th, en] of [
+      ['open', 'เปิดรับผู้เล่น', 'Open'], ['not_yet', 'ยังไม่ถึงเวลาเปิด', 'Not open yet'],
+      ['ended', 'หมดเวลาแล้ว', 'Ended'], ['misconfigured', 'ตั้งค่าไม่ครบ', 'Misconfigured'],
+    ] as const) {
+      wire({ ...BOOTH, state });
+      const view = render(<BoothCard />);
+      await loaded();
+      expect(screen.getByTestId('booth-state')).toHaveTextContent(new RegExp(`^${th}$`));
+      english();
+      await waitFor(() => expect(screen.getByTestId('booth-state')).toHaveTextContent(new RegExp(`^${en}$`)));
+      view.unmount();
+      document.documentElement.removeAttribute('lang');
+    }
   });
 });

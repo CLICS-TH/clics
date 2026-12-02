@@ -21,9 +21,33 @@ describe('TranscriptView', () => {
   it('labels reflection as physician-authored evidence and preserves a final question verbatim', () => {
     const content = 'เรียนรู้อะไร / What I learned:\nI should verify this.\n❓ Is this applicable?';
     const { container } = render(<TranscriptView messages={[{ role: 'reflection', content }]} />);
-    expect(screen.getByText('การสะท้อนคิดของแพทย์ / Physician reflection')).toBeInTheDocument();
+    expect(screen.getByText('การสะท้อนคิดของแพทย์')).toBeInTheDocument();
     expect(container.textContent).toContain(content);
     expect(container.querySelector('[data-no-copy="transcript"]')?.textContent).toContain(content);
+  });
+
+  it('in English the reflection label is English, and the stored turn is unchanged', () => {
+    document.documentElement.setAttribute('lang', 'en');
+    try {
+      render(<TranscriptView messages={[{ role: 'reflection', content: 'สิ่งที่ได้เรียนรู้' }]} />);
+      expect(screen.getByText('Physician reflection')).toBeInTheDocument();
+      expect(screen.queryByText(/การสะท้อนคิดของแพทย์/)).toBeNull();
+      expect(screen.getByText('สิ่งที่ได้เรียนรู้')).toHaveAttribute('data-content');
+    } finally {
+      document.documentElement.removeAttribute('lang');
+    }
+  });
+
+  it('marks the stored text as content and leaves the labels outside it', () => {
+    render(
+      <TranscriptView
+        messages={[
+          { role: 'reflection', content: 'body', refs: [{ source: 'UpToDate' }], socratic_question: 'Why?' },
+        ]}
+      />
+    );
+    for (const stored of ['body', 'UpToDate', 'Why?']) expect(screen.getByText(stored)).toHaveAttribute('data-content');
+    expect(screen.getByText('การสะท้อนคิดของแพทย์').closest('[data-content]')).toBeNull();
   });
 
   it('renders a physician turn as plain text, not through Markdown', () => {
@@ -47,7 +71,7 @@ describe('TranscriptView', () => {
         ]}
       />
     );
-    const groups = screen.getAllByRole('group', { name: AI_LABEL.chip });
+    const groups = screen.getAllByRole('group', { name: AI_LABEL.chip.th });
     expect(groups).toHaveLength(2);                                   // one per AI turn, none for the physician
     groups.forEach((g) => expect(g).toHaveClass('bg-ai-bg', 'text-ai-text', 'border-ai-border'));
     expect(screen.getByText('My differential is PE.').closest('[role="group"]')).toBeNull();

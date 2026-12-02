@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { THEME_BOOT } from "@/lib/theme";
+import { LANG_BOOT } from "@/lib/i18n/lang";
+import { LangReady } from "@/components/LangReady";
+import { DocumentMeta } from "@/components/DocumentMeta";
 import { ViewportProvider } from "@/components/ViewportProvider";
 import { AppShell } from "@/components/AppShell";
 import { Overlays } from "@/components/Overlays";
@@ -97,10 +100,12 @@ const notoSerifThai = localFont({
   ],
 });
 
-export const metadata: Metadata = {
-  title: "CLICS Audit Dashboard",
-  description: "CLICS — Case-based Learning Intelligence Credit System",
-};
+// No `title` and no `description` here, on purpose. The server cannot read the stored language, so anything it
+// wrote would be Thai: an English reader's tab would say so until the scripts ran, and React puts a title it
+// owns back to Thai when it hydrates, with a second description beside the rewritten one. LANG_BOOT
+// (lib/i18n/lang.ts) writes both before the first paint, in the reader's language, and
+// components/DocumentMeta.tsx follows a later switch. __tests__/i18n-lang.test.tsx fails if either returns here.
+export const metadata: Metadata = {};
 
 // viewportFit:'cover' is required for the env(safe-area-inset-*) used by the responsive primitives
 // (globals.css) to be non-zero on notched / home-indicator devices (tablets auditors may use).
@@ -133,14 +138,14 @@ export default function RootLayout({
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "(function(){try{var e=document.documentElement;" + THEME_BOOT +
-              // Same no-FOUC reason as the theme: without this a reader who chose English watches
-              // the Thai copy of /manual paint first and then swap.
-              "if(localStorage.getItem('clics_manual_lang')==='en'){e.setAttribute('data-manual-lang','en');e.setAttribute('lang','en');}" +
-              "}catch(e){}})();",
+              // The theme, then the language: the server renders Thai, so an English reader's page stays
+              // hidden until React has drawn it in English (lib/i18n/lang.ts, components/LangReady.tsx).
+              "(function(){try{" + THEME_BOOT + "}catch(e){}" + LANG_BOOT + "})();",
           }}
         />
         <AuthGuard />
+        <LangReady />
+        <DocumentMeta />
         <ThemeProvider>
           <ViewportProvider>
             <AppShell>{children}</AppShell>

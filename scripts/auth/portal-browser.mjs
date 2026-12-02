@@ -314,10 +314,11 @@ async function dualRoleToConsole(page) {
 }
 
 // Opens the dashboard's account menu, which holds Sign out and Return to Physician (#549). The sidebar that
-// holds it is a drawer behind "Open menu" at phone width and hidden behind "Expand sidebar" when collapsed.
+// holds it is a drawer behind the menu button at phone width and hidden behind the expand button when collapsed.
+// The controls are found by their data hooks: their names follow the interface language (#551).
 async function openAccountMenu(page) {
-  for (const name of ['เปิดเมนู / Open menu', 'แสดงแถบเมนู / Expand sidebar']) {
-    const opener = page.getByRole('button', { name, exact: true });
+  for (const hook of ['[data-shell-open]', '[data-shell-expand]']) {
+    const opener = page.locator(hook);
     if (await opener.isVisible()) await opener.click();
   }
   await page.locator('[data-profile-menu] button[aria-expanded]').click();
@@ -754,7 +755,7 @@ const SCENARIOS = [
       await page.waitForURL(`${DASH}/auditor/queue`);
       await settle(page);
       await openAccountMenu(page);
-      await page.getByRole('button', { name: /กลับสู่หน้าแพทย์/ }).click();
+      await page.locator('[data-profile-menu] [data-return-physician]').click();
       await page.waitForURL(`${PORTAL}/dashboard`);
       await settle(page);
       await signOut(page);
@@ -823,7 +824,7 @@ const SCENARIOS = [
       await page.waitForURL(`${DASH}/home`);
       await settle(page);
       await openAccountMenu(page);
-      await page.getByRole('button', { name: /ออกจากระบบ/ }).click();
+      await page.locator('[data-profile-menu] [data-sign-out]').click();
       await page.waitForURL(`${PORTAL}/login`);
       await settle(page);
       t.check(revoked.has(inviteToken), 'dashboard Sign out did not revoke the session at /auth/logout');
@@ -1366,11 +1367,50 @@ const SCENARIOS = [
       await settle(page);
       t.check(!TOKEN_IN_URL.test(page.url()), `handoff left a token in the address bar ${page.url()}`);
       await openAccountMenu(page);
-      await page.getByRole('button', { name: /ออกจากระบบ/ }).click();
+      await page.locator('[data-profile-menu] [data-sign-out]').click();
       await page.waitForURL(`${PORTAL}/login`);
       await settle(page);
       await assertSignedOut(t, page, ctx, 'after Sign out');
       await walkBack(t, page, ctx, 'handoff');
+    },
+  },
+  {
+    name: 'the chosen language survives a dashboard Sign out (#551)',
+    async run(t, page) {
+      await page.goto(`${PORTAL}/forgot`);
+      await emailSignIn(page, USERS.admin);
+      await page.waitForURL(`${DASH}/home`);
+      await settle(page);
+      await page.evaluate(() => localStorage.setItem('clics_lang', 'en'));
+      const left = [];
+      page.on('framenavigated', (f) => { if (f === page.mainFrame()) left.push(f.url()); });
+      await openAccountMenu(page);
+      await page.locator('[data-profile-menu] [data-sign-out]').click();
+      await page.waitForURL(`${PORTAL}/login`);
+      await settle(page);
+      t.check(left.some((u) => u.startsWith(`${PORTAL}/login?logout=1`)), `dashboard Sign out never reached /login?logout=1: ${left.join(' -> ')}`);
+      const lang = await page.evaluate(() => localStorage.getItem('clics_lang'));
+      t.check(lang === 'en', `after a dashboard Sign out clics_lang is ${lang}, not en`);
+    },
+  },
+  {
+    name: 'the chosen language survives a Portal Sign out and /?logout=1 (#551)',
+    async run(t, page) {
+      await page.goto(`${PORTAL}/forgot`);
+      await emailSignIn(page, USERS.physician);
+      await page.waitForURL(`${PORTAL}/dashboard`);
+      await settle(page);
+      await page.evaluate(() => localStorage.setItem('clics_lang', 'en'));
+      await signOut(page);
+      await page.waitForURL(`${PORTAL}/login`);
+      await settle(page);
+      const lang = await page.evaluate(() => localStorage.getItem('clics_lang'));
+      t.check(lang === 'en', `after a Portal Sign out clics_lang is ${lang}, not en`);
+      // The root's handler, which a deployed dashboard may still sign out through (ADR 0003).
+      await page.goto(`${PORTAL}/?logout=1`);
+      await settle(page);
+      const kept = await page.evaluate(() => localStorage.getItem('clics_lang'));
+      t.check(kept === 'en', `after /?logout=1 clics_lang is ${kept}, not en`);
     },
   },
   {

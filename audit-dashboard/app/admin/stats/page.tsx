@@ -1,4 +1,5 @@
 'use client';
+import { useT } from '@/lib/i18n/use-t';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api';
@@ -8,8 +9,13 @@ import { PageIntro } from '@/components/PageIntro';
 import { StateMessage } from '@/components/ui/state-message';
 import { CardGridSkeleton } from '@/components/Skeleton';
 import type { CleStats, IccData } from '@/lib/types';
+import { oversight } from '@/lib/i18n/messages/oversight';
+import { iccInterpretation } from '@/lib/server-text';
+
+const m = oversight.stats;
 
 export default function StatsPage() {
+  const { t } = useT();
   const [stats, setStats] = useState<CleStats | null>(null);
   const [icc, setIcc] = useState<IccData | null>(null);
   const [statsErr, setStatsErr] = useState(false);
@@ -23,7 +29,7 @@ export default function StatsPage() {
   }, []);
   if (statsErr) return (
     <div className="mx-auto max-w-4xl p-6 md:p-8">
-      <StateMessage kind="error" center onRetry={() => location.reload()} title="โหลดสถิติไม่สำเร็จ / Could not load stats." />
+      <StateMessage kind="error" center onRetry={() => location.reload()} title={t(m.loadError)} />
     </div>
   );
   if (!stats) return (
@@ -41,30 +47,30 @@ export default function StatsPage() {
     <>
       <div className="max-w-4xl mx-auto p-6 md:p-10">
       <PageIntro
-        eyebrow="Admin · Pilot Statistics"
-        title="สถิติ Pilot Study"
-        subtitle="Pilot Study Statistics — ภาพรวมความคืบหน้าและคุณภาพ"
+        eyebrow={t(m.eyebrow)}
+        title={t(m.title)}
+        subtitle={t(m.subtitle)}
       />
       <div className="grid grid-cols-2 @min-[768px]:grid-cols-5 gap-4 mb-2">
         {cards.map(c => (
-          <Link key={c.label} href={`/admin/ples${c.key ? `?status=${c.key}` : ''}`}
+          <Link key={c.key} href={`/admin/ples${c.key ? `?status=${c.key}` : ''}`}
             className="border rounded-xl p-4 text-center block hover:bg-secondary hover:border-primary/40 transition-colors cursor-pointer"
-            title="คลิกเพื่อดูรายชื่อในหมวดนี้ / Click to explore this category">
+            title={t(m.cardTitle)}>
             <p className="text-3xl font-bold text-primary">{c.value}</p>
-            <p className="text-xs text-muted-foreground mt-1">{c.label}</p>
+            <p className="text-xs text-muted-foreground mt-1">{t(c.label)}</p>
           </Link>
         ))}
       </div>
       <p className="text-sm text-muted-foreground mb-8">
-        คลิกการ์ดเพื่อดูรายการในหมวดนั้น · Click a card to explore its sessions · ประเมินแล้ว + รอ QA + ไม่ผ่านเกณฑ์ + กำลังดำเนินการ = ทั้งหมด
+        {t(m.hint)}
       </p>
       {icc?.overall && (
         <div className="border rounded-xl p-5">
-          <h2 className="text-lg font-semibold mb-2">ICC ปัจจุบัน (AI vs Auditor)</h2>
+          <h2 className="text-lg font-semibold mb-2">{t(m.iccTitle)}</h2>
           <p className="text-3xl font-bold text-primary">{icc.overall.icc}</p>
-          <p className="text-sm text-muted-foreground">95% CI: [{icc.overall.lower}, {icc.overall.upper}] · n={icc.overall.n}</p>
+          <p className="text-sm text-muted-foreground">{t(m.ci, { lower: icc.overall.lower ?? '', upper: icc.overall.upper ?? '', n: icc.overall.n ?? '' })}</p>
           <p className={`text-sm font-medium mt-1 ${(icc.overall.icc ?? 0) >= 0.75 ? 'text-[var(--ok)]' : 'text-danger'}`}>
-            {icc.overall.interpretation}
+            {t(iccInterpretation(icc.overall.interpretation).msg)}
           </p>
         </div>
       )}

@@ -58,10 +58,11 @@ describe('which links each role is shown', () => {
     expect(NAV[role as NavRole].flatMap((g) => g.links)).toHaveLength(n as number);
   });
 
-  it('every link has an absolute href and a Thai label', () => {
+  it('every link has an absolute href and a label in both languages', () => {
     for (const groups of Object.values(NAV)) for (const g of groups) for (const l of g.links) {
       expect(l.href.startsWith('/')).toBe(true);
-      expect(l.th.length).toBeGreaterThan(0);
+      expect(l.label.th.length).toBeGreaterThan(0);
+      expect(l.label.en.length).toBeGreaterThan(0);
     }
   });
 
@@ -85,8 +86,8 @@ describe('groups', () => {
     shell();
     const gs = groups();
     expect(gs.map((g) => document.getElementById(g.getAttribute('aria-labelledby')!)?.textContent))
-      .toEqual(['ภาพรวมOverview', 'งานตรวจReview', 'บุคคลPeople', 'ธรรมาภิบาลGovernance', 'AI', 'ระบบSystem']);
-    expect(screen.getByRole('group', { name: 'งานตรวจ Review' })).toBe(gs[1]);
+      .toEqual(['ภาพรวม', 'งานตรวจ', 'บุคคล', 'ธรรมาภิบาล', 'AI', 'ระบบ']);
+    expect(screen.getByRole('group', { name: 'งานตรวจ' })).toBe(gs[1]);
     expect(gs.map(hrefs)).toEqual([
       ['/admin/overview', '/admin/stats', '/admin/icc'],
       ['/admin/ples', '/admin/flagged'],
@@ -100,7 +101,7 @@ describe('groups', () => {
   it('admin: its nine links under four headings', () => {
     shell();
     expect(groups().map((g) => g.getAttribute('aria-labelledby') && document.getElementById(g.getAttribute('aria-labelledby')!)?.textContent))
-      .toEqual(['ภาพรวมOverview', 'งานตรวจReview', 'บุคคลPeople', 'ธรรมาภิบาลGovernance']);
+      .toEqual(['ภาพรวม', 'งานตรวจ', 'บุคคล', 'ธรรมาภิบาล']);
     expect(groups().flatMap(hrefs)).toHaveLength(9);
   });
 
@@ -133,7 +134,7 @@ describe('active link', () => {
     shell();
     expect(current()).toEqual(['/admin/booth']);
     expect(sidebar()!.querySelector('a[aria-current="page"]')!.closest('[role="group"]'))
-      .toBe(screen.getByRole('group', { name: 'ระบบ System' }));
+      .toBe(screen.getByRole('group', { name: 'ระบบ' }));
   });
 
   it('marks nothing when the path matches no link', () => {
@@ -162,7 +163,7 @@ describe('the shell', () => {
   it('the skip link is the first focusable element and moves focus to main', () => {
     shell();
     const first = document.querySelector('a, button') as HTMLElement;
-    expect(first).toHaveTextContent('Skip to content');
+    expect(first).toHaveTextContent('ข้ามไปยังเนื้อหา');
     expect(first).toHaveAttribute('href', '#main');
     fireEvent.click(first);
     expect(screen.getByRole('main')).toHaveFocus();
@@ -173,7 +174,7 @@ describe('the shell', () => {
     mockPath = '/manual';
     shell();
     expect(sidebar()).toBeNull();
-    expect(screen.queryByText(/Skip to content/)).toBeNull();
+    expect(screen.queryByText(/ข้ามไปยังเนื้อหา/)).toBeNull();
     expect(screen.getByRole('main')).toHaveTextContent('page body');
   });
 
@@ -211,15 +212,16 @@ describe('profile menu', () => {
     const btn = screen.getByRole('button', { name: /บัญชี/ });
     expect(btn).toHaveAttribute('aria-expanded', 'false');
     expect(btn).not.toHaveAttribute('aria-controls');
-    expect(screen.queryByRole('button', { name: /Sign out/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /ออกจากระบบ/ })).toBeNull();
     fireEvent.click(btn);
     expect(btn).toHaveAttribute('aria-expanded', 'true');
     const menu = document.getElementById(btn.getAttribute('aria-controls')!)!;
     expect(menu).not.toBeNull();
-    expect(menu.querySelector('[aria-label^="Theme:"]')).not.toBeNull();
-    expect(menu.querySelector('[aria-label^="Layout view:"]')).not.toBeNull();
+    expect(menu.querySelector('[data-theme-toggle]')).not.toBeNull();
+    expect(menu.querySelector('[data-view-toggle]')).not.toBeNull();
+    expect(menu.querySelector('[data-lang-switch="th"]')).toHaveTextContent('ภาษา: ไทย');
     expect(menu).toHaveTextContent('ออกจากระบบ');
-    expect(menu).not.toHaveTextContent('Return to Physician');   // dual-role only
+    expect(menu).not.toHaveTextContent('กลับสู่หน้าแพทย์');   // dual-role only
   });
 
   it('Escape closes it and returns focus to its button; other keys leave it open', () => {
@@ -230,7 +232,7 @@ describe('profile menu', () => {
     fireEvent.click(btn);
     fireEvent.keyDown(document, { key: 'a' });
     expect(btn).toHaveAttribute('aria-expanded', 'true');
-    screen.getByRole('button', { name: /Sign out/ }).focus();
+    screen.getByRole('button', { name: /ออกจากระบบ/ }).focus();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(btn).toHaveAttribute('aria-expanded', 'false');
     expect(btn).toHaveFocus();
@@ -240,7 +242,7 @@ describe('profile menu', () => {
     shell();
     openProfile();
     fireEvent.pointerDown(screen.getByText('page body'));
-    expect(screen.queryByRole('button', { name: /Sign out/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /ออกจากระบบ/ })).toBeNull();
   });
 });
 
@@ -260,12 +262,13 @@ describe('leaving for the Portal', () => {
     global.fetch = realFetch;
     Object.defineProperty(window, 'location', { configurable: true, value: realLocation });
   });
-  const signOut = () => { openProfile(); fireEvent.click(screen.getByRole('button', { name: /Sign out/ })); };
+  const signOut = () => { openProfile(); fireEvent.click(screen.getByRole('button', { name: /ออกจากระบบ/ })); };
 
   it('Sign out clears the session but keeps theme, view and the sidebar state, then lands on the Portal sign-in in logout mode', () => {
     localStorage.setItem('clics_token', 'tok');
     localStorage.setItem('clics_theme', 'dark');
     localStorage.setItem('clics_view', 'mobile');
+    localStorage.setItem('clics_lang', 'en');
     shell();
     localStorage.setItem('clics_dash_sidebar', 'collapsed');   // a stored display preference, as on another page
     signOut();
@@ -274,6 +277,7 @@ describe('leaving for the Portal', () => {
     expect(localStorage.getItem('clics_user')).toBeNull();
     expect(localStorage.getItem('clics_theme')).toBe('dark');
     expect(localStorage.getItem('clics_view')).toBe('mobile');
+    expect(localStorage.getItem('clics_lang')).toBe('en');
     expect(localStorage.getItem('clics_dash_sidebar')).toBe('collapsed');
   });
 
@@ -324,7 +328,7 @@ describe('leaving for the Portal', () => {
     localStorage.setItem('clics_token', 'tok');
     shell();
     openProfile();
-    fireEvent.click(screen.getByRole('button', { name: /Return to Physician/ }));
+    fireEvent.click(screen.getByRole('button', { name: /กลับสู่หน้าแพทย์/ }));
     expect(replace).toHaveBeenCalledWith('/dashboard');
     expect(localStorage.getItem('clics_token')).toBe('tok');
     expect(localStorage.getItem('clics_user')).not.toBeNull();
@@ -334,10 +338,10 @@ describe('leaving for the Portal', () => {
 describe('collapse (desktop)', () => {
   it('collapses, says so in storage, and puts focus on the expand button', () => {
     shell();
-    fireEvent.click(screen.getByRole('button', { name: /Collapse sidebar/ }));
+    fireEvent.click(screen.getByRole('button', { name: /ซ่อนแถบเมนู/ }));
     expect(sidebar()).toBeNull();
     expect(localStorage.getItem('clics_dash_sidebar')).toBe('collapsed');
-    const expand = screen.getByRole('button', { name: /Expand sidebar/ });
+    const expand = screen.getByRole('button', { name: /แสดงแถบเมนู/ });
     expect(expand).toHaveAttribute('aria-expanded', 'false');
     expect(expand).toHaveFocus();
     expect(screen.getByRole('main')).toHaveTextContent('page body');
@@ -348,22 +352,22 @@ describe('collapse (desktop)', () => {
     resetSidebarCache();                                // a fresh page load reads storage again
     shell();
     expect(sidebar()).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Expand sidebar/ }));
+    fireEvent.click(screen.getByRole('button', { name: /แสดงแถบเมนู/ }));
     expect(sidebar()).not.toBeNull();
     expect(localStorage.getItem('clics_dash_sidebar')).toBeNull();
   });
 
   it('Expand puts focus on the sidebar\'s collapse button (the control that undoes it)', () => {
     shell();
-    fireEvent.click(screen.getByRole('button', { name: /Collapse sidebar/ }));
-    fireEvent.click(screen.getByRole('button', { name: /Expand sidebar/ }));
-    expect(screen.getByRole('button', { name: /Collapse sidebar/ })).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: /ซ่อนแถบเมนู/ }));
+    fireEvent.click(screen.getByRole('button', { name: /แสดงแถบเมนู/ }));
+    expect(screen.getByRole('button', { name: /ซ่อนแถบเมนู/ })).toHaveFocus();
   });
 });
 
 describe('phone drawer', () => {
   beforeEach(() => { mockMobile = true; });
-  const menuBtn = () => screen.getByRole('button', { name: /Open menu/ });
+  const menuBtn = () => screen.getByRole('button', { name: /เปิดเมนู/ });
   const dialog = () => screen.queryByRole('dialog');
 
   it('no sidebar until the menu button opens it as a modal dialog holding the sidebar', () => {

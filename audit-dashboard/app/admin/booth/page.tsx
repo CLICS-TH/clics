@@ -11,11 +11,15 @@ import { BoothCard } from '@/components/BoothCard';
 import { BoothLeaderboard } from '@/components/BoothLeaderboard';
 import { BoothFeedback } from '@/components/BoothFeedback';
 import { toast } from '@/components/Overlays';
+import { booth as m } from '@/lib/i18n/messages/booth';
+import { shell } from '@/lib/i18n/messages/shell';
+import { useT } from '@/lib/i18n/use-t';
 
 // The server answers with the file (Content-Disposition attachment) and writes an audit-log row for it.
 const EXPORT_PATH = '/admin/booth/export.json';
 
 function ExportButton({ eventCode }: { eventCode: string | null }) {
+  const { t } = useT();
   const [exporting, setExporting] = useState(false);
   async function exportJson() {
     if (exporting) return;
@@ -36,15 +40,16 @@ function ExportButton({ eventCode }: { eventCode: string | null }) {
         aria-disabled={exporting || undefined}
         className="whitespace-nowrap rounded-md bg-coral-active px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity aria-disabled:cursor-wait aria-disabled:opacity-50 aria-disabled:focus-visible:opacity-100"
       >
-        {exporting ? 'กำลังส่งออก… / Exporting…' : 'Export ข้อมูลบูท (JSON)'}
+        {t(exporting ? m.exporting : m.admin.exportJson)}
       </button>
-      <p className="text-xs text-muted-foreground">ใช้ภายในเท่านั้น / Internal use only</p>
+      <p className="text-xs text-muted-foreground">{t(m.admin.internalOnly)}</p>
     </div>
   );
 }
 
 export default function BoothPage() {
   const router = useRouter();
+  const { t } = useT();
   const [eventCode, setEventCode] = useState<string | null>(null);
 
   useEffect(() => {
@@ -54,9 +59,9 @@ export default function BoothPage() {
   return (
     <div className="mx-auto w-full max-w-5xl space-y-12 p-6 md:p-10">
       <PageIntro
-        eyebrow="Superadmin · Booth Mode"
-        title="โหมดบูธ / Booth Mode"
-        subtitle="เปิดปิดบูธ ตั้งเวลา เลือกเคส และดูกระดานคะแนนของทุกการเล่น / Switch the booth, set its window and cases, and follow every scored play."
+        eyebrow={t(m.admin.eyebrow)}
+        title={t(shell.nav.boothMode)}
+        subtitle={t(m.admin.subtitle)}
         action={<ExportButton eventCode={eventCode} />}
       />
       <BoothCard />

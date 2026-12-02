@@ -209,6 +209,12 @@ Each page shows one language at a time, Thai or English. Thai is the default.
   Thai. Nothing protected is translated anew.
 - Stored content (PLE titles, chief complaints, messages, names, council and specialty names) is shown as
   stored and marked as content, whatever the interface language.
+- The marker (`data-content`) wraps stored text and nothing else: a label, an `aria-label` or a placeholder
+  around it stays outside, and names stored data through `aria-describedby`, never by quoting it. On a text
+  field the marker covers the value only. Text the server words itself (an interpretation, a reason) is
+  interface text and is never marked.
+- Thai script means Thai letters and marks. The baht sign and Thai digits are symbols
+  (`audit-dashboard/lib/i18n/thai.ts`, the one rule the jest guard, the page scan and the API client share).
 - The AI's reply language does not follow the interface language.
 - English labels are often longer than Thai: a control is sized for the longer of the two, and neither wraps
   a button at 320px.
