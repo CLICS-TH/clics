@@ -2,6 +2,7 @@
 // are about what it actually emits: images are never rendered, headings never outrank h3, and tables
 // and code scroll inside a labelled, focusable region. Link behaviour must not have changed.
 import { render } from '@testing-library/react';
+import '@testing-library/jest-dom';
 import { Markdown } from '@/components/Markdown';
 
 const html = (md: string) => render(<Markdown>{md}</Markdown>).container;
@@ -60,7 +61,7 @@ describe('scroll groups', () => {
     const region = c.querySelector('[role="group"]') as HTMLElement;
     expect(region).not.toBeNull();
     expect(region.getAttribute('tabindex')).toBe('0');
-    expect(region.getAttribute('aria-label')).toBe('ตาราง / Table');
+    expect(region.getAttribute('aria-label')).toBe('ตาราง');
     expect(region).toHaveClass('overflow-x-auto');
     expect(region.querySelector('table')).not.toBeNull();
     expect(region.querySelector('table')).not.toHaveAttribute('node');
@@ -71,13 +72,41 @@ describe('scroll groups', () => {
     const pre = html('```\nconst a = 1;\n```').querySelector('pre') as HTMLElement;
     expect(pre.getAttribute('role')).toBe('group');
     expect(pre.getAttribute('tabindex')).toBe('0');
-    expect(pre.getAttribute('aria-label')).toBe('โค้ด / Code');
+    expect(pre.getAttribute('aria-label')).toBe('โค้ด');
     expect(pre).not.toHaveAttribute('node');
     expect(pre.textContent).toContain('const a = 1;');
   });
 
   it('inline code is not turned into a scroll group', () => {
     expect(html('use `x` here').querySelector('[role="group"]')).toBeNull();
+  });
+});
+
+describe('language and stored content', () => {
+  // Every text node of a reply sits inside data-content; the labels around a table and a code block do not.
+  it('every block of a reply is stored content, and the scroll groups\' own labels are not', () => {
+    const c = html('# หัวข้อ\n\nย่อหน้า `โค้ด` **หนา**\n\n- รายการ\n\n1. ลำดับ\n\n> อ้างอิง\n\n| ก | ข |\n|---|---|\n| ค | ง |\n\n```\nบล็อก\n```\n\n![ภาพ](https://x.example/a.png)');
+    const walker = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+    const loose: string[] = [];
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (n.nodeValue?.trim() && !n.parentElement?.closest('[data-content]')) loose.push(n.nodeValue);
+    }
+    expect(loose).toEqual([]);
+    const groups = [...c.querySelectorAll('[role="group"][aria-label]')];
+    expect(groups).toHaveLength(2);
+    for (const g of groups) expect(g.hasAttribute('data-content') || g.parentElement?.closest('[data-content]')).toBeFalsy();
+    expect(c.firstElementChild).not.toHaveAttribute('data-content');
+  });
+
+  it('in English the scroll groups are named in English', () => {
+    document.documentElement.setAttribute('lang', 'en');
+    try {
+      const c = html('| a | b |\n|---|---|\n| 1 | 2 |\n\n```\nx\n```');
+      expect(c.querySelector('div[role="group"]')!.getAttribute('aria-label')).toBe('Table');
+      expect(c.querySelector('pre')!.getAttribute('aria-label')).toBe('Code');
+    } finally {
+      document.documentElement.removeAttribute('lang');
+    }
   });
 });
 

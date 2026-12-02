@@ -10,22 +10,27 @@ describe('Pis7Radar comparison series name', () => {
   const scores = { d1: 3, d2: 3, d3: 3, d4: 3, d5: 3, d6: 3, d7: 3 };
 
   it('names the series by the label, whichever series it is', () => {
-    expect(comparisonName({ ai: scores, label: 'คะแนนสาธิต / Demo score' })).toBe('คะแนนสาธิต / Demo score');
-    expect(comparisonName({ peer: scores, label: 'อีกคน / Other' })).toBe('อีกคน / Other');
+    expect(comparisonName({ ai: scores, label: 'คะแนนสาธิต' }, 'th')).toBe('คะแนนสาธิต');
+    expect(comparisonName({ peer: scores, label: 'Other' }, 'en')).toBe('Other');
   });
 
   it('defaults to AI for the ai series and to the average for the peer series', () => {
-    expect(comparisonName({ ai: scores })).toBe('AI');
-    expect(comparisonName({ peer: scores })).toBe('ค่าเฉลี่ย / Avg');
-    expect(comparisonName({ ai: scores, peer: scores })).toBe('AI');
+    expect(comparisonName({ ai: scores }, 'th')).toBe('AI');
+    expect(comparisonName({ peer: scores }, 'th')).toBe('ค่าเฉลี่ย');
+    expect(comparisonName({ ai: scores, peer: scores }, 'th')).toBe('AI');
+  });
+
+  it('in English the peer series is named in English', () => {
+    expect(comparisonName({ peer: scores }, 'en')).toBe('Avg');
+    expect(comparisonName({ ai: scores }, 'en')).toBe('AI');
   });
 });
 
 describe('Pis7Radar legend', () => {
   it('renders the label in the body colour, which overrides the series colour recharts sets on its wrapper', () => {
-    const { container } = render(<span style={{ color: '#cc785c' }}>{legendLabel('คุณ / You')}</span>);
+    const { container } = render(<span style={{ color: '#cc785c' }}>{legendLabel('คุณ')}</span>);
     const label = container.querySelector('span > span');
     expect(label).toHaveClass('text-foreground');
-    expect(label).toHaveTextContent('คุณ / You');
+    expect(label).toHaveTextContent('คุณ');
   });
 });

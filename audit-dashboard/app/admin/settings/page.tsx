@@ -28,37 +28,30 @@ import { LocalAiCapacityCard } from '@/components/LocalAiCapacityCard';
 import { toast } from '@/components/Overlays';
 import { StateMessage } from '@/components/ui/state-message';
 import { Switch } from '@/components/ui/switch';
+import { ai } from '@/lib/i18n/messages/ai';
+import { lt, useT } from '@/lib/i18n/use-t';
+import type { Msg } from '@/lib/i18n/types';
 
 type RuleKey = 'pilot_test_mode' | 'clinical_artifacts_enabled' | 'peer_calibration_enabled' | 'hold_result_until_audited' | 'calibration_reveal_locked';
 
-// One line each; the longer reasoning lives in the docs (HANDOFF, G0.5-HUMAN-RATER-PREP).
-const RULES: { key: RuleKey; th: string; en: string; desc: string }[] = [
-  { key: 'pilot_test_mode', th: 'โหมดทดสอบ Pilot', en: 'Pilot test mode',
-    desc: 'PLE ใหม่เป็นเซสชันทดสอบ ไม่นับในข้อมูลจริง ข้ามลิมิต 3 PLE และแพทย์เลือก Natural หรือ Socratic เองได้ • New PLEs are test sessions outside the real data, skip the 3-PLE cap, and let the physician pick Natural or Socratic.' },
-  { key: 'clinical_artifacts_enabled', th: 'รายงานคลินิกแบบ artifact', en: 'Clinical artifacts',
-    // ผังการตัดสินใจ, not อัลกอริทึม or ผังขั้นตอน: Chromium splits the loanword mid-word (อัลกอริ / ทึม) and the
-    // compound at the line end (ผังขั้น / ตอน), which reads as a different word.
-    desc: 'AI แสดงตาราง DDx แผนการรักษา และผังการตัดสินใจในแผงด้านข้าง ซึ่งเปลี่ยนสิ่งที่แพทย์ทุกคนเห็น • The AI puts differential tables, care plans and decision flowcharts in a side panel, which changes what every physician sees.' },
-  { key: 'peer_calibration_enabled', th: 'การปรับเทียบระหว่างผู้ประเมิน', en: 'Peer calibration',
-    desc: 'มอบหมาย PLE เดียวกันให้ผู้ประเมินหลายคน และหลังส่งคะแนนแต่ละคนเห็นเรดาร์เทียบกับค่าเฉลี่ยของผู้ประเมิน • A PLE can go to several auditors, and after submitting each one sees a radar against the auditors’ average.' },
-  { key: 'hold_result_until_audited', th: 'ระงับผลจนกว่าผู้ตรวจจะให้คะแนน', en: 'Hold result until audited',
-    desc: 'แพทย์ไม่เห็นคะแนน PIS-7 จนกว่าผู้ตรวจจะส่งคะแนนของ PLE นั้น เปิดเฉพาะช่วงรอบทดสอบแบบปิดบัง • Physicians see no PIS-7 score until an auditor has scored that PLE. Keep it on only for a blinded test round.' },
-  { key: 'calibration_reveal_locked', th: 'ปิดการเผยคะแนน AI ตลอดรอบสอบเทียบ', en: 'Lock AI reveal for the round',
-    desc: 'ผู้ตรวจไม่เห็นคะแนน AI การสนทนากับ AI ค่าเฉลี่ยเพื่อน และค่าความสอดคล้องกับ AI จนกว่าจะปิดสวิตช์ เปิดก่อนเริ่มรอบ ไม่ใช่ระหว่างรอบ • Auditors see no AI score, AI discussion, peer average or AI agreement until it is switched off. Turn it on before the round starts, not during it.' },
-];
+const m = ai.settings;
+
+// One line each (ai.rule, ai.ruleDesc); the longer reasoning lives in the docs (HANDOFF, G0.5-HUMAN-RATER-PREP).
+const RULES: RuleKey[] = ['pilot_test_mode', 'clinical_artifacts_enabled', 'peer_calibration_enabled', 'hold_result_until_audited', 'calibration_reveal_locked'];
 
 // The API accepts 1-10; the control offers 1-3. A value set elsewhere (e.g. 5) checks no option.
 const MIN_AUDITOR_CHOICES = [1, 2, 3];
-const LOAD_ERROR = 'โหลดการตั้งค่าไม่สำเร็จ / Could not load the settings.';
+// The load failed and the server sent no text of its own: the title alone says so.
+const LOAD_FAILED = 'load_failed';
 
 // While a control's save runs it stays focusable (aria-disabled). The dimming skips the keyboard-focused control,
 // because opacity would fade its focus ring too.
 const BUSY = 'aria-disabled:cursor-wait aria-disabled:opacity-50 aria-disabled:focus-visible:opacity-100';
 
-function SectionHeading({ id, th, en }: { id: string; th: string; en?: string }) {
+function SectionHeading({ id, label }: { id: string; label: Msg }) {
   return (
     <h2 id={id} className="font-heading text-2xl font-semibold text-foreground">
-      <BiLabel th={th} en={en} />
+      <BiLabel m={label} />
     </h2>
   );
 }
@@ -66,7 +59,9 @@ function SectionHeading({ id, th, en }: { id: string; th: string; en?: string })
 export default function SettingsPage() {
   const router = useRouter();
   const uid = useId();
+  const { t, show } = useT();
   const [usage, setUsage] = useState<UsageSettings | null>(null);
+  // '' = none; LOAD_FAILED = failed with nothing from the server to add; anything else is the server's own text.
   const [loadError, setLoadError] = useState('');
   const [saving, setSaving] = useState<Partial<Record<keyof UsageSettings, true>>>({});
   // The in-flight guard reads a ref, not state: two presses inside one render would both see stale state.
@@ -74,7 +69,7 @@ export default function SettingsPage() {
 
   const fetchUsage = useCallback(() => apiFetch<ApiResult<UsageSettings>>('/admin/usage-settings').then((r) => {
     if (!r) return;   // 401: the page is on its way to the sign-in
-    if (r.error) { setLoadError(formatApiError(r.error, LOAD_ERROR)); return; }
+    if (r.error) { setLoadError(formatApiError(r.error, LOAD_FAILED)); return; }
     setLoadError('');
     setUsage(r as UsageSettings);
   }), []);
@@ -99,13 +94,12 @@ export default function SettingsPage() {
     try {
       const r = await patchUsageSetting(key, value);
       if (r.status === 'failed') {
-        const why = r.reason ? ` (${r.reason})` : '';
-        toast(`บันทึกไม่สำเร็จ การตั้งค่าไม่เปลี่ยนแปลง / Could not save — the setting was not changed.${why}`, 'error');
+        toast(r.reason ? lt(m.saveFailedWhy, { reason: r.reason }) : lt(m.saveFailed), 'error');
         return;
       }
       setUsage((u) => (u ? { ...u, [key]: r.value } : u));
       if (r.status === 'mismatch') {
-        toast('บันทึกแล้ว แต่เซิร์ฟเวอร์รายงานค่าที่ต่างจากที่ตั้ง กรุณารีโหลดหน้า / Saved, but the server reports a different value than the one you set. Reload the page to check.', 'error');
+        toast(lt(m.saveMismatch), 'error');
       }
     } finally {
       inflight.current.delete(key);
@@ -139,21 +133,21 @@ export default function SettingsPage() {
   return (
     <div className="mx-auto w-full max-w-5xl space-y-12 p-6 md:p-10">
       <PageIntro
-        eyebrow="Superadmin · Settings"
-        title="การตั้งค่า / Settings"
-        subtitle="AI กติกา และการส่งออกข้อมูลของ pilot แต่ละสวิตช์บันทึกทันทีที่แตะ / The pilot's AI, its rules and the data export. Each switch saves the moment it is used."
+        eyebrow={t(m.eyebrow)}
+        title={t(m.title)}
+        subtitle={t(m.subtitle)}
       />
 
       {loadError && (
-        <StateMessage kind="error" title={LOAD_ERROR} onRetry={retry} data-testid="settings-load-error">
-          {loadError !== LOAD_ERROR && <p>{loadError}</p>}
-          <p>สวิตช์และตัวเลือกด้านล่างจะกดไม่ได้และยังไม่แสดงค่าที่บันทึกไว้ จนกว่าจะโหลดสำเร็จ • The switches and choices below stay locked, and do not show the saved values, until the settings load.</p>
+        <StateMessage kind="error" title={t(m.loadError)} onRetry={retry} data-testid="settings-load-error">
+          {loadError !== LOAD_FAILED && <p>{show(loadError)}</p>}
+          <p>{t(m.loadErrorBody)}</p>
         </StateMessage>
       )}
 
       {/* ---- AI ---- */}
       <section aria-labelledby={`${uid}-ai`} className="space-y-8">
-        <SectionHeading id={`${uid}-ai`} th="AI" />
+        <SectionHeading id={`${uid}-ai`} label={m.sectionAi} />
         <AiProviderPanel />
         {/* It saves through the same PATCH and hands the re-read settings back, so the rules below stay in step. */}
         <LocalAiCapacityCard usage={usage} onChange={setUsage} />
@@ -161,18 +155,17 @@ export default function SettingsPage() {
 
       {/* ---- Rules ---- */}
       <section aria-labelledby={`${uid}-rules`} className="space-y-4">
-        <SectionHeading id={`${uid}-rules`} th="กติกา" en="Rules" />
+        <SectionHeading id={`${uid}-rules`} label={m.sectionRules} />
         <ul className="divide-y rounded-xl border">
           {/* The description keeps a 24rem basis: where it cannot have that much room beside the choices they wrap
               below it, rather than squeezing Thai into a narrow column. */}
           <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-5 py-4">
             <div className="min-w-0 flex-[1_1_24rem]">
               <p id={`${uid}-min-title`} className="text-sm font-medium text-foreground">
-                <BiLabel th="ผู้ตรวจขั้นต่ำต่อ PLE" en="Minimum auditors per PLE" />
+                <BiLabel m={m.minAuditors} />
               </p>
               <p id={`${uid}-min-desc`} className="mt-0.5 text-sm text-muted-foreground">
-                เป้าหมาย ไม่ใช่เงื่อนไข: PLE ที่มีผู้ตรวจน้อยกว่านี้ถูกทำเครื่องหมายในคิว แต่ผลยังปล่อยตามปกติ •
-                A target, not a gate: PLEs below it are badged in the queue, and their score still releases.
+                {t(m.minAuditorsDesc)}
               </p>
             </div>
             {/* One tab stop (the checked option) and arrows to move, the radiogroup contract; an arrow selects and
@@ -180,7 +173,7 @@ export default function SettingsPage() {
                 focus outline. */}
             <div
               role="radiogroup"
-              aria-label="Minimum auditors per PLE"
+              aria-label={t(m.minAuditors)}
               aria-describedby={`${uid}-min-desc`}
               className="flex shrink-0 flex-wrap gap-2"
               // Built inside the handler, not during render: setMinAuditors reaches the in-flight ref.
@@ -208,27 +201,27 @@ export default function SettingsPage() {
             </div>
           </li>
 
-          {RULES.map((rule) => {
-            const titleId = `${uid}-${rule.key}-title`;
-            const descId = `${uid}-${rule.key}-desc`;
+          {RULES.map((key) => {
+            const titleId = `${uid}-${key}-title`;
+            const descId = `${uid}-${key}-desc`;
             return (
               // Title and switch share the first row; the description runs full width under them on a phone and
               // beside the switch once there is room. The switch's -my-2.5 lets its 44px target overhang the
               // row's padding instead of pushing the description down.
-              <li key={rule.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 px-5 py-4">
+              <li key={key} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 px-5 py-4">
                 <p id={titleId} className="text-sm font-medium text-foreground">
-                  <BiLabel th={rule.th} en={rule.en} />
+                  <BiLabel m={ai.rule[key]} />
                 </p>
                 <Switch
-                  checked={usage?.[rule.key] === true}
-                  onCheckedChange={(next) => void patchSetting(rule.key, next)}
-                  busy={!!saving[rule.key]}
+                  checked={usage?.[key] === true}
+                  onCheckedChange={(next) => void patchSetting(key, next)}
+                  busy={!!saving[key]}
                   disabled={!loaded}
                   aria-labelledby={titleId}
                   aria-describedby={descId}
                   className="-my-2.5 @min-[640px]:row-span-2 @min-[640px]:my-0 @min-[640px]:self-center"
                 />
-                <p id={descId} className="col-span-2 text-sm text-muted-foreground @min-[640px]:col-span-1">{rule.desc}</p>
+                <p id={descId} className="col-span-2 text-sm text-muted-foreground @min-[640px]:col-span-1">{t(ai.ruleDesc[key])}</p>
               </li>
             );
           })}
@@ -238,16 +231,13 @@ export default function SettingsPage() {
       {/* ---- Export ---- */}
       {/* One XLSX workbook, a sheet per category. Pseudonymized (no names), so it honours the PII boundary. */}
       <section aria-labelledby={`${uid}-export`} className="space-y-4">
-        <SectionHeading id={`${uid}-export`} th="ส่งออก" en="Export" />
+        <SectionHeading id={`${uid}-export`} label={m.sectionExport} />
         {/* Stacks below a 480px container: side by side, the shrink-0 button ran to 347px on a 320px phone. */}
         <div className="flex flex-col items-start gap-4 rounded-xl border px-5 py-4 @min-[480px]:flex-row @min-[480px]:items-center @min-[480px]:justify-between">
           <div className="min-w-0">
-            <p className="text-sm font-medium text-foreground"><BiLabel th="ข้อมูล pilot (XLSX)" en="Pilot data (XLSX)" /></p>
-            <p className="mt-0.5 text-sm text-muted-foreground">
-              สมุดงาน Excel หนึ่งไฟล์ แยกชีตตามหมวด ใช้รหัสแทนชื่อ (P-NNN / EXP-NNN) •
-              One workbook, a sheet per category (PLEs, AI evaluations, auditor scores, compensation, participants). Pseudonymized: no names leave the system.
-            </p>
-            {exportErr && <p role="alert" className="mt-1 text-sm text-danger">{exportErr}</p>}
+            <p className="text-sm font-medium text-foreground"><BiLabel m={m.exportTitle} /></p>
+            <p className="mt-0.5 text-sm text-muted-foreground">{t(m.exportDesc)}</p>
+            {exportErr && <p role="alert" className="mt-1 text-sm text-danger">{show(exportErr)}</p>}
           </div>
           {/* bg-coral-active, the button-fill token: white on bright --primary measures 3.28:1. */}
           <button
@@ -256,7 +246,7 @@ export default function SettingsPage() {
             disabled={exporting}
             className="shrink-0 whitespace-nowrap rounded-md bg-coral-active px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity disabled:opacity-50"
           >
-            {exporting ? 'กำลังสร้าง… / Building…' : 'ดาวน์โหลด / Download'}
+            {t(exporting ? m.exportBuilding : m.exportDownload)}
           </button>
         </div>
       </section>

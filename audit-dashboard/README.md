@@ -34,8 +34,8 @@ without it signs you out to prod. Set it to `http://localhost:3000` locally.
 - `components/` — `AppShell` (the sidebar shell, mounted once in `app/layout.tsx`: skip link, the one `<main>`,
   the phone drawer), `Sidebar` (role-grouped links from `lib/nav.ts`, profile menu), `Toggles` (theme/viewport
   rows of the profile menu), `PageIntro`, `Footer`, `RoleBadge`,
-  `Skeleton`, `ThemeProvider`, `ViewportProvider`; and the design-system pieces: **`BiLabel`** (bilingual
-  hierarchy), **`Overlays`** (`toast()` / `confirmDialog()`), **`Markdown`** (react-markdown + remark-gfm),
+  `Skeleton`, `ThemeProvider`, `ViewportProvider`; and the design-system pieces: **`BiLabel`** (a label in the
+  reader's language), **`Overlays`** (`toast()` / `confirmDialog()`), **`Markdown`** (react-markdown + remark-gfm),
   **`DomainScorer`** (the rubric-anchored 0–5-chip PIS-7 scorer), `TranscriptView` (memoized), `IccPanel`,
   `LpdpChart`, `BlandAltmanPlot`. `components/ui/` is shadcn primitives.
 - `lib/` — `api.ts` (backend fetch + auth header), `auth.ts`, `supabase-browser.ts`, `labels.ts`
@@ -48,7 +48,7 @@ without it signs you out to prod. Set it to `http://localhost:3000` locally.
 - **Design tokens** are CSS vars in `globals.css` (`--coral-active` for the primary CTA, `--chart-pass/
   -fail/-threshold/-warn`). Tailwind utilities reference them via `bg-[var(--token)]`. **Recharts can't use
   CSS `var()` in SVG attributes** — charts import `lib/chart-colors.ts` instead.
-- **Bilingual labels** → `BiLabel` (Thai primary, English dimmed). **Dialogs/toasts** → `Overlays`, not
+- **One language at a time** (Thai or English, chosen in the profile menu) → wording in `lib/i18n/messages/`, drawn with `useT()` / `BiLabel`; a server error worded "Thai / English" is cut to the reader's half in `lib/api.ts`. **Dialogs/toasts** → `Overlays`, not
   native `confirm`/`alert`. **Markdown** (transcripts) → `Markdown`.
 - **Blind-scoring integrity:** the auditor's AI score stays hidden until they submit; `DomainScorer`
   requires all 7 domains set before submit (no silent-0 default).

@@ -12,64 +12,41 @@ import { toast } from '@/components/Overlays';
 import { StateMessage } from '@/components/ui/state-message';
 import { useChartColors } from '@/lib/chart-colors';
 import { boothFeedbackFilename } from '@/lib/booth';
+import { booth as m } from '@/lib/i18n/messages/booth';
+import type { Msg } from '@/lib/i18n/types';
+import { useT } from '@/lib/i18n/use-t';
 import {
   type ApiResult, type BoothFeedback as Feedback, type BoothFeedbackRow, formatApiError,
 } from '@/lib/types';
+import { contentProps } from '@/lib/i18n/content';
 
 const EXPORT_PATH = '/admin/booth/feedback.json';
-const LOAD_ERROR = 'โหลดแบบประเมินไม่สำเร็จ / Could not load the feedback.';
 const ALL = '__all';
 const NONE = '__none';
+// Held in `error` for a failure that came with no text of its own: the title already says it, in the reader's language.
+const FAILED = '__failed';
 
-type Label = { th: string; en: string };
-// Mirrors FEEDBACK_COPY in physician-ui/public/js/booth-feedback-copy.js (the dashboard cannot import from it).
-const QUESTIONS: Record<string, Label> = {
-  role: { th: 'คุณคือ', en: 'You are' },
-  mood: { th: 'ระหว่างเล่น คุณรู้สึกอย่างไร', en: 'How did you feel while playing?' },
-  felt_like: { th: 'เล่นแล้วรู้สึกเหมือน…', en: 'It felt like…' },
-  easy: { th: 'เล่นง่าย เข้าใจได้ทันที', en: 'Easy to play' },
-  real: { th: 'เคสสมจริง เหมือนเจอในงานจริง', en: 'The case felt real' },
-  fair: { th: 'คะแนนและคำอธิบายสมเหตุสมผล', en: 'The score and feedback were fair' },
-  use: { th: 'อยากใช้ CLICS เก็บหน่วยกิต CME แทนการนั่งฟังบรรยาย', en: "I'd use CLICS for CME credit instead of lectures" },
-};
-const ROLES: [string, Label][] = [
-  ['physician', { th: 'แพทย์', en: 'Physician' }],
-  ['resident', { th: 'แพทย์ประจำบ้าน', en: 'Resident' }],
-  ['student', { th: 'นักศึกษาแพทย์', en: 'Medical student' }],
-  ['other', { th: 'อื่น ๆ', en: 'Other' }],
-];
-const MOOD_LABELS: Record<string, Label> = {
-  stressed: { th: 'เครียด', en: 'Stressed' },
-  confused: { th: 'งง', en: 'Confused' },
-  neutral: { th: 'เฉย ๆ', en: 'Neutral' },
-  enjoyed: { th: 'สนุก', en: 'Enjoyed it' },
-  excited: { th: 'ตื่นเต้น', en: 'Excited' },
-};
-const FELT_LIKE: [string, Label][] = [
-  ['exam', { th: 'ทำข้อสอบ', en: 'Taking an exam' }],
-  ['real_patient', { th: 'วินิจฉัยคนไข้จริง', en: 'Diagnosing a real patient' }],
-  ['ward_round', { th: 'ราวด์วอร์ดกับอาจารย์', en: 'A ward round with a teacher' }],
-  ['game', { th: 'เล่นเกม', en: 'Playing a game' }],
-  ['textbook', { th: 'อ่านตำรา', en: 'Reading a textbook' }],
-  ['other', { th: 'อย่างอื่น', en: 'Something else' }],
-];
+// The form's wording is the dictionary's booth.question, role, mood, feltLike and scale groups, which mirror
+// FEEDBACK_COPY in physician-ui/public/js/booth-feedback-copy.js.
+const QUESTIONS: Record<string, Msg> = m.question;
+const ROLES = Object.entries(m.role);
+const MOOD_LABELS: Record<string, Msg> = m.mood;
+const FELT_LIKE = Object.entries(m.feltLike);
 // The labels under a 1-5 slider, value 1 first.
-const SCALE: Label[] = [
-  { th: 'น้อยมาก', en: 'Very little' }, { th: 'น้อย', en: 'Little' }, { th: 'ปานกลาง', en: 'Moderate' },
-  { th: 'มาก', en: 'Much' }, { th: 'มากที่สุด', en: 'Very much' },
-];
+const SCALE: Msg[] = [m.scale.s1, m.scale.s2, m.scale.s3, m.scale.s4, m.scale.s5];
 
 type Bar = { key: string; label: React.ReactNode; count: number; testId: string };
 
-function Bars({ title, bars, total, mean, meanId }: { title: Label; bars: Bar[]; total: number; mean?: number | null; meanId?: string }) {
+function Bars({ title, bars, total, mean, meanId }: { title: Msg; bars: Bar[]; total: number; mean?: number | null; meanId?: string }) {
+  const { t } = useT();
   const color = useChartColors().human;   // a human's answers: coral, never the AI blue
   return (
-    <section className="space-y-2 rounded-xl border p-4" aria-label={`${title.th} / ${title.en}`}>
+    <section className="space-y-2 rounded-xl border p-4" aria-label={t(title)}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h3 className="text-sm font-medium text-foreground"><BiLabel th={title.th} en={title.en} /></h3>
+        <h3 className="text-sm font-medium text-foreground"><BiLabel m={title} /></h3>
         {meanId && (
           <p className="text-sm text-muted-foreground tabular-nums">
-            <BiLabel th="ค่าเฉลี่ย" en="mean" /> <span data-testid={meanId}>{mean == null ? '—' : mean.toFixed(1)}</span>
+            <BiLabel m={m.feedback.mean} /> <span data-testid={meanId}>{mean == null ? '—' : mean.toFixed(1)}</span>
             {' · '}n = <span data-testid={`${meanId}-n`}>{total}</span>
           </p>
         )}
@@ -102,7 +79,7 @@ function Scale({ q, rows, from, to }: { q: 'easy' | 'real' | 'fair' | 'use'; row
     label: (
       <>
         <ScaleFace t={(v - from) / (to - from)} size={24} />
-        <span className="tabular-nums">{v}{to === 5 && <> <BiLabel th={SCALE[v - 1].th} en={SCALE[v - 1].en} /></>}</span>
+        <span className="tabular-nums">{v}{to === 5 && <> <BiLabel m={SCALE[v - 1]} /></>}</span>
       </>
     ),
   }));
@@ -113,14 +90,14 @@ function Distributions({ rows }: { rows: BoothFeedbackRow[] }) {
   return (
     <div className="grid grid-cols-1 gap-4 @min-[1024px]:grid-cols-2">
       <Bars title={QUESTIONS.role} total={rows.length}
-        bars={ROLES.map(([k, l]) => ({ key: k, testId: `fb-bar-role-${k}`, label: <BiLabel th={l.th} en={l.en} />, count: count(rows, (r) => r.answers.role === k) }))} />
+        bars={ROLES.map(([k, l]) => ({ key: k, testId: `fb-bar-role-${k}`, label: <BiLabel m={l} />, count: count(rows, (r) => r.answers.role === k) }))} />
       <Bars title={QUESTIONS.mood} total={rows.length}
         bars={MOODS.map((k) => ({
           key: k, testId: `fb-bar-mood-${k}`, count: count(rows, (r) => r.answers.mood === k),
-          label: <><MoodFace mood={k} size={24} /><BiLabel th={MOOD_LABELS[k].th} en={MOOD_LABELS[k].en} /></>,
+          label: <><MoodFace mood={k} size={24} /><BiLabel m={MOOD_LABELS[k]} /></>,
         }))} />
       <Bars title={QUESTIONS.felt_like} total={rows.length}
-        bars={FELT_LIKE.map(([k, l]) => ({ key: k, testId: `fb-bar-felt_like-${k}`, label: <BiLabel th={l.th} en={l.en} />, count: count(rows, (r) => r.answers.felt_like.includes(k as never)) }))} />
+        bars={FELT_LIKE.map(([k, l]) => ({ key: k, testId: `fb-bar-felt_like-${k}`, label: <BiLabel m={l} />, count: count(rows, (r) => r.answers.felt_like.includes(k as never)) }))} />
       <Scale q="easy" rows={rows} from={1} to={5} />
       <Scale q="real" rows={rows} from={1} to={5} />
       <Scale q="fair" rows={rows} from={1} to={5} />
@@ -130,21 +107,22 @@ function Distributions({ rows }: { rows: BoothFeedbackRow[] }) {
 }
 
 function Comments({ rows }: { rows: BoothFeedbackRow[] }) {
+  const { t, lang } = useT();
   const shown = rows.filter((r) => r.withheld || r.comment);
   return (
     <section className="space-y-2">
-      <h3 className="text-sm font-medium text-foreground"><BiLabel th="ความเห็น" en="Comments" /></h3>
+      <h3 className="text-sm font-medium text-foreground"><BiLabel m={m.feedback.comments} /></h3>
       {shown.length === 0 ? (
-        <p className="text-sm text-muted-foreground"><BiLabel th="ยังไม่มีความเห็น" en="No comments." /></p>
+        <p className="text-sm text-muted-foreground"><BiLabel m={m.feedback.noComments} /></p>
       ) : (
         // A plain list: a row number would imply an order of play (ADR 0015).
-        <ul aria-label="ความเห็น / Comments" className="divide-y rounded-xl border">
+        <ul aria-label={t(m.feedback.comments)} className="divide-y rounded-xl border">
           {shown.map((r, i) => (
             <li key={i} className="space-y-1 px-4 py-3 text-sm">
               <p className="text-muted-foreground tabular-nums">{r.date}{r.case_id ? ` · ${r.case_id}` : ''}</p>
               {r.withheld
-                ? <p className="font-medium text-foreground"><BiLabel th="ถูกซ่อน ระบบตรวจพบว่าควรให้ผู้ดูแลตรวจก่อน" en="Withheld: flagged for review" /></p>
-                : <p className="text-foreground [overflow-wrap:anywhere] whitespace-pre-wrap">{r.comment}</p>}
+                ? <p className="font-medium text-foreground"><BiLabel m={m.feedback.withheld} /></p>
+                : <p className="text-foreground [overflow-wrap:anywhere] whitespace-pre-wrap" {...contentProps(r.comment, lang)}>{r.comment}</p>}
             </li>
           ))}
         </ul>
@@ -154,6 +132,7 @@ function Comments({ rows }: { rows: BoothFeedbackRow[] }) {
 }
 
 function ExportButton({ eventCode }: { eventCode: string }) {
+  const { t } = useT();
   const [exporting, setExporting] = useState(false);
   async function run() {
     if (exporting) return;
@@ -168,20 +147,22 @@ function ExportButton({ eventCode }: { eventCode: string }) {
   return (
     <button type="button" onClick={run} aria-disabled={exporting || undefined}
       className="whitespace-nowrap rounded-md bg-coral-active px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity aria-disabled:cursor-wait aria-disabled:opacity-50 aria-disabled:focus-visible:opacity-100">
-      {exporting ? 'กำลังส่งออก… / Exporting…' : 'Export แบบประเมิน (JSON)'}
+      {t(exporting ? m.exporting : m.feedback.exportJson)}
     </button>
   );
 }
 
 export function BoothFeedback() {
+  const { t, show } = useT();
   const [data, setData] = useState<Feedback | null>(null);
+  // '' no error; FAILED a failure the server gave no text for; else the server's own text.
   const [error, setError] = useState('');
   const [filter, setFilter] = useState(ALL);
 
   // Promise-chain form: react-hooks/set-state-in-effect does not treat `await` as deferring.
   const load = useCallback(() => apiFetch<ApiResult<Feedback>>('/admin/booth/feedback').then((r) => {
     if (!r) return;   // 401: on its way to the sign-in
-    if (r.error || !Array.isArray(r.rows)) { setError(formatApiError(r.error, LOAD_ERROR)); return; }
+    if (r.error || !Array.isArray(r.rows)) { setError(formatApiError(r.error, FAILED)); return; }
     setError('');
     setData(r as Feedback);
   }), []);
@@ -200,39 +181,37 @@ export function BoothFeedback() {
     <section className="space-y-4" aria-labelledby="booth-feedback-heading">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
         <h2 id="booth-feedback-heading" className="font-heading text-2xl font-semibold text-foreground">
-          <BiLabel th="ความเห็นผู้เล่น" en="Player feedback" />
+          <BiLabel m={m.feedback.heading} />
         </h2>
         {data?.event_code && <ExportButton eventCode={data.event_code} />}
       </div>
 
       {!data ? (
         error
-          ? <StateMessage kind="error" title={LOAD_ERROR} onRetry={() => void load()}>{error !== LOAD_ERROR ? error : null}</StateMessage>
-          : <StateMessage kind="loading" title="กำลังโหลดแบบประเมิน… / Loading the feedback…" />
+          ? <StateMessage kind="error" title={t(m.feedback.loadFailed)} onRetry={() => void load()}>{error !== FAILED ? show(error) : null}</StateMessage>
+          : <StateMessage kind="loading" title={t(m.feedback.loading)} />
       ) : data.rows.length === 0 ? (
-        <StateMessage kind="empty" title="ยังไม่มีแบบประเมิน / No feedback yet." />
+        <StateMessage kind="empty" title={t(m.feedback.empty)} />
       ) : (
         <div className="space-y-4">
-          <p className="text-sm text-muted-foreground">
-            ไม่ระบุตัวตน ไม่มีเวลาหรือหมายเลขผู้เข้าร่วม / Anonymous: no time of play and no participant number.
-          </p>
+          <p className="text-sm text-muted-foreground">{t(m.feedback.anonymous)}</p>
           <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
             <p className="text-sm text-muted-foreground" data-testid="fb-answers-line">
-              <BiLabel th="จำนวนแบบประเมิน" en="Responses" />{' '}
+              <BiLabel m={m.feedback.responses} />{' '}
               <span className="font-heading text-2xl font-semibold text-foreground lining-nums tabular-nums" data-testid="fb-answers">{rows.length}</span>
             </p>
             <label className="flex flex-col gap-1 text-sm text-muted-foreground">
-              <BiLabel th="เลือกเคส" en="Case" />
-              <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="กรองตามเคส / Filter by case"
+              <BiLabel m={m.feedback.caseFilter} />
+              <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label={t(m.feedback.caseFilterAria)}
                 className="rounded-md border border-field bg-background px-3 py-2 text-sm text-foreground">
-                <option value={ALL}>ทุกเคส / All cases</option>
+                <option value={ALL}>{t(m.feedback.allCases)}</option>
                 {caseIds.map((c) => <option key={c} value={c}>{c}</option>)}
-                {data.rows.some((r) => r.case_id === null) && <option value={NONE}>ไม่ระบุเคส / No case</option>}
+                {data.rows.some((r) => r.case_id === null) && <option value={NONE}>{t(m.feedback.noCase)}</option>}
               </select>
             </label>
           </div>
 
-          <ul aria-label="จำนวนต่อวัน / Per date" className="flex flex-wrap gap-2">
+          <ul aria-label={t(m.feedback.perDate)} className="flex flex-wrap gap-2">
             {dates.map(([d, n]) => (
               <li key={d} data-testid={`fb-date-${d}`} className="rounded-lg border px-3 py-1.5 text-sm text-foreground tabular-nums">
                 {d} <span className="font-medium" data-testid={`fb-date-n-${d}`}>{n}</span>
@@ -242,7 +221,7 @@ export function BoothFeedback() {
 
           <Distributions rows={rows} />
           <p className="text-sm text-muted-foreground tabular-nums">
-            <BiLabel th="ความเห็นที่ถูกซ่อน" en="Withheld comments" /> {count(rows, (r) => !!r.withheld)}
+            <BiLabel m={m.feedback.withheldCount} /> {count(rows, (r) => !!r.withheld)}
           </p>
           <Comments rows={rows} />
         </div>

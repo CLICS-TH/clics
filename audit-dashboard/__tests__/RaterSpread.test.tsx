@@ -27,6 +27,10 @@ const REAL: RaterSpread = {
   ],
 };
 
+// The panel shows one language at a time; these cases read it in English (the Thai reading is below).
+beforeEach(() => document.documentElement.setAttribute('lang', 'en'));
+afterEach(() => document.documentElement.removeAttribute('lang'));
+
 describe('RaterSpreadPanel', () => {
   it('renders nothing before the fetch resolves', () => {
     const { container } = render(<RaterSpreadPanel data={null} />);
@@ -75,7 +79,7 @@ describe('RaterSpreadPanel', () => {
     expect(screen.getByText(/Range on the same 5 episodes/)).toBeInTheDocument();
     expect(screen.getByText('6')).toBeInTheDocument();
     expect(screen.getByText('20')).toBeInTheDocument();
-    expect(screen.getByText(/humans used 7% of the 0–100 composite/)).toBeInTheDocument();
+    expect(screen.getByText(/humans used 7% of the 0–100 composite \(73–80\)/)).toBeInTheDocument();
   });
 
   it('hides the range block when no episode carries both scores', () => {
@@ -133,5 +137,30 @@ describe('RaterSpreadPanel', () => {
   it('says every figure is descriptive, because at this n none of them support inference', () => {
     render(<RaterSpreadPanel data={REAL} />);
     expect(screen.getByText(/descriptive,\s*not inferential/)).toBeInTheDocument();
+  });
+});
+
+describe('RaterSpreadPanel — one language at a time', () => {
+  it('reads in Thai by default, with no English label stacked beside it', () => {
+    document.documentElement.removeAttribute('lang');
+    const { container } = render(<RaterSpreadPanel data={REAL} />);
+    const text = container.textContent ?? '';
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('การกระจายคะแนนผู้ตรวจ');
+    expect(text).toContain('เคสต่างกันน้อยกว่าที่ผู้ตรวจต่างกันเอง');
+    expect(text).toContain('ช่วงคะแนนบนเคสเดียวกัน 5 เคส');
+    expect(text).toContain('ทุกตัวเลขเป็นสถิติเชิงพรรณนา');
+    expect(text).not.toMatch(/Rater spread|descriptive|Per auditor|not asked/);
+  });
+
+  it('reads in English with no Thai left on screen', () => {
+    const { container } = render(<RaterSpreadPanel data={REAL} />);
+    expect(container.textContent).not.toMatch(/[\u0E00-\u0E7F]/);
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Rater spread');
+  });
+
+  it('marks the rater code as stored content, and no interface text', () => {
+    const { container } = render(<RaterSpreadPanel data={REAL} />);
+    const marked = [...container.querySelectorAll('[data-content]')].map((el) => el.textContent);
+    expect(marked).toEqual(['a6a5ba01', '7c66abf6']);
   });
 });

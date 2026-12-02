@@ -17,6 +17,18 @@ jest.mock('@/components/Overlays', () => ({ toast: (...a: unknown[]) => mockToas
 
 import { BoothFeedback } from '@/components/BoothFeedback';
 
+// What the reader meets apart from stored content ([data-content]): the text, and the attributes that name things.
+function interfaceText(root: HTMLElement = document.body): string {
+  const copy = root.cloneNode(true) as HTMLElement;
+  copy.querySelectorAll('[data-content]').forEach((el) => el.remove());
+  const attrs = [...copy.querySelectorAll('*')].flatMap((el) =>
+    ['aria-label', 'title', 'placeholder', 'alt'].map((a) => el.getAttribute(a) ?? ''));
+  return [copy.textContent ?? '', ...attrs].join(' ');
+}
+const THAI = /[\u0E00-\u0E7F]/;
+const english = () => document.documentElement.setAttribute('lang', 'en');
+afterEach(() => document.documentElement.removeAttribute('lang'));
+
 const ans = (o: Partial<BoothFeedbackRow['answers']> = {}): BoothFeedbackRow['answers'] =>
   ({ role: 'physician', mood: 'enjoyed', felt_like: ['game'], easy: 4, real: 3, fair: 4, use: 8, ...o });
 
@@ -98,6 +110,7 @@ describe('BoothFeedback', () => {
     const items = within(screen.getByRole('list', { name: /ความเห็น/ })).getAllByRole('listitem');
     expect(items).toHaveLength(2);   // one comment, one withheld
     expect(items[0]).toHaveTextContent('สนุกมาก fun');
+    expect(within(items[0]).getByText('สนุกมาก fun')).toHaveAttribute('data-content');
     expect(items[1]).toHaveTextContent('ถูกซ่อน');
     expect(screen.getByRole('list', { name: /ความเห็น/ }).tagName).toBe('UL');
   });
@@ -105,7 +118,7 @@ describe('BoothFeedback', () => {
   it('empty event says so', async () => {
     wire({ ...DATA, rows: [], counts: { answers: 0, comments: 0, comments_withheld: 0 } });
     render(<BoothFeedback />);
-    expect(await screen.findByText('ยังไม่มีแบบประเมิน / No feedback yet.')).toBeInTheDocument();
+    expect(await screen.findByText('ยังไม่มีแบบประเมิน')).toBeInTheDocument();
     expect(screen.queryByTestId('fb-answers')).not.toBeInTheDocument();
   });
 
@@ -113,8 +126,9 @@ describe('BoothFeedback', () => {
     mockApiFetch.mockResolvedValueOnce({ error: 'boom', httpStatus: 502 }).mockResolvedValue(DATA);
     render(<BoothFeedback />);
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Could not load the feedback');
-    fireEvent.click(within(alert).getByRole('button', { name: /Retry/ }));
+    expect(alert).toHaveTextContent('โหลดแบบประเมินไม่สำเร็จ');
+    expect(alert).toHaveTextContent('boom');
+    fireEvent.click(within(alert).getByRole('button', { name: /ลองใหม่/ }));
     expect(await screen.findByTestId('fb-answers')).toBeInTheDocument();
   });
 
@@ -136,5 +150,47 @@ describe('BoothFeedback', () => {
     await screen.findByTestId('fb-answers');
     fireEvent.click(screen.getByRole('button', { name: /Export/ }));
     await waitFor(() => expect(mockToast).toHaveBeenCalledWith('nope', 'error'));
+  });
+});
+
+describe('BoothFeedback in English', () => {
+  it('names the questions, answers and controls in English; a comment stays as written, marked as content', async () => {
+    english();
+    wire(DATA);
+    render(<BoothFeedback />);
+    await screen.findByTestId('fb-answers');
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(/^Player feedback$/);
+    expect(screen.getByTestId('fb-answers-line')).toHaveTextContent(/^Responses 4$/);
+    expect(screen.getByRole('combobox', { name: 'Filter by case' })).toHaveDisplayValue('All cases');
+    expect(screen.getByRole('option', { name: 'No case' })).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Per date' })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
+      'You are', 'How did you feel while playing?', 'It felt like…', 'Easy to play', 'The case felt real',
+      'The score and feedback were fair', "I'd use CLICS for CME credit instead of lectures", 'Comments',
+    ]);
+    expect(screen.getByRole('region', { name: 'Easy to play' })).toHaveTextContent('mean 3.5 · n = 4');
+    expect(screen.getByTestId('fb-bar-role-student')).toHaveTextContent(/^Medical student1$/);
+    expect(screen.getByTestId('fb-bar-mood-enjoyed')).toHaveTextContent(/^Enjoyed it2$/);
+    expect(screen.getByTestId('fb-bar-felt_like-ward_round')).toHaveTextContent(/^A ward round with a teacher0$/);
+    expect(screen.getByTestId('fb-bar-easy-5')).toHaveTextContent(/^5 Very much1$/);
+    const items = within(screen.getByRole('list', { name: 'Comments' })).getAllByRole('listitem');
+    expect(within(items[0]).getByText('สนุกมาก fun')).toHaveAttribute('data-content');
+    expect(items[1]).toHaveTextContent('Withheld: flagged for review');
+    expect(screen.getByRole('button', { name: 'Export feedback (JSON)' })).toBeInTheDocument();
+    expect(interfaceText()).not.toMatch(THAI);
+  });
+
+  it('says loading, empty and failed in English', async () => {
+    english();
+    mockApiFetch.mockResolvedValueOnce({ httpStatus: 502, error: undefined, rows: undefined });
+    const view = render(<BoothFeedback />);
+    expect(screen.getByRole('status')).toHaveTextContent(/^Loading the feedback…$/);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/^Could not load the feedback\.Retry$/);
+    view.unmount();
+    wire({ ...DATA, rows: [] });
+    render(<BoothFeedback />);
+    expect(await screen.findByText('No feedback yet.')).toBeInTheDocument();
+    expect(interfaceText()).not.toMatch(THAI);
   });
 });

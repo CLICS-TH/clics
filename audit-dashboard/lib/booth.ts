@@ -1,14 +1,18 @@
 // Formatting for the Booth Mode page. The participant number and the score mirror what the kiosk shows
 // (physician-ui/public/js/booth-copy.js tagText and scoreText), so a visitor's "Participant #042, 87" reads the same
 // on the booth screen and on the superadmin's leaderboard.
+import { dateLocale, format } from './i18n/format';
+import { booth } from './i18n/messages/booth';
+import type { Lang } from './i18n/types';
 
 const tagDigits = (tag: number) => String(tag).padStart(3, '0');
-/** The Thai name in its two line pieces, `หมายเลข` and `ผู้เข้าร่วม 042`: a line may break between them, never inside the
- *  second, where the number would fall away from its word onto the English half's line. */
-export const playerTagTh = (tag: number): [string, string] => ['หมายเลข', `ผู้เข้าร่วม ${tagDigits(tag)}`];
-/** `หมายเลขผู้เข้าร่วม 042` / `Participant #042` — booth-copy.js tagText. */
-export const playerTag = (tag: number, lang: 'th' | 'en') =>
-  (lang === 'th' ? playerTagTh(tag).join('') : `Participant #${tagDigits(tag)}`);
+/** The name in its two line pieces (booth.tag head and tail): a line may break between them, never inside the
+ *  second, where the number would fall away from its word. */
+export const playerTagParts = (tag: number, lang: Lang): [string, string] =>
+  [format(booth.tag.head, lang), format(booth.tag.tail, lang, { n: tagDigits(tag) })];
+/** The participant as the kiosk names them (booth-copy.js tagText): the Thai pieces run together, the English
+ *  ones take a space, `Participant #042`. */
+export const playerTag = (tag: number, lang: Lang) => playerTagParts(tag, lang).join(lang === 'th' ? '' : ' ');
 
 /** The score the visitor saw: the display score, rounded as the kiosk rounds it (booth-copy.js scoreText). */
 export const shownScore = (score: number) => String(Math.round(score));
@@ -36,19 +40,26 @@ export function tierScore(path: string | null | undefined): number | null {
 export const rowScore = (row: { score: number; tier_path?: string | null }, steps: number) =>
   (steps === TIER_STEPS ? tierScore(row.tier_path) : null) ?? row.score;
 
-// Asia/Bangkok explicitly: the operator reads Thai wall-clock time whatever the machine's own zone.
-const DAY_TIME = new Intl.DateTimeFormat('th-TH', {
+// Asia/Bangkok explicitly: the operator reads Thai wall-clock time whatever the machine's own zone. The month's
+// name follows the reader's language.
+const dayTime = (lang: Lang) => new Intl.DateTimeFormat(dateLocale(lang), {
   timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });
-const TIME = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const DAY_TIME: Record<Lang, Intl.DateTimeFormat> = { th: dayTime('th'), en: dayTime('en') };
+const TIME = new Intl.DateTimeFormat(dateLocale('th'), { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const DATE: Record<Lang, Intl.DateTimeFormat> = {
+  th: new Intl.DateTimeFormat(dateLocale('th'), { timeZone: 'Asia/Bangkok' }),
+  en: new Intl.DateTimeFormat(dateLocale('en'), { timeZone: 'Asia/Bangkok' }),
+};
 
 const part = (parts: Intl.DateTimeFormatPart[], type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? '';
 
-/** `24 พ.ย. 14:05`, Bangkok time. Built from parts so the shape does not depend on the ICU build. */
-export function bangkokDayTime(iso: string): string {
+/** Day, short month and time in Bangkok, `24 Nov 14:05` in English. Built from parts so the shape does not depend
+ *  on the ICU build. */
+export function bangkokDayTime(iso: string, lang: Lang = 'th'): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
-  const p = DAY_TIME.formatToParts(d);
+  const p = DAY_TIME[lang].formatToParts(d);
   return `${part(p, 'day')} ${part(p, 'month')} ${part(p, 'hour')}:${part(p, 'minute')}`;
 }
 
@@ -60,9 +71,15 @@ export function bangkokTime(iso: string): string {
   return `${part(p, 'hour')}:${part(p, 'minute')}`;
 }
 
+/** The Bangkok calendar date in the reader's own numeric form: the Thai one counts the Buddhist year. */
+export function bangkokDate(iso: string, lang: Lang): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '—' : DATE[lang].format(d);
+}
+
 const DAY_KEY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' });
-const DAY_TH = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', weekday: 'short', day: 'numeric', month: 'short' });
-const DAY_EN = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', weekday: 'short', day: 'numeric', month: 'short' });
+const dayLabel = (lang: Lang) => new Intl.DateTimeFormat(dateLocale(lang), { timeZone: 'Asia/Bangkok', weekday: 'short', day: 'numeric', month: 'short' });
+const DAY_LABEL: Record<Lang, Intl.DateTimeFormat> = { th: dayLabel('th'), en: dayLabel('en') };
 
 /** The Bangkok calendar day of `iso`, `2026-11-24`; null for a time that does not parse. The kiosk's "today" board
  *  starts its day at Bangkok midnight too (backend services/booth.js bangkokDayStart). */
@@ -73,11 +90,11 @@ export function bangkokDayKey(iso: string): string | null {
   return `${part(p, 'year')}-${part(p, 'month')}-${part(p, 'day')}`;
 }
 
-/** `อังคาร 24 พ.ย.` / `Tue 24 Nov` for a day key from bangkokDayKey. */
-export function bangkokDayLabel(key: string, lang: 'th' | 'en'): string {
+/** Weekday, day and short month (`Tue 24 Nov` in English) for a day key from bangkokDayKey. */
+export function bangkokDayLabel(key: string, lang: Lang): string {
   const d = new Date(`${key}T12:00:00+07:00`);
   if (Number.isNaN(d.getTime())) return key;
-  const p = (lang === 'th' ? DAY_TH : DAY_EN).formatToParts(d);
+  const p = DAY_LABEL[lang].formatToParts(d);
   return `${part(p, 'weekday')} ${part(p, 'day')} ${part(p, 'month')}`;
 }
 

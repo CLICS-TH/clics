@@ -41,22 +41,24 @@ const report = (over: Record<string, unknown> = {}) => ({
   reported_at: '2026-10-01T10:00:00Z', ...over,
 });
 
-beforeEach(() => mockApiFetch.mockReset());
+beforeEach(() => {
+  mockApiFetch.mockReset();
+  document.documentElement.lang = 'th';
+});
 
-test('names the signal in both languages and says it is OUR output, not the physician', async () => {
+test('names the signal and says it is OUR output, not the physician', async () => {
   mockApiFetch.mockResolvedValue(row([report()]));
   render(<IntegrityQueuePage />);
   expect(await screen.findByText(/แพทย์รายงานคำตอบของ AI/)).toBeInTheDocument();
-  expect(screen.getByText(/A physician reported an AI reply/)).toBeInTheDocument();
-  expect(screen.getByText(/does not affect their score or the audit sample/)).toBeInTheDocument();
+  expect(screen.getByText(/ไม่มีผลต่อคะแนนหรือการสุ่มตรวจ/)).toBeInTheDocument();
 });
 
 test('shows the reason, the reply position, the note and the model that answered', async () => {
   mockApiFetch.mockResolvedValue(row([report({ note: 'dose is ten times too high' })]));
   render(<IntegrityQueuePage />);
   expect(await screen.findByText(/คำแนะนำที่อาจไม่ปลอดภัยต่อผู้ป่วย/)).toBeInTheDocument();
-  expect(screen.getByText(/AI reply #3/)).toBeInTheDocument();
-  expect(screen.getByText('dose is ten times too high')).toBeInTheDocument();
+  expect(screen.getByText(/คำตอบ AI ครั้งที่ 3/)).toBeInTheDocument();
+  expect(screen.getByText('dose is ten times too high')).toHaveAttribute('data-content');
   expect(screen.getByText('local · deepseek-v4 · chat-prompt-1a2b3c4d')).toBeInTheDocument();
   expect(screen.getByText(MSG_A)).toBeInTheDocument();
 });
@@ -76,7 +78,7 @@ test('lists every report in the session, each with its OWN model', async () => {
 test('a reply with no recorded provenance says "not recorded" rather than showing a blank', async () => {
   mockApiFetch.mockResolvedValue(row([report({ reason: 'other', provider: null, model: null, prompt_version: null })], 'low'));
   render(<IntegrityQueuePage />);
-  expect(await screen.findByText(/ไม่ได้บันทึก \/ not recorded/)).toBeInTheDocument();
+  expect(await screen.findByText('ไม่ได้บันทึก')).toBeInTheDocument();
 });
 
 test('no note means no note block — never written is not shown as an empty quotation', async () => {
@@ -105,4 +107,18 @@ test('does not dump the evidence array as raw JSON the way the generic renderer 
   await screen.findByText(/ข้อมูลทางการแพทย์ไม่ถูกต้อง/);
   expect(container.textContent).not.toMatch(/\[\{"message_id"/);
   expect(within(container).queryByText('reports')).toBeNull();
+});
+
+test('in English the queue shows English only: signal, reason, reply position and severity', async () => {
+  document.documentElement.lang = 'en';
+  mockApiFetch.mockResolvedValue(row([report({ provider: null, model: null, prompt_version: null })]));
+  const { container } = render(<IntegrityQueuePage />);
+  expect(await screen.findByText('A physician reported an AI reply')).toBeInTheDocument();
+  expect(screen.getByText(/does not affect their score or the audit sample/)).toBeInTheDocument();
+  expect(screen.getByText('Advice that could be unsafe for a patient')).toBeInTheDocument();
+  expect(screen.getByText(/AI reply #3/)).toBeInTheDocument();
+  expect(screen.getByText('not recorded')).toBeInTheDocument();
+  expect(screen.getByText('6 turns', { exact: false })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: /Read the transcript/ })).toBeInTheDocument();
+  expect(container.textContent).not.toMatch(/[\u0E00-\u0E7F]/);
 });

@@ -53,21 +53,27 @@ const PEER_AVG = { d1: 4.5, d2: 3.5, d3: 3, d4: 2, d5: 1.5, d6: 2.5, d7: 3.5 };
 const DOMAINS = ['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7'];
 const anchorsOf = (v) => Object.fromEntries(DOMAINS.map((k, i) => [`${k}_anchor`, v[i % v.length]]));
 
-// An ICC stat with its interval; `interpretation` is the server's label.
+// The sentences below are the backend's own, word for word: the dashboard draws each from its dictionary
+// (audit-dashboard/lib/server-text.ts) and shows a fallback line for one it does not know, so a made-up
+// sentence here would measure the fallback instead of the page. audit-dashboard/__tests__/server-sentences.test.tsx
+// reads every `interpretation`, `why` and `inter_auditor_note` in this file and fails on one the backend does not send.
+//
+// An ICC stat with its interval; `interpretation` is the server's band (backend/src/services/icc.js finish()).
 const icc = (v, n = 8, w = 0.18) => ({ icc: v, lower: +(v - w).toFixed(3), upper: +Math.min(0.99, v + w / 2).toFixed(3), n,
-  interpretation: v >= 0.95 ? 'Excellent' : v >= 0.85 ? 'Good' : v >= 0.75 ? 'Moderate' : 'Poor — ต่ำกว่าเกณฑ์' });
+  interpretation: v >= 0.95 ? 'Excellent' : v >= 0.85 ? 'Very Good' : v >= 0.75 ? 'Good' : 'Below target (< 0.75)' });
 const perDomain = (base) => Object.fromEntries(DOMAINS
   .map((k, i) => [k, icc(+(base + (i % 2 ? -0.09 : 0.06) * (i % 3)).toFixed(3))]));
 const verdict = (state, v) => ({ state, threshold: 0.75, icc: v, lower: +(v - 0.18).toFixed(3), upper: +(v + 0.09).toFixed(3), n: 8,
-  why: state === 'pass' ? 'ขอบล่างของช่วงความเชื่อมั่นอยู่เหนือเกณฑ์ / the lower bound clears the threshold'
-    : state === 'fail' ? 'ขอบบนของช่วงความเชื่อมั่นต่ำกว่าเกณฑ์ / the upper bound is below the threshold'
-      : 'ช่วงความเชื่อมั่นคร่อมเกณฑ์ ยังสรุปไม่ได้ / the interval spans the threshold — not yet decidable' });
+  // backend/src/services/icc.js verdictFor()
+  why: state === 'pass' ? 'the whole interval is at or above 0.75'
+    : state === 'fail' ? 'the whole interval is below 0.75'
+      : 'the interval spans 0.75 — more pairs are needed to decide' });
 const ICC_DATA = {
   overall: icc(0.71, 14), per_domain: perDomain(0.74), n: 14,
   min_auditors: 2, auditors_per_cle: { 1: 6, 2: 8 }, n_at_target: 8, n_below_target: 6,
   inter_auditor: { ...icc(0.66, 8), model: 'ICC(1,1)', n_ratings: 16, k0: 2 },
   inter_auditor_average: { ...icc(0.79, 8), model: 'ICC(A,k)', model_alt: 'ICC(2,k)', k: 2 },
-  inter_auditor_note: 'ผู้ตรวจแต่ละคนได้รับ PLE ไม่เท่ากัน จึงรายงานทั้งสองแบบ / raters were not crossed, so both models are reported',
+  inter_auditor_note: 'ICC(1,1) assumes auditors are drawn per PLE (rater nested in subject) and is the conservative reading. ICC(A,k) assumes a fixed panel scoring every PLE. Report the one matching how assignment actually ran, and say which.',
   inter_auditor_per_domain: perDomain(0.62),
   weighted_kappa: {
     pooled: { kappa: 0.58, n: 98, weights: 'quadratic', exact_agreement: 0.41, interpretation: 'Moderate' },
@@ -178,7 +184,7 @@ export const FIXTURES = [
   [/\/admin\/ai-readiness/, {
     reachable: true,
     checks: { local: { status: 'up', model: 'qwen3-32b', context_length: 32768, min_context: 16384 },
-      r3_distinct_models: { status: 'warn', warning: 'local-tutor is configured to the same endpoint and model as local (the evaluator)' } },
+      r3_distinct_models: { status: 'warn', warning: 'local-tutor is configured to the same endpoint and model as local (the evaluator): LOCAL_TUTOR_AI_BASE_URL + LOCAL_TUTOR_AI_MODEL equal LOCAL_AI_BASE_URL + LOCAL_AI_MODEL, so the tutor and the evaluator are one model artifact (CCME R3 requires two)' } },
     models: { evaluate: { provider: 'local', model: 'qwen3-32b' } }, routing: { evaluator_locked_at: iso(1) },
     embedding: { provider: 'local', model: 'bge-m3', fit: false, dimension: 1024, required: 1536, reason: null },
     manifest: { sha256: 'f'.repeat(64), file: 'present', code_match: true, evaluator_provider: 'local',
@@ -317,16 +323,20 @@ export const FIXTURES = [
     project_end_date: '2026-09-30', retention_years: 5, due_at: '2031-09-30', due: true,
     confirm_phrase: 'DE-IDENTIFY THE RESEARCH DATASET',
     targets: [
-      { table: 'oauth_identities', action: 'delete', why: 'the identity vault — real name, email and provider id', rows: 84 },
-      { table: 'identity_verifications', action: 'delete', why: 'encrypted national IDs and licence evidence', rows: 76 },
-      { table: 'professionals', action: 'nullify', columns: ['full_name_th', 'full_name_en', 'email', 'license_number'],
-        why: 'the row must survive so scores stay linkable to a pseudonym, but nothing on it may name a person', rows: 91 },
-      { table: 'ple_pii_map', action: 'delete', why: 'the reversible pseudonymisation lookup', rows: 1240 },
+      // Each `why` as backend/src/services/retention.js sends it. The page words the reason itself, by `table`.
+      { table: 'oauth_identities', action: 'delete', rows: 84,
+        why: 'The on-prem identity vault: encrypted real name, email, and provider id. Nothing in the research dataset needs it once the study is closed.' },
+      { table: 'identity_verifications', action: 'delete', rows: 76,
+        why: 'National ID (encrypted + blind index) and licence number. The strongest link that exists; CREC082 ICF §4 keeps it separate from the research data precisely so it can be removed on its own.' },
+      { table: 'professionals', action: 'nullify', columns: ['full_name_th', 'full_name_en', 'email', 'license_number'], rows: 91,
+        why: 'The row itself STAYS: pseudonym, council, specialty and position are research variables, and deleting it would cascade the PLEs it owns. Only the name/email/licence columns are cleared, which is exactly "ทำให้ไม่สามารถเชื่อมโยงกลับได้" — the pseudonym remains, and there is no longer anything it maps to.' },
+      { table: 'ple_pii_map', action: 'delete', rows: 1240,
+        why: 'The reversible token→raw map RIMPL builds during de-identification. Its entire purpose is re-linkage, so it cannot survive a de-identification pass.' },
     ],
     excluded: [
-      { table: 'payment_info', why: 'financial records are kept under accounting rules and sit outside the research dataset' },
-      { table: 'payouts', why: 'the compensation ledger is an auditable financial record, not research data, and is retained separately' },
-      { table: 'audit_log', why: 'deleting the audit trail would destroy the evidence that this deletion happened' },
+      { table: 'payment_info', why: 'Financial record. §8 keeps it under accounting rules and separate from the research dataset — a different clock, not this one.' },
+      { table: 'payouts', why: 'Financial ledger of what was actually paid. Also a financial record under §8, kept to its own accounting clock rather than this one.' },
+      { table: 'audit_log', why: 'The accountability record, including the record of this very operation. Erasing the log as part of a compliance step would defeat it.' },
     ],
   }],
   [/\/admin\/security-reviews/, {

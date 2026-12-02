@@ -2,8 +2,9 @@
   Auditor manual — English.
 
   Section ids MUST match auditor.th.md exactly and in the same order, or the build fails.
-  [[labels]] stay IDENTICAL to the Thai file: they quote what is on screen, and the product renders
-  its controls bilingually, so an English reader still looks for the Thai/English pair on the button.
+  Every quoted label is the ENGLISH label, as the dashboard shows it to a reader in English. It is checked by
+  scripts/manuals/verify-labels.mjs against the `en` side of the dashboard dictionary
+  (audit-dashboard/lib/i18n/messages) or the English half of a Portal label.
 -->
 
 ## role | What an expert auditor does
@@ -27,9 +28,9 @@ The target for agreement (ICC) between AI and expert auditors is ≥ 0.75 — an
 
 ### Signing in
 
-1. Open the physician portal — it is the **single front door** for every role. Enter [[อีเมล / Email]] and [[รหัสผ่าน / Password]], then press [[เข้าสู่ระบบ / Login]]
+1. Open the physician portal — it is the **single front door** for every role. Enter [[Email]] and [[Password]], then press [[Login]]
 2. You are taken to the auditor dashboard automatically, where you will see your home page and a summary of your work
-3. Press [[~ คิวประเมิน / Queue]] in the sidebar on the left to see the episodes assigned to you (on a phone, press the menu button at the top left first and the sidebar slides out). The account menu at the bottom left holds the theme switch and [[~ ออกจากระบบ / Sign out]]
+3. Press [[~ Queue]] in the sidebar on the left to see the episodes assigned to you (on a phone, press the menu button at the top left first and the sidebar slides out). The account menu at the bottom left holds the theme switch, the [[~ Language: English]] row and [[~ Sign out]]. The dashboard shows one language at a time: press the language row to switch to Thai. The labels this manual quotes are the English ones you see on screen
 
 ::: tip Works on a phone as well as a computer
 Sign in through the same portal and the system takes you to the auditor dashboard automatically. There is no second web address to remember.
@@ -37,13 +38,13 @@ Sign in through the same portal and the system takes you to the auditor dashboar
 
 ### Auditor consent
 
-The [[ความยินยอมผู้เชี่ยวชาญประเมิน / Expert Auditor Consent]] panel asks you to confirm three things:
+The [[Expert Auditor Consent]] panel asks you to confirm three things:
 
 - You will keep transcripts, scores and research data confidential — no recording, downloading or sharing
 - You understand the rubric and its behavioural anchors, and will score to the same calibrated standard
 - You have no conflict of interest with this participant, and will report one immediately if it arises
 
-Then press [[ยินยอมและส่งคะแนน / Consent & submit]] — the system records your consent and submits your score together, in one action.
+Then press [[Consent & submit]] — the system records your consent and submits your score together, in one action.
 
 ::: warn This panel appears on your first "submit", not when you open the page
 You can score all seven domains without ever having seen it, and only then be asked to consent. Your work is not lost, but it is worth knowing it is coming. Consent is recorded once per account.
@@ -51,7 +52,7 @@ You can score all seven domains without ever having seen it, and only then be as
 
 ## queue | Your scoring queue
 
-The queue lists the episodes assigned to you. Each row shows the date, the number of exchanges, and a status of [[~ รอประเมิน]] or [[ให้คะแนนแล้ว]] (these two badges are in Thai only) — click a row to open it. It also opens from the keyboard.
+The queue lists the episodes assigned to you. Each row shows the date, the number of exchanges, and a status of [[~ To score]] or [[Scored]] — click a row to open it. It also opens from the keyboard.
 
 ![The auditor scoring queue](img/auditor-queue.png "The scoring queue — the episodes assigned to you, and the status of each")
 
@@ -63,30 +64,30 @@ You will only see episodes an administrator has assigned to you, and only ones t
 
 ## scoring | Blind PIS-7 scoring
 
-The scoring page has two sides: the **transcript** to read, and the **PIS-7 scoring** panel — [[แตะระดับ 0–5 ของแต่ละหมวด]]
+The scoring page has two sides: the **transcript** to read, and the **PIS-7 scoring** panel — [[Tap a 0–5 level per domain]]
 
 ### How to score
 
 1. Read the whole transcript first
 2. Tap a level from 0 to 5 in each domain. Each level carries a description of the behaviour it stands for — use that as the shared standard, not your impression
 3. Record your reasoning in the notes, especially for a 0, 1, 4 or 5 — the form prompts you at those levels
-4. If you wish, record the [[ความชัดเจนของ anchor / Anchor clarity]] for each domain: clear, moderate, or ambiguous
-5. Tick all five confirmations, then press [[ส่งคะแนน / Submit score]]
+4. If you wish, record the [[Anchor clarity]] for each domain: clear, moderate, or ambiguous
+5. Tick all five confirmations, then press [[Submit score]]
 
 - Nothing defaults to 0 — a domain you have not touched is shown as not yet scored
-- The [[คะแนนรวม / Total]] updates live as you tap each domain
+- The [[Total]] updates live as you tap each domain
 
 ### The submit button is locked twice over
 
-The button tells you what is missing: [[~ ให้คะแนนให้ครบทุกหมวด / Score all 7 domains]] while domains remain unscored, then [[~ ยืนยันให้ครบทุกข้อ / Confirm every item above]] while confirmations remain unticked, and only then [[ส่งคะแนน / Submit score]].
+The button tells you what is missing: [[~ Score all 7 domains]] while domains remain unscored, then [[~ Confirm every item above]] while confirmations remain unticked, and only then [[Submit score]].
 
 The five confirmations — which are about **this assessment**, not the one-time consent above — are:
 
-- [[ให้คะแนน D1–D7 ครบ / Scored all seven domains]]
-- [[บันทึกความเห็นที่จำเป็นแล้ว / Recorded the comments the form expects]]
-- [[ให้คะแนนโดยอิสระ และไม่ได้เห็นคะแนน AI / Scored independently, without seeing the AI score]]
-- [[ไม่พบข้อมูลระบุตัวบุคคล หรือแจ้งแล้ว / Found no identifying information, or reported it]]
-- [[เข้าใจว่าน้ำหนักแต่ละหมวดยังเป็นค่าชั่วคราว / Understand the domain weights are provisional]]
+- [[Scored all seven domains]]
+- [[Recorded the comments the form expects]]
+- [[Scored independently, without seeing the AI score]]
+- [[Found no identifying information, or reported it]]
+- [[Understand the domain weights are provisional]]
 
 ::: warn The evidence rule for a 4 or a 5
 To award a 4 or a 5 in any domain you must be able to quote a specific, case-grounded line from the physician's side of the conversation. If you cannot quote one, the score is at most 3. **Once submitted, it cannot be changed.**
@@ -100,9 +101,9 @@ If every episode receives roughly the same score, the ICC will be low no matter 
 
 If while reading you find anything that might identify a patient or anyone else — a name, an ID number, an HN, a hospital named alongside a date — **do not score it.** Report it instead.
 
-1. Press [[พบข้อมูลที่อาจระบุตัวบุคคล — หยุดและแจ้งผู้วิจัย / Report a suspected identifier instead of scoring]] beneath the scoring panel
-2. Fill in [[ระบุตำแหน่งและลักษณะของข้อมูล / Where in the transcript, and what kind]] — for example "turn 3 names a hospital and a date"
-3. Press [[ส่งรายงาน / Send report]], or [[~ ยกเลิก / Cancel]] to go back to scoring as normal
+1. Press [[Report a suspected identifier instead of scoring]] beneath the scoring panel
+2. Fill in [[Where in the transcript, and what kind]] — for example "turn 3 names a hospital and a date"
+3. Press [[Send report]], or [[~ Cancel]] to go back to scoring as normal
 
 ::: warn Reporting replaces scoring; it does not accompany it
 The episode is quarantined for review and leaves your queue, and **no score is recorded** — anything you had already entered is discarded. That is intended: an episode that may contain identifying information must not be used until the review concludes.
@@ -124,15 +125,15 @@ Because the physician receives no notification, sending the report on its own le
 
 ## after-submit | After you submit
 
-The moment you submit, the **AI's score is revealed**, along with a radar chart, [[เทียบกับ AI รายหมวด PIS-7 / PIS-7 by domain — vs AI]], and a plain summary of where you scored above or below it.
+The moment you submit, the **AI's score is revealed**, along with a radar chart, [[PIS-7 by domain — vs AI]], and a plain summary of where you scored above or below it.
 
-If other auditors have scored this episode you also get [[เทียบกับค่าเฉลี่ยผู้ประเมินคนอื่น / vs Other auditors]] (or, when there is exactly one other, [[เทียบกับผู้ประเมินอีกคน / vs the other auditor]]). That average **excludes your own score**.
+If other auditors have scored this episode you also get [[vs Other auditors]] (or, when there is exactly one other, [[vs the other auditor]]). That average **excludes your own score**.
 
 ### Discussing the result with the AI
 
 Below the reveal there is a conversation box. You can ask things like "why did the AI score Critical Appraisal higher than I did?" — it is a tool for calibrating your understanding, not an appeal. A submitted score cannot be changed.
 
-On a computer, Enter sends (Shift+Enter starts a new line); on a phone or tablet, Enter starts a new line and you press [[~ ส่ง / Send]] to send. While the answer is on its way a “Thinking…” line shows, and under each AI answer [[~ คัดลอก / Copy]] copies that answer.
+On a computer, Enter sends (Shift+Enter starts a new line); on a phone or tablet, Enter starts a new line and you press [[~ Send]] to send. While the answer is on its way a “Thinking…” line shows, and under each AI answer [[~ Copy]] copies that answer.
 
 ::: note Auditors have their own AI budget
 This conversation draws on a separate auditor budget and does not consume any physician's allowance. If you use it up, a message will tell you to contact an administrator.

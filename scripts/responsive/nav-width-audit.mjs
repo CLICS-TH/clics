@@ -17,7 +17,7 @@
  *   CUT            the sidebar's own content wider than the sidebar (a label cut off at its edge). FAILS.
  *   UNREACHABLE    a link of the persona's roster missing, or not visible and clickable once scrolled to. FAILS.
  *
- * WHERE IT LOOKS. Every persona at a fixed list of widths, 320 to 3400px. Below 768px (and in forced-mobile) the
+ * WHERE IT LOOKS. Every persona at a fixed list of widths, 320 to 3400px, in Thai and in English. Below 768px (and in forced-mobile) the
  * sidebar is a drawer, which the audit opens; at every width it also opens the profile menu, so its rows
  * (theme, view, Return to Physician, Sign out) are measured too. Text is measured after the webfonts load.
  *
@@ -34,6 +34,14 @@ import { gateApiBases, isGateApiCall } from '../lib/gate-api.mjs';
 
 const DASH = process.env.DASH_URL || 'http://127.0.0.1:3002/audit';
 const PATH = process.env.NAV_AUDIT_PATH || '/home';
+// Both languages are measured: the Thai labels and the English ones differ in width. NAV_AUDIT_LANG=th or =en
+// narrows the run to one.
+const ALL_LANGS = ['th', 'en'];
+if (process.env.NAV_AUDIT_LANG && !ALL_LANGS.includes(process.env.NAV_AUDIT_LANG)) {
+  console.error(`NAV_AUDIT_LANG must be th or en, not "${process.env.NAV_AUDIT_LANG}"`);
+  process.exit(2);
+}
+const LANGS = process.env.NAV_AUDIT_LANG ? [process.env.NAV_AUDIT_LANG] : ALL_LANGS;
 const API = gateApiBases({ dashUrl: DASH, apiUrl: process.env.NEXT_PUBLIC_API_URL });
 const C = { r: '\x1b[31m', g: '\x1b[32m', y: '\x1b[33m', d: '\x1b[2m', x: '\x1b[0m' };
 
@@ -51,7 +59,7 @@ const PERSONAS = [
 
 const WIDTHS = [320, 390, 767, 768, 1024, 1279, 1280, 1536, 1600, 1920, 2240, 2560, 3100, 3400];
 
-async function measure(browser, persona, width) {
+async function measure(browser, persona, width, lang) {
   const ctx = await browser.newContext({ viewport: { width, height: 900 } });
   // The widest identity the shell shows: a long Thai name, a specialty and a position.
   const u = { id: 'a1', email: 'a@b.c', ...persona.user, council_id: 'c1',
@@ -64,23 +72,24 @@ async function measure(browser, persona, width) {
     }
     return r.continue();
   });
-  await ctx.addInitScript((user) => {
+  await ctx.addInitScript(([user, lang]) => {
     try {
       localStorage.setItem('clics_token', 'nav-audit');
       localStorage.setItem('clics_user', JSON.stringify(user));
+      localStorage.setItem('clics_lang', lang);
     } catch { /* storage unavailable */ }
-  }, u);
+  }, [u, lang]);
   const page = await ctx.newPage();
   try {
     await page.goto(DASH + PATH, { waitUntil: 'networkidle', timeout: 45000 });
     // Thai renders at a different width once the webfont lands; measuring before it does measures the fallback.
     await page.evaluate(() => document.fonts.ready);
     const drawer = width < 768;
-    if (drawer) await page.locator('button[aria-label*="Open menu"]').click({ timeout: 15000 });
+    if (drawer) await page.locator('[data-shell-open]').click({ timeout: 15000 });
     const root = drawer ? '[role=dialog] [data-sidebar]' : '[data-sidebar]';
     await page.locator(root).waitFor({ timeout: 15000 });
     await page.locator(`${root} [data-profile-menu] button[aria-expanded]`).click();
-    await page.locator(`${root} [data-profile-menu] [id]`).waitFor();
+    await page.locator(`${root} [data-profile-menu] > [id]`).waitFor();
 
     const m = await page.evaluate((root) => {
       const nav = document.querySelector(root);
@@ -126,7 +135,7 @@ async function measure(browser, persona, width) {
 
     // The open profile menu sits over the lowest links by design; close it (Escape) before testing reach.
     await page.keyboard.press('Escape');
-    await page.locator(`${root} [data-profile-menu] [id]`).waitFor({ state: 'detached' });
+    await page.locator(`${root} [data-profile-menu] > [id]`).waitFor({ state: 'detached' });
     // Every link of the roster: present, and once scrolled into view, visible and the element a click lands on.
     const unreachable = [];
     for (const href of persona.links) {
@@ -151,10 +160,10 @@ async function measure(browser, persona, width) {
 const browser = await chromium.launch();
 let failures = 0;
 let renders = 0;
-for (const p of PERSONAS) {
+for (const lang of LANGS) for (const p of PERSONAS) {
   const cells = [];
   for (const w of WIDTHS) {
-    const m = await measure(browser, p, w);
+    const m = await measure(browser, p, w, lang);
     renders++;
     const bad = m.page > 0 || m.wrapped.length || m.cut.length || m.unreachable.length;
     if (bad) failures++;
@@ -164,11 +173,11 @@ for (const p of PERSONAS) {
       : m.unreachable.length ? `${C.r}${w}:UNREACHABLE(${m.unreachable.join(' ')})${C.x}`
       : `${w}:${m.drawer ? '≡' : '▌'}`);
   }
-  console.log(`${p.key.padEnd(11)}${String(p.links.length).padStart(2)} links  ` + cells.join(' '));
+  console.log(`${lang} ${p.key.padEnd(11)}${String(p.links.length).padStart(2)} links  ` + cells.join(' '));
 }
 console.log(failures
   ? `\n${C.r}✗ ${failures} failure(s): a page overflow, a wrapped sidebar control, a label cut at the sidebar's edge, or a link not reachable.${C.x}\n`
-  : `\n${C.g}✓${C.x} no page overflow, no wrapped or cut sidebar control, every link reachable: ${PERSONAS.length} personas,`
+  : `\n${C.g}✓${C.x} no page overflow, no wrapped or cut sidebar control, every link reachable: ${LANGS.join(' + ')}, ${PERSONAS.length} personas,`
     + ` ${renders} renders (${WIDTHS[0]}–${WIDTHS[WIDTHS.length - 1]}px), profile menu open in each`
     + `\n  ${C.d}≡ drawer (phone width)  ▌ sidebar beside the page${C.x}\n`);
 await browser.close();

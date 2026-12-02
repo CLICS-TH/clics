@@ -26,7 +26,7 @@ const config = {
     'components/BiLabel.tsx',
     'components/RaterSpread.tsx',
     'app/manual/page.tsx',
-    'lib/manual-lang.ts',
+    'lib/i18n/lang.ts',
     'components/UsageMeter.tsx',
     'components/ConsistencyChip.tsx',
     'components/LocalAiCapacityCard.tsx',

@@ -28,12 +28,17 @@ import { PageIntro } from '@/components/PageIntro';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-// The dashboard's bilingual convention. `.bi-en` is a physician-ui class and does not exist
-// here — using it would render every English half at full weight, which is the density problem
-// BiLabel was introduced to remove.
-import { BiLabel } from '@/components/BiLabel';
 import { REPORT_REASON, REPORTED_REPLY_SIGNAL } from '@/lib/report-reasons';
+import { useT } from '@/lib/i18n/use-t';
+import { dateLocale } from '@/lib/i18n/format';
+import type { Msg } from '@/lib/i18n/types';
+import { oversight } from '@/lib/i18n/messages/oversight';
+import { shell } from '@/lib/i18n/messages/shell';
 import { AlertTriangle, ClipboardPaste, Repeat, Timer, Fingerprint, ShieldQuestion, Flag } from 'lucide-react';
+import { common } from '@/lib/i18n/messages/common';
+import { contentProps } from '@/lib/i18n/content';
+
+const m = oversight.integrity;
 
 type Severity = 'low' | 'medium' | 'high';
 type Flag = { signal: string; severity: Severity; evidence: Record<string, unknown>; created_at: string };
@@ -43,30 +48,22 @@ type Row = {
 };
 
 /*
- * One line per signal, in the physician's own language, saying what was MEASURED — never what it
+ * One line per signal (wording in oversight.integrity), saying what was MEASURED — never what it
  * means about the person. These mirror the comments in services/integrity.js; if a threshold there
  * changes, this copy has to change with it.
  */
-const SIGNAL: Record<string, { th: string; en: string; icon: typeof Repeat; note: string }> = {
-  F1_NEAR_DUPLICATE: { th: 'ข้อความซ้ำในเซสชันเดียว', en: 'Repeated turns in one session', icon: Repeat,
-    note: 'คนที่กำลังคิดเคสไม่ส่งย่อหน้าเดิมซ้ำ / A person exploring a case does not send the same paragraph twice.' },
-  F2_CROSS_SESSION_REUSE: { th: 'ข้อความซ้ำข้ามบทเรียนของตัวเอง', en: 'Reuse across their own episodes', icon: Repeat,
-    note: 'ทุกกรณีที่เคยพบมาจากเซสชันทดสอบของทีม อัตราจริงจึงยังไม่ทราบ / Every observed instance came from the team’s own test sessions, so the real rate is unknown.' },
-  F3_PASTE_BURST: { th: 'ข้อความยาวมาถึงเร็วเกินกว่าจะพิมพ์', en: 'A large turn arrived too fast to type', icon: ClipboardPaste,
-    note: 'การวาง case note จริงหน้าตาเหมือนกันทุกประการ — ดูตัวเลข genre ด้านล่าง / Pasting a real case note looks identical. Read the genre counters below.' },
-  F4_COMPOSITION_RATE: { th: 'อัตราการพิมพ์สูงเกินมนุษย์', en: 'Composition rate above human typing', icon: Timer,
-    note: 'ปิดไว้โดยค่าเริ่มต้น — ไม่ผ่าน calibration / Off by default: it did not survive calibration.' },
-  F5_LATENCY_UNIFORMITY: { th: 'จังหวะการส่งสม่ำเสมอเกินไป', en: 'Machine-regular rhythm', icon: Timer,
-    note: 'จังหวะของคนไม่สม่ำเสมอ ของลูปสม่ำเสมอ / A person’s rhythm is irregular; a loop’s is not.' },
-  F6_REGISTER_DISCONTINUITY: { th: 'สำนวนต่างจาก turn อื่นของตัวเอง', en: 'Writes unlike their own other turns', icon: Fingerprint,
-    note: 'เทียบกับตัวเองเท่านั้น ไม่ได้เทียบกับคนอื่น / Compared only against this physician’s own baseline, never against other people.' },
-  R1_RESCUE_REPLY_BREACH: { th: 'คำตอบ rescue ผิดข้อกำหนด', en: 'A rescue reply broke the protocol', icon: ShieldQuestion,
-    note: 'นี่คือ output ของระบบเรา ไม่ใช่ของแพทย์ / This flags OUR output, not the physician’s.' },
+const SIGNAL: Record<string, { label: Msg; icon: typeof Repeat; note: Msg }> = {
+  F1_NEAR_DUPLICATE: { label: m.f1, icon: Repeat, note: m.f1Note },
+  F2_CROSS_SESSION_REUSE: { label: m.f2, icon: Repeat, note: m.f2Note },
+  F3_PASTE_BURST: { label: m.f3, icon: ClipboardPaste, note: m.f3Note },
+  F4_COMPOSITION_RATE: { label: m.f4, icon: Timer, note: m.f4Note },
+  F5_LATENCY_UNIFORMITY: { label: m.f5, icon: Timer, note: m.f5Note },
+  F6_REGISTER_DISCONTINUITY: { label: m.f6, icon: Fingerprint, note: m.f6Note },
+  R1_RESCUE_REPLY_BREACH: { label: m.r1, icon: ShieldQuestion, note: m.r1Note },
   // Raised BY the physician (POST /ples/:id/messages/:messageId/report), not about them — the CREC082
   // Risk & Incident Plan's safety event log. Keep the key in step with REPORTED_REPLY_SIGNAL in
   // backend/src/services/integrity-scan.js (__tests__/backend-mirrors.test.ts reads it).
-  [REPORTED_REPLY_SIGNAL]: { th: 'แพทย์รายงานคำตอบของ AI', en: 'A physician reported an AI reply', icon: Flag,
-    note: 'แพทย์ระบุว่าคำตอบของ AI ผิดหรือไม่ปลอดภัย นี่คือ output ของระบบเรา ไม่ใช่ของแพทย์ และไม่มีผลต่อคะแนนหรือการสุ่มตรวจ / The physician said an AI reply was wrong or unsafe. This flags OUR output, not the physician, and does not affect their score or the audit sample.' },
+  [REPORTED_REPLY_SIGNAL]: { label: m.s1, icon: Flag, note: m.s1Note },
 };
 
 type ReplyReport = {
@@ -91,6 +88,7 @@ type ReplyReport = {
  * Card clips its overflow — without it the page does not scroll, it silently CUTS the evidence off.
  */
 function ReportEvidence({ e }: { e: Record<string, unknown> }) {
+  const { t, lang } = useT();
   const reports = (Array.isArray(e.reports) ? e.reports : []) as ReplyReport[];
   if (!reports.length) return null;
   return (
@@ -101,31 +99,31 @@ function ReportEvidence({ e }: { e: Record<string, unknown> }) {
         return (
           <li key={r.message_id ?? i} className="rounded-lg border border-border bg-muted/40 p-3">
             <p className="text-sm font-medium text-foreground">
-              {reason ? <BiLabel th={reason.th} en={reason.en} /> : (r.reason ?? '—')}
+              {reason ? t(reason) : r.reason ? <span {...contentProps(r.reason, lang)}>{r.reason}</span> : '—'}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-              {typeof r.turn === 'number' ? `คำตอบ AI ครั้งที่ ${r.turn} / AI reply #${r.turn}` : 'ไม่ทราบลำดับ / reply position unknown'}
-              {r.reported_at ? ` · ${new Date(r.reported_at).toLocaleString('th-TH')}` : ''}
+              {typeof r.turn === 'number' ? t(m.replyN, { n: r.turn }) : t(m.replyUnknown)}
+              {r.reported_at ? ` · ${new Date(r.reported_at).toLocaleString(dateLocale(lang))}` : ''}
             </p>
             {r.note ? (
-              <p className="mt-2 border-l-2 border-border pl-3 text-sm leading-relaxed whitespace-pre-wrap break-words text-foreground">
+              <p {...contentProps(r.note, lang)} className="mt-2 border-l-2 border-border pl-3 text-sm leading-relaxed whitespace-pre-wrap break-words text-foreground">
                 {r.note}
               </p>
             ) : null}
             <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
               <div className="flex min-w-0 gap-1.5">
                 <dt className="shrink-0 font-medium">
-                  <BiLabel th="ผู้ตอบ" en="answered by" />
+                  {t(m.answeredBy)}
                 </dt>
                 <dd className="min-w-0 font-mono break-all text-foreground">
                   {attributed
                     ? [r.provider, r.model, r.prompt_version].filter(Boolean).join(' · ')
-                    : 'ไม่ได้บันทึก / not recorded'}
+                    : t(m.notRecorded)}
                 </dd>
               </div>
               {r.message_id && (
                 <div className="flex min-w-0 gap-1.5">
-                  <dt className="shrink-0 font-medium">message_id</dt>
+                  <dt className="shrink-0 font-medium">{t(m.messageId)}</dt>
                   <dd className="min-w-0 font-mono break-all tabular-nums text-foreground">{r.message_id}</dd>
                 </div>
               )}
@@ -137,18 +135,18 @@ function ReportEvidence({ e }: { e: Record<string, unknown> }) {
   );
 }
 
-const SEV: Record<Severity, { cls: string; th: string; en: string }> = {
-  high: { cls: 'bg-destructive/10 text-danger', th: 'สูง', en: 'High' },
-  medium: { cls: 'bg-primary/12 text-coral-on-tint', th: 'กลาง', en: 'Medium' },
-  low: { cls: 'bg-muted text-muted-foreground', th: 'ต่ำ', en: 'Low' },
+const SEV: Record<Severity, { cls: string; label: Msg }> = {
+  high: { cls: 'bg-destructive/10 text-danger', label: m.sevHigh },
+  medium: { cls: 'bg-primary/12 text-coral-on-tint', label: m.sevMedium },
+  low: { cls: 'bg-muted text-muted-foreground', label: m.sevLow },
 };
 const RANK: Record<Severity, number> = { high: 3, medium: 2, low: 1 };
 
-const FILTERS: { key: string; th: string; en: string }[] = [
-  { key: '', th: 'ทั้งหมด', en: 'All' },
-  { key: 'high', th: 'สูง', en: 'High' },
-  { key: 'medium', th: 'กลาง', en: 'Medium' },
-  { key: 'low', th: 'ต่ำ', en: 'Low' },
+const FILTERS: { key: string; label: Msg }[] = [
+  { key: '', label: m.filterAll },
+  { key: 'high', label: m.sevHigh },
+  { key: 'medium', label: m.sevMedium },
+  { key: 'low', label: m.sevLow },
 ];
 
 /*
@@ -158,26 +156,26 @@ const FILTERS: { key: string; th: string; en: string }[] = [
  * `**bold**` or bulleted lists by accident, so it is the highest-precision number on this page.
  */
 function GenreCounters({ g }: { g: Record<string, number> }) {
+  const { t } = useT();
   const items = [
-    { k: 'clinical_density', th: 'ตัวเลข/หน่วย/ค่า lab', en: 'clinical data', v: g.clinical_density },
-    { k: 'discourse_density', th: 'คำเชื่อม/เรียงลำดับ/สรุป', en: 'discourse markers', v: g.discourse_density },
-    { k: 'markdown_marks', th: 'สัญลักษณ์ Markdown', en: 'Markdown marks', v: g.markdown_marks, raw: true },
+    { k: 'clinical_density', label: m.genreClinical, v: g.clinical_density },
+    { k: 'discourse_density', label: m.genreDiscourse, v: g.discourse_density },
+    { k: 'markdown_marks', label: m.genreMarkdown, v: g.markdown_marks, raw: true },
   ];
   return (
     <div className="mt-2 rounded-lg border border-border bg-muted/40 p-3">
       <p className="mb-2 text-sm text-muted-foreground">
-        <BiLabel th="ลักษณะของข้อความที่วาง — ตัวเลขดิบ ไม่ใช่ข้อสรุป"
-          en="The pasted turn’s shape. Raw counts, not a conclusion." />
+        {t(m.genreIntro)}
       </p>
       <dl className="grid gap-2 @min-[520px]:grid-cols-3">
         {items.map((it) => (
           <div key={it.k} className="rounded border border-border bg-background px-2.5 py-2">
             <dt className="text-xs leading-snug text-muted-foreground">
-              <BiLabel th={it.th} en={it.en} />
+              {t(it.label)}
             </dt>
             <dd className="mt-0.5 font-mono text-sm tabular-nums text-foreground">
               {typeof it.v === 'number' ? it.v : '—'}
-              {!it.raw && <span className="ml-1 text-xs text-muted-foreground">/100 ตัวอักษร</span>}
+              {!it.raw && <span className="ml-1 text-xs text-muted-foreground">{t(m.per100Chars)}</span>}
             </dd>
           </div>
         ))}
@@ -217,9 +215,10 @@ const isShiftList = (v: unknown): v is Shift[] =>
  * one is not.
  */
 function ShiftList({ v }: { v: Shift[] }) {
+  const { t } = useT();
   return (
     <div className="basis-full">
-      <p className="mb-0.5 text-xs font-medium text-muted-foreground">shifted_features</p>
+      <p className="mb-0.5 text-xs font-medium text-muted-foreground">{t(m.shiftedFeatures)}</p>
       <ul className="space-y-0.5">
         {v.map((s) => (
           <li key={s.feature} className="font-mono text-xs text-foreground">
@@ -261,6 +260,7 @@ function EvidenceRows({ e }: { e: Record<string, unknown> }) {
 }
 
 export default function IntegrityQueuePage() {
+  const { t, lang } = useT();
   const [severity, setSeverity] = useState('');
   const [rows, setRows] = useState<Row[] | null>(null);   // null = loading
   const [err, setErr] = useState(false);
@@ -284,33 +284,33 @@ export default function IntegrityQueuePage() {
   return (
     <div className="mx-auto max-w-4xl p-6 md:p-10">
       <PageIntro
-        eyebrow="Admin · Integrity"
-        title="สัญญาณความสุจริต"
-        subtitle="สัญญาณเชิงกำหนด (deterministic) ที่คำนวณจากข้อมูลที่มีอยู่แล้ว — ไม่มีโมเดลใดตัดสิน flag คือ “ควรมีคนอ่าน” ไม่ใช่ “คนนี้ทำผิด” / Deterministic signals over data we already store. No model judges anyone; a flag means a person should read the session."
+        eyebrow={t(m.eyebrow)}
+        title={t(m.title)}
+        subtitle={t(m.subtitle)}
       />
 
       <div className="mb-6 flex flex-wrap gap-2">
         {FILTERS.map((f) => (
           <Button key={f.key} size="sm" variant={severity === f.key ? 'default' : 'outline'}
             onClick={() => setSeverity(f.key)}>
-            <BiLabel th={f.th} en={f.en} />
+            {t(f.label)}
           </Button>
         ))}
       </div>
 
       {err && (
         <Card className="p-6 text-center">
-          <p className="text-sm text-danger">โหลดคิวไม่สำเร็จ / Could not load the queue.</p>
-          <Button className="mt-3" size="sm" variant="outline" onClick={reload}>ลองใหม่ / Retry</Button>
+          <p className="text-sm text-danger">{t(m.queueLoadFailed)}</p>
+          <Button className="mt-3" size="sm" variant="outline" onClick={reload}>{t(shell.ui.retry)}</Button>
         </Card>
       )}
 
-      {!err && rows === null && <p className="text-sm text-muted-foreground">กำลังโหลด… / Loading…</p>}
+      {!err && rows === null && <p className="text-sm text-muted-foreground">{t(common.ui.loading)}</p>}
 
       {!err && rows?.length === 0 && (
         <Card className="p-8 text-center">
           <p className="text-sm text-muted-foreground">
-            <BiLabel th="ไม่มีบทเรียนที่ถูกทำเครื่องหมายไว้" en="No sessions are flagged." />
+            {t(m.noneFlagged)}
           </p>
         </Card>
       )}
@@ -322,10 +322,10 @@ export default function IntegrityQueuePage() {
             <Card key={r.id} className="overflow-hidden p-4">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-sm text-foreground">{r.ple_code ?? r.id.slice(0, 8)}</span>
-                <Badge className={SEV[worst].cls}><BiLabel th={SEV[worst].th} en={SEV[worst].en} /></Badge>
-                {r.is_test && <Badge variant="outline">test</Badge>}
+                <Badge className={SEV[worst].cls}>{t(SEV[worst].label)}</Badge>
+                {r.is_test && <Badge variant="outline">{t(m.testBadge)}</Badge>}
                 <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-                  {r.turn_count ?? '—'} รอบ · {r.ended_at ? new Date(r.ended_at).toLocaleDateString('th-TH') : '—'}
+                  {t(m.turns, { n: r.turn_count ?? '—' })} · {r.ended_at ? new Date(r.ended_at).toLocaleDateString(dateLocale(lang)) : '—'}
                 </span>
               </div>
 
@@ -340,17 +340,16 @@ export default function IntegrityQueuePage() {
                         <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-medium text-foreground">
-                            {meta ? <BiLabel th={meta.th} en={meta.en} /> : f.signal}
+                            {meta ? t(meta.label) : f.signal}
                           </p>
-                          {meta?.note && <p className="mt-0.5 text-sm leading-relaxed text-muted-foreground">{meta.note}</p>}
+                          {meta && <p className="mt-0.5 text-sm leading-relaxed text-muted-foreground">{t(meta.note)}</p>}
                           {f.signal === REPORTED_REPLY_SIGNAL
                             ? <ReportEvidence e={f.evidence ?? {}} />
                             : <EvidenceRows e={f.evidence ?? {}} />}
                           {genre && <GenreCounters g={genre} />}
                         </div>
-                        {/* Thai-first, like every other severity on this page. The card-level
-                            badge above shows the WORST severity; this one is per-signal. */}
-                        <Badge className={`${SEV[f.severity].cls} shrink-0`}>{SEV[f.severity].th}</Badge>
+                        {/* The card-level badge above shows the WORST severity; this one is per-signal. */}
+                        <Badge className={`${SEV[f.severity].cls} shrink-0`}>{t(SEV[f.severity].label)}</Badge>
                       </div>
                     </div>
                   );
@@ -361,7 +360,7 @@ export default function IntegrityQueuePage() {
                   this queue routes work to a person, and the person's job is to read. */}
               <div className="mt-3 border-t border-border pt-3">
                 <Link href={`/admin/ples?id=${r.id}`} className="text-sm text-link underline underline-offset-2">
-                  <BiLabel th="อ่านบทสนทนา" en="Read the transcript" /> →
+                  {t(m.readTranscript)} →
                 </Link>
               </div>
             </Card>

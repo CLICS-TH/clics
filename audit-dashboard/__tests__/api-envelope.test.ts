@@ -18,7 +18,7 @@ describe('apiFetch httpStatus on error envelopes', () => {
   it('a non-JSON error page (proxy 502) still says which status it was', async () => {
     respond(502, async () => { throw new SyntaxError('Unexpected token <'); });
     const r = await apiFetch<{ error?: string; httpStatus?: number }>('/x');
-    expect(r.error).toMatch(/did not respond/);
+    expect(r.error).toBe('เซิร์ฟเวอร์ไม่ตอบสนอง กรุณาลองใหม่');
     expect(r.httpStatus).toBe(502);
     expect((r as { unreadableBody?: boolean }).unreadableBody).toBe(true);
   });

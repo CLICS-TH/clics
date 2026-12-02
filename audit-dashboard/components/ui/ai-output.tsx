@@ -1,8 +1,11 @@
+"use client"
+
 import * as React from "react"
 import { Bot } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { AI_LABEL } from "@/lib/ai-label"
+import { useT } from "@/lib/i18n/use-t"
 
 // "An AI wrote this." Slate-blue --ai-* surface, an explicit text label (colour alone is never the
 // only signal) and a labelled group so a screen reader hears the source before the content.
@@ -13,7 +16,7 @@ import { AI_LABEL } from "@/lib/ai-label"
 // DISPLAY ONLY. Whether an AI score or reply may be shown at all is enforced by the server (blind
 // scoring, the calibration reveal lock); this component never decides that.
 function AiOutput({
-  label = AI_LABEL.chip,
+  label,
   variant = "block",
   className,
   children,
@@ -26,6 +29,7 @@ function AiOutput({
   children: React.ReactNode
 }) {
   const labelId = React.useId()
+  const { t } = useT()
   return (
     <div
       data-slot="ai-output"
@@ -41,7 +45,7 @@ function AiOutput({
     >
       <p id={labelId} className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold">
         <Bot className="size-3.5 shrink-0" aria-hidden="true" />
-        {label}
+        {label ?? t(AI_LABEL.chip)}
       </p>
       {children}
     </div>

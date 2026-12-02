@@ -15,9 +15,9 @@
   <!-- These two scripts must survive whatever / renders: deployed dashboards sign out via /?logout=1,
        and Supabase returns OAuth to its Site URL (this root) when the redirect is not allow-listed.
        See docs/adr/0003-portal-root-keeps-auth-rescue.md. -->
-  <script>(function(){try{if(location.search.indexOf('logout=1')!==-1){var t=localStorage.getItem('clics_theme'),v=localStorage.getItem('clics_view');localStorage.clear();sessionStorage.clear();if(t)localStorage.setItem('clics_theme',t);if(v)localStorage.setItem('clics_view',v);document.documentElement.setAttribute('data-forwarding','');location.replace('/login');}}catch(e){}})();</script>
+  <script>(function(){try{if(location.search.indexOf('logout=1')!==-1){var t=localStorage.getItem('clics_theme'),v=localStorage.getItem('clics_view'),l=localStorage.getItem('clics_lang'),m=localStorage.getItem('clics_manual_lang');localStorage.clear();sessionStorage.clear();if(t)localStorage.setItem('clics_theme',t);if(v)localStorage.setItem('clics_view',v);if(l)localStorage.setItem('clics_lang',l);if(m)localStorage.setItem('clics_manual_lang',m);document.documentElement.setAttribute('data-forwarding','');location.replace('/login');}}catch(e){}})();</script>
   <script>(function(){try{var h=location.hash,s=location.search;if(h.indexOf('access_token')!==-1||h.indexOf('error_description')!==-1||s.indexOf('code=')!==-1){document.documentElement.setAttribute('data-forwarding','');location.replace('/auth/callback'+s+h);}}catch(e){}})();</script>
-  <script>(function(){try{var l=localStorage.getItem('clics_manual_lang');if(l==='en')document.documentElement.setAttribute('data-manual-lang','en');}catch(e){}})();</script>
+  <script>(function(){try{var l=localStorage.getItem('clics_lang')||localStorage.getItem('clics_manual_lang');if(l==='en')document.documentElement.setAttribute('data-manual-lang','en');}catch(e){}})();</script>
   <script src="/js/config.js"></script>
   <script src="/js/forward.js"></script>
   <link rel="stylesheet" href="/css/fonts.css" />

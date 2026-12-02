@@ -20,7 +20,8 @@ holds the behaviour.
   served from `physician-ui/public` with a stub API, and the audit-dashboard, a production build served on
   :3002 with a stored session and a stub API (`scripts/conventions/lib/dashboard.mjs`), in the bundled
   Chromium, headless. A check calls the floor assertions (`scripts/conventions/lib/floors.mjs`) on every
-  control it names.
+  control it names. The dashboard's language rows read every route with no data and with the populated
+  bodies of `scripts/conventions/fixtures/dashboard.mjs`, whose stored values are Thai, at 1280px and 320px.
 - To change a row, change the check in the same PR.
 
 ### Which conventions count
@@ -78,9 +79,9 @@ their evidence is help pages only.
 | `auditor-discussion/enter-rule` | Desktop Enter sends, Shift+Enter adds a line, phone Enter adds a line, and a visible Send button sends | follow | One Enter rule across both apps | Auditor AI discussion | Unconfirmed: Gemini live only (checked 2026-12-01). The discussion takes the Portal chat's behaviour on master | active |
 | `auditor-discussion/reply-copy` | Each AI reply has a Copy action | follow | Matches the Portal chat | Auditor AI discussion | Unconfirmed: Gemini live; O3 app only (checked 2026-12-01). The discussion takes the Portal chat's Copy, which exists on master | active |
 | `auditor-discussion/thinking-indicator` | A thinking indicator shows from send until the reply arrives | follow | The auditor sees at once that the question was received | Auditor AI discussion | Unconfirmed: O4 only; C8 is a thinking summary, not a wait indicator (checked 2026-12-01). The discussion takes the Portal chat's behaviour | active |
-| `dashboard-language/one-language` | Each dashboard page shows one interface language at a time | follow | Reads like the Portal | audit-dashboard, every route | Confirmed 2/3: O6, C2 (checked 2026-12-01) | pending #551 |
-| `dashboard-language/shared-choice` | The dashboard reads and writes the same stored language choice as the Portal | follow | Staff choose once across both apps | audit-dashboard, every route | Confirmed 2/3 for a stored setting: O6, C2; sharing it across the two apps is the spec's own decision (#545) (checked 2026-12-01) | pending #551 |
-| `dashboard-language/html-lang` | The page's `lang` attribute follows the chosen language | follow | Screen readers and line breaking use the right language | audit-dashboard, every route | WCAG 2.2 SC 3.1.1, W2 (checked 2026-12-01); not a product convention | pending #551 |
+| `dashboard-language/one-language` | Each dashboard page shows one interface language at a time | follow | Reads like the Portal | audit-dashboard, every route | Confirmed 2/3: O6, C2 (checked 2026-12-01) | active |
+| `dashboard-language/shared-choice` | The dashboard reads and writes the same stored language choice as the Portal | follow | Staff choose once across both apps | audit-dashboard, every route | Confirmed 2/3 for a stored setting: O6, C2; sharing it across the two apps is the spec's own decision (#545) (checked 2026-12-01) | active |
+| `dashboard-language/html-lang` | The page's `lang` attribute follows the chosen language | follow | Screen readers and line breaking use the right language | audit-dashboard, every route | WCAG 2.2 SC 3.1.1, W2 (checked 2026-12-01); not a product convention | active |
 
 ## Sources
 

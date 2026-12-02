@@ -5,7 +5,7 @@
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { DomainScorer, ANCHOR_CLARITY } from '@/components/DomainScorer';
-import { PIS7_RUBRIC, PIS7_EVIDENCE_NOTE } from '@/lib/pis7-rubric';
+import { PIS7_RUBRIC, PIS7_EVIDENCE_NOTE, PIS7_PRINCIPLE, PIS7_SCALE } from '@/lib/pis7-rubric';
 import { WEIGHTS } from '@/lib/labels';
 
 const NONE: Record<string, number | null> = Object.fromEntries(
@@ -77,7 +77,7 @@ describe('DomainScorer', () => {
 // refined AFTER the primary analysis, so a judgement not captured while it is being made is gone.
 describe('DomainScorer — anchor clarity', () => {
   const anchorGroups = () =>
-    screen.getAllByRole('radiogroup').filter((g) => /anchor clarity/i.test(g.getAttribute('aria-label') ?? ''));
+    screen.getAllByRole('radiogroup').filter((g) => /ความชัดเจนของ anchor|anchor clarity/i.test(g.getAttribute('aria-label') ?? ''));
 
   it('offers the three choices per domain when the handler is supplied', () => {
     render(<DomainScorer scores={NONE} onChange={() => {}} anchors={{}} onAnchorChange={() => {}} />);
@@ -159,7 +159,7 @@ describe('DomainScorer — keyboard', () => {
   it('the anchor group is operable the same way', () => {
     const onAnchorChange = jest.fn();
     render(<DomainScorer scores={NONE} onChange={() => {}} anchors={{ d1_anchor: 'clear' }} onAnchorChange={onAnchorChange} />);
-    const g = screen.getAllByRole('radiogroup').filter((x) => /anchor clarity/i.test(x.getAttribute('aria-label') ?? ''))[0];
+    const g = screen.getAllByRole('radiogroup').filter((x) => /ความชัดเจนของ anchor|anchor clarity/i.test(x.getAttribute('aria-label') ?? ''))[0];
     fireEvent.keyDown(g, { key: 'ArrowRight' });
     expect(onAnchorChange).toHaveBeenCalledWith('d1_anchor', 'moderate');
   });
@@ -183,6 +183,55 @@ describe('DomainScorer — keyboard', () => {
   });
 });
 
+// One language at a time. The rubric keeps its own wording in each language (lib/pis7-rubric.ts); `criterion`,
+// `floor` and the evidence note exist in English only and are shown as they are in both modes.
+describe('DomainScorer — language', () => {
+  const d1 = PIS7_RUBRIC[0];
+  const THAI = /[\u0E00-\u0E7F]/;
+
+  it('Thai mode shows the Thai rubric: principle, domain name, scale and anchors, with no English twin', () => {
+    const { container } = render(<DomainScorer scores={{ ...NONE, d1: 2 }} onChange={() => {}} anchors={{}} onAnchorChange={() => {}} />);
+    const text = container.textContent ?? '';
+    expect(text).toContain(PIS7_PRINCIPLE.th);
+    expect(text).not.toContain(PIS7_PRINCIPLE.en);
+    expect(text).toContain(d1.th);
+    expect(text).not.toContain(d1.en);
+    for (const a of d1.anchors.th) expect(text).toContain(a);
+    for (const a of d1.anchors.en) expect(text).not.toContain(a);
+    expect(text).toContain(`2 · ${PIS7_SCALE[2].shortTh} — ${PIS7_SCALE[2].th}`);
+    expect(text).not.toContain(PIS7_SCALE[2].en);
+    expect(screen.getByRole('radiogroup', { name: `${d1.th} (0–5)` })).toBeInTheDocument();
+    expect(screen.getAllByRole('radio', { name: `0 — ${PIS7_SCALE[0].th}` })).toHaveLength(PIS7_RUBRIC.length);
+    expect(screen.getAllByRole('radio', { name: new RegExp(`^${d1.th} anchor `) }).map((b) => b.textContent)).toEqual(['ชัด', 'ปานกลาง', 'ยาก/ก้ำกึ่ง']);
+    // One-language lines stay as written.
+    expect(text).toContain(d1.criterion);
+    expect(text).toContain(d1.floor);
+  });
+
+  it('English mode shows the English rubric and no Thai at all', () => {
+    document.documentElement.setAttribute('lang', 'en');
+    try {
+      const { container } = render(<DomainScorer scores={{ ...NONE, d1: 5 }} onChange={() => {}} anchors={{}} onAnchorChange={() => {}} />);
+      const text = container.textContent ?? '';
+      expect(text).toContain(PIS7_PRINCIPLE.en);
+      expect(text).toContain(d1.en);
+      for (const a of d1.anchors.en) expect(text).toContain(a);
+      expect(text).toContain(`5 · ${PIS7_SCALE[5].shortEn} — ${PIS7_SCALE[5].en}`);
+      expect(text).toContain(d1.criterion);
+      expect(text).toContain(d1.floor);
+      expect(text).toContain(PIS7_EVIDENCE_NOTE);
+      expect(text).toContain('Not scored');
+      expect(text).toContain('A comment is expected at this level.');
+      expect(text).not.toMatch(THAI);
+      expect(screen.getByRole('radiogroup', { name: `${d1.en} (0–5)` })).toBeInTheDocument();
+      expect(screen.getByRole('radiogroup', { name: `Anchor clarity for ${d1.en}` })).toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: `${d1.en} anchor Ambiguous` })).toHaveTextContent(/^Ambiguous$/);
+      for (const el of container.querySelectorAll('[aria-label]')) expect(el.getAttribute('aria-label')).not.toMatch(THAI);
+    } finally {
+      document.documentElement.removeAttribute('lang');
+    }
+  });
+});
 
 describe('ANCHOR_CLARITY', () => {
   it('offers exactly the three values the API and the CHECK constraint accept', () => {

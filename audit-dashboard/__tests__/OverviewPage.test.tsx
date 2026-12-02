@@ -32,6 +32,7 @@ function wire(usage: unknown) {
 beforeEach(() => {
   mockApiFetch.mockReset();
   mockRouter.push.mockReset();
+  document.documentElement.lang = 'th';
   localStorage.setItem('clics_user', JSON.stringify({ id: 'u1', role: 'superadmin', email: 's@x', full_name_th: 'ท', full_name_en: 'T' }));
 });
 
@@ -43,7 +44,7 @@ describe('overview — read only', () => {
     expect(screen.queryAllByRole('switch')).toHaveLength(0);
     expect(screen.queryAllByRole('radiogroup')).toHaveLength(0);
     expect(screen.queryByRole('button', { name: /Download|Export/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Open Settings/ })).toHaveAttribute('href', '/admin/settings');
+    expect(screen.getByRole('link', { name: 'ตั้งค่าความจุ AI →' })).toHaveAttribute('href', '/admin/settings');
     expect(mockApiFetch.mock.calls.some(([, init]) => init?.method)).toBe(false);
   });
 
@@ -52,13 +53,35 @@ describe('overview — read only', () => {
     wire(() => (fail ? { error: 'Supabase unreachable' } : { api_budget_pool_usd: 10, total_used_usd: 1 }));
     render(<OverviewPage />);
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('โหลดงบประมาณไม่สำเร็จ / Could not load the budget.');
+    expect(alert).toHaveTextContent('โหลดงบประมาณไม่สำเร็จ');
+    expect(alert).not.toHaveTextContent('Could not load the budget.');
     expect(alert).toHaveTextContent('Supabase unreachable');
     expect(screen.queryByText('$0.00')).not.toBeInTheDocument();
     fail = false;
-    fireEvent.click(screen.getByRole('button', { name: 'ลองใหม่ / Retry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'ลองใหม่' }));
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
     expect(screen.getByText('$1.00')).toBeInTheDocument();
+  });
+
+  it('reads in English alone when the language is English, with stored names marked as content', async () => {
+    document.documentElement.lang = 'en';
+    mockApiFetch.mockImplementation((path: string) => {
+      if (path === '/admin/usage-settings') return Promise.resolve({ error: 'Supabase unreachable' });
+      if (path === '/admin/icc') return Promise.resolve({ overall: null, per_domain: {}, per_council: {}, n: 0 });
+      if (path === '/admin/stats') return Promise.resolve({});
+      if (path === '/admin/councils') return Promise.resolve([{ id: 'c1', code: 'TMC', name_th: 'แพทยสภา', name_en: 'Medical Council' }]);
+      return Promise.resolve([]);
+    });
+    const { container } = render(<OverviewPage />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the budget.');
+    expect(screen.getByRole('link', { name: 'Open Settings →' })).toHaveAttribute('href', '/admin/settings');
+    expect(screen.getByText('Physicians 0 · Auditors 0 · Admins 0')).toBeInTheDocument();
+    const council = screen.getByText('Medical Council');
+    expect(council).toHaveAttribute('data-content');
+    expect(screen.getByText('T')).toHaveAttribute('data-content');
+    // Thai appears only inside stored content.
+    container.querySelectorAll('[data-content]').forEach((el) => el.remove());
+    expect(container.textContent).not.toMatch(/[\u0e00-\u0e7f]/);
   });
 
   it('sends anyone but a superadmin to /home', () => {

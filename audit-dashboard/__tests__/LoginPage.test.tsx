@@ -78,7 +78,7 @@ it('a rejected session is cleared and links back to the Portal sign-in', async (
   localStorage.setItem('clics_token', 'bad');
   mockApiFetch.mockResolvedValue({ error: 'Account pending' });
   render(<LoginPage />);
-  const back = await screen.findByRole('link', { name: /Back to the sign-in portal/ });
+  const back = await screen.findByRole('link', { name: /กลับไปหน้าเข้าสู่ระบบ/ });
   expect(back).toHaveAttribute('href', '/login');
   expect(localStorage.getItem('clics_token')).toBeNull();
   expect(replace).not.toHaveBeenCalled();
@@ -109,5 +109,5 @@ it('re-syncing the search params does not bounce a signing-in user to the Portal
   const { rerender } = render(<LoginPage />);
   rerender(<LoginPage />);
   expect(replace).not.toHaveBeenCalled();
-  expect(screen.getByText(/Signing you in/)).toBeInTheDocument();
+  expect(screen.getByText(/กำลังเข้าสู่ระบบ/)).toBeInTheDocument();
 });

@@ -1,6 +1,7 @@
 // AuditorChatBox: IME-safe Enter, scroll that respects reduced motion and a reader who scrolled up,
 // and a discuss call that has a generous timeout and never re-sends on its own.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import '@testing-library/jest-dom';
 
 const mockApi = jest.fn();
 jest.mock('@/lib/api', () => ({ apiFetch: (...a: unknown[]) => mockApi(...a), REQUEST_TIMEOUT_CODE: 'timeout' }));
@@ -80,7 +81,7 @@ describe('Enter rule: desktop vs coarse pointer', () => {
     type('ทำไม');
     await act(async () => { fireEvent.keyDown(box(), { key: 'Enter' }); });
     expect(discussCalls()).toHaveLength(0);
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Send/ })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ส่ง' })); });
     expect(discussCalls()).toHaveLength(1);
   });
 });
@@ -89,7 +90,7 @@ describe('the request is unchanged', () => {
   it('POSTs exactly {message} to /discuss, whatever the surface', async () => {
     await renderBox();
     type('  ทำไม AI ให้คะแนนสูง  ');
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ส่ง / Send' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ส่ง' })); });
     const [path, opts] = discussCalls()[0];
     expect(path).toBe('/auditor/ples/p1/discuss');
     expect(opts.method).toBe('POST');
@@ -99,7 +100,7 @@ describe('the request is unchanged', () => {
 
   it('Send is visible with an accessible name, and disabled while the box is empty', async () => {
     await renderBox();
-    const send = screen.getByRole('button', { name: 'ส่ง / Send' });
+    const send = screen.getByRole('button', { name: 'ส่ง' });
     expect(send).toBeDisabled();
     type('q');
     expect(send).toBeEnabled();
@@ -121,7 +122,7 @@ describe('thinking indicator', () => {
     expect(document.querySelector('[data-thinking]')).not.toBeNull();
     expect(live()).toHaveLength(1);
     expect(live()[0]).toBe(region);                       // the same node, not a fresh region per render
-    expect(region).toHaveTextContent('กำลังคิด… / Thinking…');
+    expect(region).toHaveTextContent(/^กำลังคิด…$/);
     await act(async () => { release({ content: 'คำตอบ' }); });
     expect(document.querySelector('[data-thinking]')).toBeNull();
     expect(region).toHaveTextContent('');
@@ -152,7 +153,7 @@ describe('Copy under each AI reply', () => {
     mockApi.mockImplementation((path: string) => Promise.resolve(/\/discussion$/.test(path) ? [{ role: 'assistant', content: 'a' }] : {}));
     await renderBox();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /คัดลอก/ })); });
-    expect(screen.getByRole('button', { name: /คัดลอก/ })).toHaveTextContent('Copy failed');
+    expect(screen.getByRole('button', { name: /คัดลอก/ })).toHaveTextContent('คัดลอกไม่สำเร็จ');
   });
 
   describe('the notice lasts two seconds and is announced', () => {
@@ -167,18 +168,18 @@ describe('Copy under each AI reply', () => {
     it('Copied returns to Copy after 2s', async () => {
       await renderBox();
       await click();
-      expect(copyBtn()).toHaveTextContent('Copied');
+      expect(copyBtn()).toHaveTextContent('คัดลอกแล้ว');
       advance(2000);
-      expect(copyBtn()).toHaveTextContent(/^คัดลอกCopy$/);
+      expect(copyBtn()).toHaveTextContent(/^คัดลอก$/);
     });
 
     it('Copy failed returns to Copy after 2s too', async () => {
       writeText.mockRejectedValue(new Error('denied'));
       await renderBox();
       await click();
-      expect(copyBtn()).toHaveTextContent('Copy failed');
+      expect(copyBtn()).toHaveTextContent('คัดลอกไม่สำเร็จ');
       advance(2000);
-      expect(copyBtn()).toHaveTextContent(/^คัดลอกCopy$/);
+      expect(copyBtn()).toHaveTextContent(/^คัดลอก$/);
     });
 
     it('a second click restarts the 2s, so the first click\'s timer cannot cut it short', async () => {
@@ -187,9 +188,9 @@ describe('Copy under each AI reply', () => {
       advance(1500);
       await click();
       advance(1000);
-      expect(copyBtn()).toHaveTextContent('Copied');
+      expect(copyBtn()).toHaveTextContent('คัดลอกแล้ว');
       advance(1000);
-      expect(copyBtn()).toHaveTextContent(/^คัดลอกCopy$/);
+      expect(copyBtn()).toHaveTextContent(/^คัดลอก$/);
     });
 
     // React keeps timers of its own, so the count is not the signal: the reset timer itself must be cleared.
@@ -214,13 +215,13 @@ describe('Copy under each AI reply', () => {
       expect(status).toHaveTextContent('');
       expect(copyBtn().contains(status)).toBe(false);
       await click();
-      expect(status).toHaveTextContent('Copied');
-      expect(screen.getByRole('button', { name: /คัดลอกแล้ว/ })).not.toHaveAccessibleName(/คัดลอกแล้ว \/ Copied/);
+      expect(status).toHaveTextContent(/^คัดลอกแล้ว$/);
+      expect(screen.getByRole('button', { name: /คัดลอกแล้ว/ })).toHaveAccessibleName('คัดลอกแล้ว');
       advance(2000);
       expect(status).toHaveTextContent('');
       writeText.mockRejectedValue(new Error('denied'));
       await click();
-      expect(status).toHaveTextContent('Copy failed');
+      expect(status).toHaveTextContent(/^คัดลอกไม่สำเร็จ$/);
     });
   });
 });
@@ -332,15 +333,15 @@ describe('loading the earlier discussion', () => {
     mockApi.mockImplementation((path: string) =>
       Promise.resolve(/\/discussion$/.test(path) ? { error: 'boom' } : { content: 'x' }));
     await renderBox();
-    expect(screen.getByRole('alert')).toHaveTextContent('Could not load the earlier discussion');
-    expect(screen.queryByText(/Ask e\.g\./)).toBeNull();           // the empty-state hint is NOT shown
+    expect(screen.getByRole('alert')).toHaveTextContent(/^โหลดการสนทนาก่อนหน้าไม่สำเร็จ/);
+    expect(screen.queryByText(/ถามได้ เช่น/)).toBeNull();           // the empty-state hint is NOT shown
   });
 
   it('a rejected load is an error too', async () => {
     mockApi.mockImplementation((path: string) =>
       /\/discussion$/.test(path) ? Promise.reject(new Error('x')) : Promise.resolve({ content: 'x' }));
     await renderBox();
-    expect(screen.getByRole('alert')).toHaveTextContent('Could not load the earlier discussion');
+    expect(screen.getByRole('alert')).toHaveTextContent(/^โหลดการสนทนาก่อนหน้าไม่สำเร็จ/);
   });
 
   it('Retry reloads, and a successful reload shows the history', async () => {
@@ -360,7 +361,7 @@ describe('loading the earlier discussion', () => {
   it('an empty history shows the empty hint, not an error', async () => {
     await renderBox();
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByText(/Ask e\.g\./)).toBeInTheDocument();
+    expect(screen.getByText(/^ถามได้ เช่น/)).toBeInTheDocument();
   });
 });
 
@@ -382,12 +383,12 @@ describe('discuss timeout', () => {
     await act(async () => { fireEvent.keyDown(box(), { key: 'Enter' }); });
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('อาจถูกบันทึกไว้แล้ว');
-    expect(alert).toHaveTextContent(/reload the page/i);
+    expect(alert).not.toHaveTextContent(/reload the page/i);   // one language at a time
     expect(box().value).toBe('คำถามของฉัน');          // nothing lost
     expect(discussCalls()).toHaveLength(1);           // and nothing re-sent on its own
     await new Promise((r) => setTimeout(r, 50));
     expect(discussCalls()).toHaveLength(1);
-    expect(screen.queryByText('กำลังคิด… / Thinking…')).toBeNull();   // not stuck "sending"
+    expect(screen.queryByText(/กำลังคิด/)).toBeNull();   // not stuck "sending"
   });
 
   it('other failures keep the plain retry message; budget keeps its own', async () => {
@@ -396,11 +397,11 @@ describe('discuss timeout', () => {
     await renderBox();
     type('q');
     await act(async () => { fireEvent.keyDown(box(), { key: 'Enter' }); });
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not send');
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^ส่งไม่สำเร็จ กรุณาลองใหม่$/);
     mockApi.mockImplementation((path: string) =>
       Promise.resolve(/\/discussion$/.test(path) ? [] : { error: 'x', code: 'budget_exceeded' }));
     await act(async () => { fireEvent.keyDown(box(), { key: 'Enter' }); });
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('AI allowance used up'));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/^ใช้โควตา AI ครบแล้ว/));
   });
 
   it('a thrown request is reported as a plain send failure', async () => {
@@ -409,6 +410,46 @@ describe('discuss timeout', () => {
     await renderBox();
     type('q');
     await act(async () => { fireEvent.keyDown(box(), { key: 'Enter' }); });
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not send');
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^ส่งไม่สำเร็จ กรุณาลองใหม่$/);
+  });
+});
+
+// One language at a time: the same box read in English holds no Thai outside the stored messages, and an
+// error raised before the reader switches language follows the switch.
+describe('English mode', () => {
+  const THAI = /[\u0E00-\u0E7F]/;
+  beforeEach(() => document.documentElement.setAttribute('lang', 'en'));
+  afterEach(() => document.documentElement.removeAttribute('lang'));
+
+  it('names every control in English and marks the stored messages as content', async () => {
+    mockApi.mockImplementation((path: string) => Promise.resolve(/\/discussion$/.test(path)
+      ? [{ role: 'auditor', content: 'คำถาม' }, { role: 'assistant', content: 'คำตอบ' }]
+      : { error: 'x', code: 'timeout' }));
+    await renderBox();
+    const en = screen.getByLabelText('Your question for the AI') as HTMLTextAreaElement;
+    expect(en).toHaveAttribute('placeholder', 'Type your question…');
+    expect(screen.getByRole('heading', { name: 'Discuss this evaluation with AI' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument();
+    expect(screen.getByText('คำถาม')).toHaveAttribute('data-content');
+    fireEvent.change(en, { target: { value: 'q' } });
+    await act(async () => { fireEvent.keyDown(en, { key: 'Enter' }); });
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/^This is taking too long\./);
+    expect(alert).not.toHaveTextContent(THAI);
+    await act(async () => { document.documentElement.setAttribute('lang', 'th'); });
+    expect(screen.getByRole('alert')).toHaveTextContent(/^ใช้เวลานานเกินไป/);
+  });
+
+  it('the empty hint and the thinking indicator are English', async () => {
+    mockApi.mockImplementation((path: string) =>
+      /\/discussion$/.test(path) ? Promise.resolve([]) : new Promise(() => {}));
+    await renderBox();
+    expect(screen.getByText(/^Ask e\.g\./)).not.toHaveTextContent(THAI);
+    const en = screen.getByLabelText('Your question for the AI');
+    fireEvent.change(en, { target: { value: 'q' } });
+    await act(async () => { fireEvent.keyDown(en, { key: 'Enter' }); });
+    expect(document.querySelector('[data-thinking]')).toHaveTextContent(/^Thinking…$/);
+    expect(document.querySelector('[data-discussion-live]')).toHaveTextContent(/^Thinking…$/);
   });
 });

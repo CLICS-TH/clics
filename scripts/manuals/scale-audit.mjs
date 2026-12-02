@@ -152,7 +152,7 @@ async function run(browser, label, url, langs) {
   for (const lang of langs) {
     for (const w of WIDTHS) {
       const ctx = await browser.newContext({ viewport: { width: w, height: 900 } });
-      if (lang === 'en') await ctx.addInitScript(() => localStorage.setItem('clics_manual_lang', 'en'));
+      if (lang === 'en') await ctx.addInitScript(() => localStorage.setItem('clics_lang', 'en'));
       const pg = await ctx.newPage();
       try {
         await pg.goto(url, { waitUntil: 'networkidle', timeout: 45000 });
@@ -161,7 +161,12 @@ async function run(browser, label, url, langs) {
         // The English half of the matrix is only worth anything if English actually rendered.
         // Without this the run measures Thai twice and reports twice the coverage it has.
         if (lang === 'en') {
-          const isEn = await pg.evaluate(() => document.documentElement.dataset.manualLang === 'en');
+          // The Portal manual marks its language on <html data-manual-lang>; the dashboard's is <html lang>,
+          // shown once the page has been redrawn in English (data-lang-pending lifted).
+          const isEn = await pg.evaluate((dash) => {
+            const h = document.documentElement;
+            return dash ? h.lang === 'en' && !h.hasAttribute('data-lang-pending') : h.dataset.manualLang === 'en';
+          }, label === 'dashboard');
           if (!isEn) {
             findings.push({ kind: 'COVERAGE', label, lang, w, role: '-',
               detail: 'the English pass did not switch language — half the matrix would be Thai measured twice' });
