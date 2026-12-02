@@ -70,7 +70,7 @@ for (let i = 0; i < N; i++) {
     ...(physician ? { client_turn_id: 'k' + i } : {}),
   });
 }
-const ple = { id: 'smoke', status: 'active', title: 'Scroll guard', turn_count: N / 2, token_count: 0, messages,
+const ple = { id: 'smoke', status: 'active', title: 'Scroll guard', chief_complaint: 'ผู้ป่วยชาย 60 ปี ไข้สูงและสับสนมา 2 วัน', turn_count: N / 2, token_count: 0, messages,
   transcript: { used: 1, limit: 100, pct: 1, warn: false } };
 
 const fails = [];

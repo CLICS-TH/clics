@@ -23,9 +23,11 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { join, extname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
-const PORTAL = '/Users/napat/Desktop/CLICS/physician-ui/public';
+// This checkout's Portal, not a fixed path: a worktree must serve its own pages.
+const PORTAL = fileURLToPath(new URL('../../physician-ui/public', import.meta.url));
 const MIME = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const DASH = process.env.DASH_URL;
 const out = [];
@@ -53,7 +55,7 @@ const b = await chromium.launch();
   const visible = await pg.locator('section.guide-section:visible').count();
   ok('only one language visible at a time', visible === 9, `${visible} visible`);
   const navText = await pg.locator('#navLinks').innerText();
-  ok('signed-out nav swaps to Sign in (no Logout)', /Sign in/.test(navText) && !/Logout/.test(navText),
+  ok('signed-out nav offers Sign in (no Logout)', /Sign in/.test(navText) && !/Logout/.test(navText),
     navText.replace(/\n/g, ' '));
   // toggle
   await pg.locator('.lang-switch [data-set-lang="en"]').click();
@@ -87,21 +89,21 @@ const b = await chromium.launch();
   await ctx.close();
 }
 
-// ---- portal, signed IN (nav link present on the other pages) -----------------------------------
+// ---- portal, signed IN (the sidebar shell replaces the public bar and links the manual) ---------
 {
   const ctx = await b.newContext();
   await ctx.addInitScript(() => { localStorage.setItem('clics_token', 'x'); localStorage.setItem('clics_user', '{"role":"physician"}'); });
   const pg = await ctx.newPage();
   for (const page of ['dashboard', 'identity', 'payment', 'acceptability', 'ple-reflect']) {
     await pg.goto(`${base}/${page}`, { waitUntil: 'domcontentloaded' });
-    const href = await pg.locator('nav a[href="/manual"]').count();
-    ok(`nav link on /${page}`, href === 1, `${href} link(s)`);
+    const href = await pg.locator('#shellSidebar a[href="/manual"]').count();
+    ok(`sidebar link on /${page}`, href === 1, `${href} link(s)`);
   }
   await pg.goto(`${base}/manual`, { waitUntil: 'networkidle' });
-  const navText = await pg.locator('#navLinks').innerText();
-  ok('signed-in nav keeps the full row + Logout', /Logout/.test(navText) && /Manual/.test(navText));
+  ok('signed-in manual shows the sidebar shell, not the public bar',
+    await pg.locator('#shellSidebar #logoutBtn').count() === 1 && await pg.locator('body > nav').count() === 0);
   ok('current page marked for assistive tech',
-    await pg.locator('nav a[aria-current="page"][href="/manual"]').count() === 1);
+    await pg.locator('#shellSidebar a[aria-current="page"][href="/manual"]').count() === 1);
   await ctx.close();
 }
 

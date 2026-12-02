@@ -40,18 +40,18 @@ const LANG_BOOT = `<script>(function(){try{var l=localStorage.getItem('clics_man
 
 const FONTS = `<link rel="stylesheet" href="/css/fonts.css" />`;
 
-// The five-item portal nav, byte-identical to dashboard.html:19-24 plus the manual itself.
+// The manual is the one Portal page a signed-out person can read, so it carries the public bar: the brand and
+// the way to sign in. A signed-in reader gets the sidebar shell instead (js/shell.js removes this bar, and
+// css/shell.css hides it before that).
 const NAV = `<nav>
     <span class="brand">CLICS</span>
-    <div id="navLinks">
-      <a href="/dashboard">หน้าหลัก<span class="bi-en">Home</span></a>
-      <a href="/lpdp">ความก้าวหน้า<span class="bi-en">Progress</span></a>
-      <a href="/identity">ยืนยันตัวตน<span class="bi-en">Identity</span></a>
-      <a href="/payment">การรับเงิน<span class="bi-en">Payments</span></a>
-      <a href="/manual" aria-current="page">คู่มือ<span class="bi-en">Manual</span></a>
-      <a href="#" id="logoutBtn">ออกจากระบบ<span class="bi-en">Logout</span></a>
-    </div>
+    <div id="navLinks"><a href="/login">เข้าสู่ระบบ<span class="bi-en">Sign in</span></a></div>
   </nav>`;
+
+// Copied verbatim from physician-ui/public/dashboard.html: the sidebar shell's pre-paint snippet and stylesheet.
+const SHELL_HEAD = `<!-- Sidebar shell: reserves the sidebar's space before first paint (css/shell.css reads data-shell). -->
+  <script>(function(){try{if(localStorage.getItem('clics_token'))document.documentElement.setAttribute('data-shell',localStorage.getItem('clics_sidebar_collapsed')==='1'?'collapsed':'open');}catch(e){}})();</script>
+  <link rel="stylesheet" href="/css/shell.css" />`;
 
 // Geometry-only, from the canonical mark at physician-ui/public/login.html:74-79. No <text>, so it
 // survives a fonts-blocked render; currentColor, so dark mode re-themes it with no extra rules.
@@ -102,10 +102,12 @@ function portalPage({ th, en }) {
   ${FONTS}
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/css/main.css" />
+  ${SHELL_HEAD}
   <link rel="stylesheet" href="/css/guide.css" />
 </head>
 <body>
   ${NAV}
+  <main id="main" tabindex="-1">
   <div class="container guide">
     <header class="page-intro guide-cover">
       ${ECG}
@@ -117,12 +119,15 @@ ${langs.map((l) => `      <h1 data-lang="${l}">${esc(INTRO[l].h1)}</h1>
 ${langs.map((l) => '    ' + renderToc(sections[l], l, l === 'th' ? 'สารบัญ' : 'Contents')).join('\n')}
 ${langs.map((l) => renderBody(sections[l], l)).join('\n')}
   </div>
+  </main>
   <script src="/js/config.js"></script>
   <script src="/js/api.js"></script>
   <script src="/js/icons.js"></script>
   <script src="/js/ui.js"></script>
+  <script src="/js/portal-copy.js"></script>
+  <script src="/js/usage.js"></script>
   <script src="/js/lang.js"></script>
-  <script src="/js/guide.js"></script>
+  <script src="/js/shell.js"></script>
   <script src="/js/boot.js" defer></script>
 </body>
 </html>

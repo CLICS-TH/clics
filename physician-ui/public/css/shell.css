@@ -1,0 +1,281 @@
+/* The sidebar shell of every signed-in Portal page (DESIGN.md "Sidebar shell"), built by js/shell.js.
+   The start screen (/dashboard) and the consent dialog it opens are at the end of this file.
+
+   No flash: the <head> snippet of a shell page sets html[data-shell="open" | "collapsed"] before first paint,
+   and the rules below reserve the sidebar's space from that attribute alone, before js/shell.js has drawn it.
+   Phone rules key off html[data-mobile], the one source for the mobile layout (css/main.css).
+
+   Sizes are rem or px, never inherited: body text is 22px from 1280px up (main.css) and the sidebar must not
+   grow with it. Every control is at least 44px on every pointer, so no coarse-pointer bump is needed.
+   Contrast of each pair is in the PR notes; all use main.css tokens. */
+
+:root { --shell-w: 288px; --shell-rail: 60px; --shell-top: 52px; }
+
+/* ---- space reserved before the script runs ---- */
+html[data-shell="open"]:not([data-mobile]) body { padding-left: var(--shell-w); }
+html[data-shell="collapsed"]:not([data-mobile]) body { padding-left: var(--shell-rail); }
+/* Phone: the row the menu opener sits in. The opener is one button, not a bar. */
+html[data-shell][data-mobile] body { padding-top: var(--shell-top); }
+html[data-shell][data-mobile] main > .container:first-child { padding-top: 12px; }
+main:focus { outline: none; }   /* focused by the skip link only; the ring would frame the whole page */
+
+/* A signed-in reader of the manual: its public bar gives way to the shell before js/shell.js removes it. */
+html[data-shell][data-public] body > nav { display: none; }
+
+/* ---- skip link: the first Tab stop; clipped until focused (never parked off-screen: the mobile audit
+   reads text left of the viewport as cut off) ---- */
+.skip-link {
+  position: absolute; top: 4px; left: 4px; z-index: 300;
+  width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  font-family: var(--font-body); font-size: var(--fs-body-th); font-weight: 600; text-decoration: none;
+  color: var(--ink); background: var(--canvas); border: 0; border-radius: var(--r-md);
+}
+.skip-link:focus {
+  width: auto; height: auto; min-height: 44px; min-width: 44px; clip-path: none; overflow: visible;
+  border: 2px solid var(--focus);
+  display: inline-flex; align-items: center; padding: 8px 16px; outline: none;
+}
+
+/* ---- phone opener ---- */
+.shell-opener { display: none; }
+html[data-mobile] .shell-opener {
+  display: inline-flex; align-items: center; justify-content: center;
+  position: absolute; top: 4px; left: max(8px, var(--safe-l)); z-index: 45;
+  width: 44px; height: 44px; padding: 0; cursor: pointer;
+  background: var(--surface-soft); border: 1px solid var(--hairline); border-radius: var(--r-md); color: var(--ink);
+}
+
+/* ---- the sidebar ---- */
+.shell-sidebar {
+  position: fixed; top: 0; bottom: 0; left: 0; z-index: 40; width: var(--shell-w);
+  display: flex; flex-direction: column; min-height: 0;
+  background: var(--surface-soft); border-right: 1px solid var(--hairline); color: var(--ink);
+  font-family: var(--font-body); font-size: var(--fs-body-th); line-height: 1.45;
+  padding-top: var(--safe-t); padding-bottom: var(--safe-b);
+}
+.shell-sidebar .bi-en { color: var(--muted); }
+.shell-top { display: flex; align-items: center; gap: 6px; padding: 8px; flex: none; }
+.shell-icon-btn {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 44px; height: 44px; padding: 0; cursor: pointer;
+  background: none; border: 1px solid transparent; border-radius: var(--r-md); color: var(--ink);
+}
+.shell-icon-btn:hover, .shell-opener:hover { background: var(--surface-card); border-color: var(--hairline); }
+.shell-icon-btn:active, .shell-opener:active { background: var(--hairline); }
+.shell-logo {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; min-width: 44px; padding: 0 8px;
+  border-radius: var(--r-md); text-decoration: none; color: var(--coral-text);
+}
+.shell-logo svg { width: 28px; height: 28px; flex: none; }
+/* The wordmark is the display serif, so it keeps the serif floor: 24px / 600. */
+.shell-wordmark { font-family: var(--font-display); font-size: 24px; font-weight: 600; letter-spacing: -0.02em; line-height: 1; }
+
+.shell-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.shell-sidebar .btn { font-size: var(--fs-body-th); min-height: 44px; }
+.shell-sidebar .btn .bi-en { color: inherit; }
+.shell-new { margin: 0 12px 10px; flex: none; }
+.shell-new svg { width: 18px; height: 18px; flex: none; }
+.shell-search { padding: 0 12px 8px; flex: none; }
+.shell-field {
+  width: 100%; min-height: 44px; padding: 9px 12px; font-family: var(--font-body); font-size: 16px;
+  color: var(--ink); background: var(--canvas); border: 1px solid var(--field-border); border-radius: var(--r-md);
+  outline: none;
+}
+.shell-field:focus { border-color: var(--coral); box-shadow: 0 0 0 3px var(--coral-ring); }
+
+/* ---- history ---- */
+.shell-history { flex: 1 1 auto; min-height: 96px; overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 8px; }
+.shell-history-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; }
+.shell-heading { font-weight: 600; color: var(--muted); white-space: nowrap; }
+#shellNewFolder { white-space: nowrap; }
+.shell-text-btn {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; min-width: 44px; padding: 0 10px; cursor: pointer;
+  font-family: var(--font-body); font-size: var(--fs-body-th); font-weight: 600; text-align: left;
+  color: var(--ink); background: none; border: 1px solid transparent; border-radius: var(--r-md);
+}
+.shell-text-btn:hover { background: var(--surface-card); border-color: var(--hairline); }
+/* Pressed keeps the hover fill: the English line is --muted, 4.15:1 on --hairline, 4.54:1 on --surface-card. */
+.shell-text-btn:active { background: var(--surface-card); border-color: var(--field-border); }
+.shell-folder-form { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 4px 10px; }
+.shell-folder-form .shell-field { flex: 1 1 100%; }
+.shell-folder-form .btn { flex: 1 1 0; padding: 8px 10px; }
+.shell-line { padding: 10px 8px; color: var(--muted); overflow-wrap: anywhere; }
+.shell-line.error-msg { color: var(--error-text); margin: 0; }
+.shell-line .bi-en { display: block; margin-left: 0; white-space: normal; }
+
+.shell-folder-head, .shell-entry { display: flex; align-items: center; gap: 2px; }
+.shell-folder-toggle {
+  display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 8px;
+  font: inherit; font-weight: 600; text-align: left; color: var(--ink); cursor: pointer;
+  background: none; border: none; border-radius: var(--r-md);
+}
+.shell-folder-toggle:hover, .shell-entry-link:hover { background: var(--surface-card); }
+.shell-caret { flex: none; color: var(--muted); transition: transform .15s ease; }
+.shell-folder.is-collapsed .shell-caret { transform: rotate(-90deg); }
+.shell-folder.is-collapsed .shell-folder-body { display: none; }
+.shell-folder-name, .shell-entry-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.shell-folder-name { flex: 1 1 auto; }
+.shell-count { flex: none; font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.shell-folder-body { padding-left: 10px; }
+.shell-entry-link {
+  display: flex; flex-direction: column; justify-content: center; flex: 1 1 auto; min-width: 0; min-height: 52px;
+  padding: 5px 8px 5px 9px; border-left: 3px solid transparent; border-radius: var(--r-md);
+  color: var(--ink); text-decoration: none;
+}
+.shell-entry-state { color: var(--muted); }
+/* The page being read: weight and a coral rule, never colour alone. */
+.shell-entry-link[aria-current="page"], .shell-links a[aria-current="page"] {
+  font-weight: 600; border-left-color: var(--coral); background: var(--surface-card);
+  border-top-left-radius: 0; border-bottom-left-radius: 0;
+}
+.shell-entry .shell-field { flex: 1 1 auto; min-width: 0; }
+
+/* ---- section links ---- */
+.shell-links { flex: none; display: flex; flex-direction: column; padding: 8px; border-top: 1px solid var(--hairline); }
+.shell-links a {
+  display: flex; align-items: center; min-height: 44px; padding: 0 10px 0 9px; border-left: 3px solid transparent;
+  border-radius: var(--r-md); color: var(--ink); text-decoration: none;
+}
+.shell-links a:hover { background: var(--surface-card); }
+.shell-links a:active { text-decoration: underline; }
+
+/* ---- menus: the entry menu (fixed, placed by js) and the profile menu (above its button) ---- */
+.shell-menu {
+  z-index: 60; min-width: 220px; max-width: min(300px, calc(100vw - 16px)); max-height: min(70vh, 420px); overflow-y: auto;
+  padding: 6px; background: var(--canvas); border: 1px solid var(--hairline); border-radius: var(--r-lg);
+  box-shadow: 0 14px 34px rgba(20,20,19,0.16); color: var(--ink);
+  font-family: var(--font-body); font-size: var(--fs-body-th); line-height: 1.45;
+}
+#shellMenu { position: fixed; z-index: 220; }   /* above the phone drawer (210), under a dialog (1000) */
+.shell-menu-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 12px; cursor: pointer;
+  font: inherit; text-align: left; color: var(--ink); text-decoration: none;
+  background: none; border: none; border-radius: var(--r-md); overflow-wrap: anywhere;
+}
+.shell-menu-item:hover, .shell-menu-item:focus-visible { background: var(--surface-soft); }
+.shell-menu-item svg { flex: none; width: 18px; height: 18px; color: var(--muted); }
+.shell-menu-item.is-danger, .shell-menu-item.is-danger svg { color: var(--error-text); }
+.shell-menu-item[aria-checked="true"] { font-weight: 600; }
+.shell-menu-title { padding: 6px 12px; font-weight: 600; color: var(--muted); }
+.shell-menu .bi-en { color: var(--muted); }
+
+.shell-profile { position: relative; flex: none; padding: 8px; border-top: 1px solid var(--hairline); }
+.shell-profile-btn { width: 100%; justify-content: flex-start; }
+.shell-profile-btn > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.shell-avatar {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px;
+  border-radius: 50%; background: var(--coral-active); color: var(--on-primary);
+}
+.shell-avatar svg { width: 16px; height: 16px; }
+.shell-profile-menu { position: absolute; left: 8px; right: 8px; bottom: calc(100% - 4px); max-width: none; max-height: min(78vh, 560px); }
+.shell-profile-id { padding: 6px 12px 8px; overflow-wrap: anywhere; }
+.shell-profile-id b { display: block; font-weight: 600; }
+.shell-profile-id span { color: var(--muted); }
+.shell-menu-block { padding: 6px 12px; }
+.shell-menu-sep { height: 1px; margin: 6px 0; background: var(--hairline); border: 0; }
+/* boot.js's theme and view toggles, here at the text floor with their labels always shown. */
+.shell-toggles .toggle-cluster { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+.shell-toggles .toggle-btn { flex: 1 1 0; justify-content: center; min-height: 44px; min-width: 44px; font-size: var(--fs-body-th); color: var(--ink); }
+.shell-toggles .toggle-btn .toggle-label { display: inline; }
+.shell-usage .usage-compact { margin: 0; }
+.shell-usage .uc-row { font-size: var(--fs-body-th); color: var(--ink); flex-wrap: wrap; }
+.shell-profile-menu .btn { width: 100%; flex-direction: column; gap: 0; }
+.shell-profile-menu .btn .bi-en { margin-left: 0; white-space: normal; }
+.shell-profile-menu .error-msg { overflow-wrap: anywhere; }
+.shell-profile-menu .error-msg:empty { display: none; }
+
+/* ---- collapsed (desktop): a rail with the expand button and new PLE ---- */
+.shell-rail { display: none; padding: 0 8px; }
+html[data-shell="collapsed"]:not([data-mobile]) .shell-rail { display: block; }
+html[data-shell="collapsed"]:not([data-mobile]) .shell-sidebar { width: var(--shell-rail); }
+html[data-shell="collapsed"]:not([data-mobile]) .shell-body,
+html[data-shell="collapsed"]:not([data-mobile]) .shell-logo { display: none; }
+
+/* ---- phone: an overlay drawer ---- */
+.shell-backdrop { display: none; }
+html[data-mobile] .shell-sidebar {
+  z-index: 210; width: min(88vw, 320px); visibility: hidden; transform: translateX(-100%);
+  transition: transform .22s ease, visibility 0s linear .22s; box-shadow: 0 0 40px rgba(20,20,19,0.28);
+}
+html[data-mobile].shell-drawer-open .shell-sidebar { visibility: visible; transform: none; transition: transform .22s ease; }
+html[data-mobile].shell-drawer-open .shell-backdrop { display: block; position: fixed; inset: 0; z-index: 200; background: rgba(20,20,19,0.5); }
+html[data-mobile].shell-drawer-open, html[data-mobile].shell-drawer-open body { overflow: hidden; }
+/* A phone is short: the whole drawer body scrolls, and the profile button stays at its foot. */
+html[data-mobile] .shell-body { overflow-y: auto; overscroll-behavior: contain; }
+html[data-mobile] .shell-history { flex: none; min-height: 0; overflow: visible; }
+html[data-mobile] .shell-links { margin-top: auto; }
+html[data-mobile] .shell-profile { position: sticky; bottom: 0; background: var(--surface-soft); }
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-mobile] .shell-sidebar, html[data-mobile].shell-drawer-open .shell-sidebar, .shell-caret { transition: none; }
+}
+
+/* ---- chat page inside the shell ---- */
+/* The body is a viewport-high flex column there (main.css); main takes the place the container had. */
+body:has(.chat-page) > main { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+/* Soft keyboard on a short phone (js/ple-chat.js fitKeyboard): the page and the opener move up by --kb-lift. */
+body:has(.chat-page) > main { margin-top: calc(-1 * var(--kb-lift, 0px)); }
+body:has(.chat-page) > .shell-opener { transform: translateY(calc(-1 * var(--kb-lift, 0px))); }
+/* Phone: the session header's first row sits beside the menu opener instead of under a row kept for the opener
+   alone, which gives the conversation that row's 52px. */
+html[data-shell][data-mobile] body:has(.chat-page) { padding-top: 0; }
+html[data-shell][data-mobile] main > .container.chat-page:first-child { padding-top: 0; }
+html[data-shell][data-mobile] .chat-page .ch-left { min-height: 44px; padding-left: 44px; }
+
+/* ===== Start screen (/dashboard) ===== */
+.start-screen { max-width: 760px; display: flex; flex-direction: column; min-height: calc(100dvh - 40px); justify-content: center; }
+html[data-mobile] .start-screen { min-height: 0; justify-content: flex-start; }
+.start-greeting {
+  font-family: var(--font-display); font-weight: 600; letter-spacing: -0.022em; line-height: 1.15; text-align: center;
+  font-size: clamp(1.6875rem, 1.3rem + 2.1vw, 2.5rem); color: var(--ink); overflow-wrap: anywhere;
+}
+.start-sub { margin: 10px auto 22px; text-align: center; color: var(--muted); font-size: var(--fs-body-th); line-height: 1.6; max-width: 56ch; }
+.start-sub .bi-en { display: block; margin-left: 0; white-space: normal; }
+.start-label { display: block; margin: 0 4px 6px; font-size: var(--fs-body-th); font-weight: 600; color: var(--ink); }
+.start-composer textarea { min-height: 72px; }
+.start-composer .composer-send { width: 44px; height: 44px; }
+.start-meta { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 8px 4px 0; }
+.start-hint { font-size: var(--fs-body-th); color: var(--muted); line-height: 1.5; }
+.start-hint .bi-en { display: block; margin-left: 0; white-space: normal; }
+.start-count { flex: none; font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1.9; }
+.start-count.is-over { color: var(--error-text); }
+.start-error { font-size: var(--fs-body-th); line-height: 1.6; margin: 10px 4px 0; overflow-wrap: anywhere; }
+.start-error .bi-en, .start-chips-label .bi-en { display: block; margin-left: 0; white-space: normal; }
+/* A refusal's link: Thai, its English gloss, then the arrow. Each is a flex item, so the gap is what keeps
+   them apart (the gloss's own left margin is zeroed above); they wrap rather than run off a narrow screen. */
+.start-error a { display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: 0.4em; min-height: 44px; min-width: 44px; color: var(--coral-text); font-weight: 600; }
+.start-pilot { margin: 14px 4px 0; font-size: var(--fs-body-th); color: var(--body-color); line-height: 1.6; }
+.start-pilot label { display: block; font-weight: 600; color: var(--ink); margin-bottom: 6px; }
+.start-pilot select {
+  width: 100%; min-height: 44px; margin-bottom: 6px; padding: 9px 12px;
+  font-family: var(--font-body); font-size: 16px; color: var(--ink); background-color: var(--canvas);
+  border: 1px solid var(--field-border); border-radius: var(--r-md); outline: none;
+}
+.start-pilot select:focus { border-color: var(--coral); box-shadow: 0 0 0 3px var(--coral-ring); }
+.start-chips { display: flex; flex-direction: column; gap: 8px; margin-top: 22px; }
+.start-chips-label { font-size: var(--fs-body-th); color: var(--muted); margin: 0 4px 2px; }
+.start-chip {
+  display: block; width: 100%; min-height: 44px; padding: 10px 14px; cursor: pointer; text-align: left;
+  font-family: var(--font-body); font-size: var(--fs-body-th); line-height: 1.5; color: var(--ink);
+  background: var(--surface-card); border: 1px solid var(--hairline); border-radius: var(--r-lg);
+}
+.start-chip:hover { background: var(--surface-soft); border-color: var(--muted-soft); }
+.start-chip:active { background: var(--hairline); }
+.start-prompt { margin-top: 22px; }
+.start-prompt .card { margin: 0; padding: 18px 20px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; font-size: var(--fs-body-th); }
+.start-prompt .card p { margin: 0; }
+.start-prompt .card .bi-en { display: block; margin-left: 0; white-space: normal; }
+.start-prompt .btn { min-height: 44px; font-size: var(--fs-body-th); }
+
+/* ===== Consent dialog: the wording is the approved text (js/dashboard.js); only its sizes live here.
+   Every line and checkbox label is at the Thai body floor, and a checkbox with its label is a 44px target. ===== */
+.consent-card { max-width: 520px; }
+.consent-card .eyebrow { font-size: var(--fs-body-th); letter-spacing: 0.4px; text-transform: none; }
+.consent-card h2 .bi-en { display: block; margin: 3px 0 0; font-size: var(--fs-body-th); white-space: normal; }
+.consent-points { display: flex; flex-direction: column; gap: 16px; margin: 20px 0 18px; }
+.consent-card .consent-point b, .consent-card .consent-point p { font-size: var(--fs-body-th); }
+.consent-card .consent-point b .bi-en { white-space: normal; }
+.consent-checks { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 16px; font-size: var(--fs-body-th); line-height: 1.5; color: var(--body-color); }
+.consent-chk { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; padding: 8px 0; cursor: pointer; }
+.consent-chk input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--coral-active); }
+.consent-card .btn { width: 100%; min-height: 44px; font-size: var(--fs-body-th); }

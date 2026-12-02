@@ -244,7 +244,7 @@ function addReportButton(bar, messageId) {
   btn.type = 'button';
   btn.setAttribute('aria-haspopup', 'dialog');
   btn.setAttribute('aria-label', 'รายงานคำตอบนี้ว่าไม่ถูกต้องหรือไม่ปลอดภัย / Report this reply as wrong or unsafe');
-  btn.insertAdjacentHTML('beforeend', icon('flag', 14));
+  btn.insertAdjacentHTML('beforeend', icon('flag', 16));
   btn.insertAdjacentHTML('beforeend', '<span>รายงาน / Report</span>');
   btn.addEventListener('click', async () => {
     // aria-disabled, not disabled: a disabled button drops focus to <body> the moment the dialog
@@ -262,6 +262,37 @@ function addReportButton(bar, messageId) {
   });
   bar.appendChild(btn);
 }
+
+// ---- Replies drawn before the markdown libraries arrived ----
+// marked and DOMPurify load with `defer` from a CDN, while the history is drawn as soon as its own fetch answers.
+// When the fetch wins (a slow CDN), a reply is first drawn as plain text: safe, but with no formatting, no code
+// block and no copy button, and it used to stay that way until a reload. Each such reply is kept here with its
+// text node. Deferred scripts have run (or failed) by DOMContentLoaded, so then that one text node is replaced
+// by the rendered markdown. Nothing else in the bubble is touched: its AI chip, references, actions row (Copy,
+// Report, the rating and its state) and clock stay the same elements, no message is drawn twice, and the reader
+// keeps their place. A reply being streamed repaints itself on its next piece. If the libraries never load, the
+// plain text stays, as before.
+const plainReplies = [];
+let markdownSettled = false;
+function upgradePlainReplies() {
+  markdownSettled = true;
+  const waiting = plainReplies.splice(0);
+  if (!waiting.length || typeof marked === 'undefined' || typeof DOMPurify === 'undefined') return;
+  const pinned = nearBottom();
+  const top = msgEl.getBoundingClientRect().top;
+  const anchor = pinned ? null : Array.prototype.find.call(msgEl.children, el => el.getBoundingClientRect().bottom > top);
+  const before = anchor ? anchor.getBoundingClientRect().top : 0;
+  waiting.forEach(({ div, node, md }) => {
+    if (!div.isConnected || node.parentNode !== div) return;
+    const frag = markdownFragment(md);
+    if (!frag) return;
+    div.replaceChild(frag, node);
+    addCodeCopyButtons(div);
+  });
+  if (pinned) scrollToBottom();
+  else if (anchor) msgEl.scrollTop += anchor.getBoundingClientRect().top - before;
+}
+document.addEventListener('DOMContentLoaded', upgradePlainReplies);
 
 function fmtClock(d) {
   return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
@@ -282,17 +313,25 @@ function renderMessage(role, content, refs, socratic, opts) {
     // Lift any clinical artifacts out of the bubble BEFORE the ❓-strip and markdown render — they become
     // a chip here and open in the side panel. Parsing the raw content means they re-appear on reload too.
     let work = content, artifacts = [];
-    if (window.CLICSArtifacts) {
+    // opts.plain: a sentence the server sent with a refusal. It is shown exactly as sent, as text: never read
+    // as markdown, and never searched for an artifact block.
+    if (window.CLICSArtifacts && !opts.plain) {
       const ex = CLICSArtifacts.extract(content, opts.msgIndex);
       work = ex.cleanContent; artifacts = ex.artifacts;
     }
-    const mainContent = work.replace(/\n❓[^\n]*$/, '').trim();
+    const mainContent = opts.plain ? String(content) : work.replace(/\n❓[^\n]*$/, '').trim();
     // AI output is untrusted HTML once marked.parse runs it. markdownFragment (js/ui.js) sanitises it and
     // hardens it (no remote media, level-3+ headings, focusable table/code scrollers); it returns null when
     // the libs did not load, and then we fail SAFE to plain text, never to unsanitised markup.
-    const mdFrag = markdownFragment(mainContent);
-    if (mdFrag) div.appendChild(mdFrag); else div.textContent = mainContent;
+    const mdFrag = opts.plain ? null : markdownFragment(mainContent);
+    if (mdFrag) div.appendChild(mdFrag);
+    else {
+      div.textContent = mainContent;
+      // Not loaded YET is not the same as did not load: redrawn as markdown once the libraries are in.
+      if (!opts.plain && !markdownSettled && div.firstChild) plainReplies.push({ div, node: div.firstChild, md: mainContent });
+    }
     spoken = plainTextOf(div);
+    addCodeCopyButtons(div);   // after `spoken`: a button's label is not part of the reply
     artifacts.forEach(a => { CLICSArtifacts.register(a); div.appendChild(CLICSArtifacts.chip(a)); });
     // Auto-open the panel for a freshly-generated artifact (live turn), like Claude does; never on reload.
     if (opts.live && artifacts.length) CLICSArtifacts.open(artifacts[artifacts.length - 1].id);
@@ -338,9 +377,11 @@ function renderMessage(role, content, refs, socratic, opts) {
       sq.appendChild(body);
       div.appendChild(sq);
     }
-    // Per-message actions: Copy always; Retry only on a failed turn (re-sends the same question).
-    if (!opts.error) addActions(div, mainContent, false, opts.messageId);
-    else addActions(div, mainContent, true);
+    // The actions row. A reply: Copy, and on a stored one Report and the reply rating. A failed turn: Retry
+    // (re-sends the same question). A refusal the physician can act on: its link. Any other notice has no row.
+    if (opts.error) addActions(div, mainContent, { error: true });
+    else if (!opts.system) addActions(div, mainContent, { messageId: opts.messageId, rating: opts.rating });
+    else if (opts.action) addActions(div, mainContent, { action: opts.action });
   }
   // Speaker label. Physician: sr-only "คุณ / You:" (the coral bubble on the right is the visible cue).
   // Assistant: the visible AI chip, which is also what a screen reader hears — no second sr-only "AI".
@@ -370,9 +411,10 @@ function renderMessage(role, content, refs, socratic, opts) {
   t.textContent = fmtClock(opts.at ? new Date(opts.at) : new Date());
   div.appendChild(t);
 
-  // The newest assistant bubble keeps its action row (Copy / Report / Retry) visible; older ones show it on
-  // hover or focus. A system notice only takes the mark when it carries an action (the Retry on an error).
-  if (role !== 'physician' && (!opts.system || opts.error)) {
+  // The newest assistant bubble keeps its action row (Copy / Report / rating / Retry) visible; older ones show
+  // it on hover or focus, or while they carry a rating. A system notice only takes the mark when it carries an
+  // action (the Retry on an error, a refusal's link).
+  if (role !== 'physician' && (!opts.system || opts.error || opts.action)) {
     msgEl.querySelectorAll('.msg-assistant.is-latest').forEach(b => b.classList.remove('is-latest'));
     div.classList.add('is-latest');
   }
@@ -381,28 +423,132 @@ function renderMessage(role, content, refs, socratic, opts) {
   return div;
 }
 
-function addActions(div, rawText, isError, messageId) {
+// ---- Copy button on each code block ----
+// markdownFragment (js/ui.js, shared with Booth and the artifact panel) wraps a code block in a .md-scroll
+// group; the button is added here, around that group, so only the chat's replies get one. It copies the
+// block's text exactly as written: the <code> element's textContent, less the one line end the markdown
+// renderer puts after the last line. The button is text only, so a reply's body still holds no <svg>
+// (scripts/security/markdown-vectors.mjs). The short "copied" state is also said once through #chatLive.
+const CODE_COPY = { label: 'คัดลอกโค้ด / Copy code', done: 'คัดลอกแล้ว / Copied', said: 'คัดลอกโค้ดแล้ว / Code copied', failed: 'คัดลอกไม่สำเร็จ / Copy failed' };
+const CODE_COPY_DONE_MS = 2000;
+function codeTextOf(pre) {
+  return (pre.querySelector('code') || pre).textContent.replace(/\n$/, '');
+}
+function addCodeCopyButtons(root) {
+  root.querySelectorAll('.md-scroll > pre').forEach(pre => {
+    const scroller = pre.parentNode;
+    const block = document.createElement('div');
+    block.className = 'code-block';
+    scroller.parentNode.replaceChild(block, scroller);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'msg-act-btn code-copy-btn';
+    btn.textContent = CODE_COPY.label;
+    let timer = null;
+    btn.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(codeTextOf(pre)); }
+      catch { toast(CODE_COPY.failed, 'error'); return; }
+      btn.textContent = CODE_COPY.done;
+      btn.classList.add('is-copied');
+      announceChat(SYSTEM_SPEAKER, CODE_COPY.said);
+      clearTimeout(timer);
+      timer = setTimeout(() => { btn.textContent = CODE_COPY.label; btn.classList.remove('is-copied'); }, CODE_COPY_DONE_MS);
+    });
+    block.appendChild(btn);
+    block.appendChild(scroller);
+  });
+}
+
+// ---- Reply rating (spec #545): thumbs up / thumbs down under a stored AI reply ----
+// One state per reply: 'up' | 'down' | null. nextRating is the only transition: pressing the thumb that is not
+// pressed sets that value (PUT), pressing the pressed one removes the rating (DELETE). The state starts from the
+// message list (GET /ples/:id sends `rating` on each assistant message). The buttons change at once; a call
+// that fails puts the previous state back and says so. A thumb opens no form: Report is the place for reasons.
+// A rating is not part of the transcript and is never sent with a turn.
+const RATING_LABEL = { up: 'คำตอบนี้มีประโยชน์ / Good response', down: 'คำตอบนี้ไม่มีประโยชน์ / Bad response' };
+const RATING_FAILED = 'บันทึกการให้คะแนนคำตอบไม่สำเร็จ กรุณาลองใหม่ / Could not save your rating — please try again.';
+const THUMB_PATHS = {
+  up: '<path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/>',
+  down: '<path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/>',
+};
+function thumbIcon(which) {
+  return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + THUMB_PATHS[which] + '</svg>';
+}
+function nextRating(current, pressed) {
+  return current === pressed ? null : pressed;
+}
+function addRatingButtons(bar, messageId, initial) {
+  let rating = initial === 'up' || initial === 'down' ? initial : null;
+  let saving = false;
+  const buttons = {};
+  const show = () => {
+    for (const which of ['up', 'down']) buttons[which].setAttribute('aria-pressed', String(rating === which));
+    bar.classList.toggle('has-rating', rating !== null);   // a rated reply keeps its row visible
+  };
+  for (const which of ['up', 'down']) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'msg-act-btn msg-rate-btn';
+    btn.dataset.rating = which;
+    btn.setAttribute('aria-label', RATING_LABEL[which]);
+    btn.insertAdjacentHTML('beforeend', thumbIcon(which));
+    btn.addEventListener('click', async () => {
+      if (saving) return;   // one call at a time: the next press starts from a state the server has confirmed
+      const previous = rating;
+      const next = nextRating(previous, which);
+      saving = true;
+      rating = next;
+      show();
+      const res = next ? await api.rateReply(pleId, messageId, next) : await api.clearReplyRating(pleId, messageId);
+      saving = false;
+      // PUT answers 200 { rating }; DELETE answers 204 (api.js resolves null). Anything else did not save.
+      const saved = next ? !!res && res.rating === next : res === null;
+      if (saved) return;
+      rating = previous;
+      show();
+      toast(RATING_FAILED, 'error');
+    });
+    buttons[which] = btn;
+    bar.appendChild(btn);
+  }
+  show();
+}
+
+function actionButton(iconName, label) {
+  const btn = document.createElement('button');
+  btn.className = 'msg-act-btn';
+  btn.type = 'button';
+  btn.insertAdjacentHTML('beforeend', icon(iconName, 16));
+  btn.insertAdjacentHTML('beforeend', '<span>' + label + '</span>');   // static copy from this file
+  return btn;
+}
+
+// what: { messageId, rating } on a reply · { error: true } on a failed turn · { action: { href, label } } on a
+// refusal the physician can act on.
+function addActions(div, rawText, what) {
+  what = what || {};
   const bar = document.createElement('div');
   bar.className = 'msg-actions';
-  if (!isError) {
-    const copy = document.createElement('button');
-    copy.className = 'msg-act-btn';
-    copy.type = 'button';
-    copy.insertAdjacentHTML('beforeend', icon('copy', 14));
-    copy.insertAdjacentHTML('beforeend', '<span>คัดลอก / Copy</span>');
+  if (what.action) {
+    const link = document.createElement('a');
+    link.className = 'msg-act-btn msg-act-link';
+    link.href = what.action.href;
+    link.textContent = what.action.label;
+    bar.appendChild(link);
+  } else if (!what.error) {
+    const copy = actionButton('copy', 'คัดลอก / Copy');
     copy.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(rawText); toast('คัดลอกแล้ว / Copied', 'success'); }
       catch { toast('คัดลอกไม่สำเร็จ / Copy failed', 'error'); }
     });
     bar.appendChild(copy);
-    // Only a stored reply can be reported — a system notice or an error bubble has no message row.
-    if (messageId) addReportButton(bar, messageId);
+    // Only a stored reply can be reported or rated — a reply with no message row has neither.
+    if (what.messageId) {
+      addReportButton(bar, what.messageId);
+      addRatingButtons(bar, what.messageId, what.rating);
+    }
   } else if (lastUserMessage) {
-    const retry = document.createElement('button');
-    retry.className = 'msg-act-btn';
-    retry.type = 'button';
-    retry.insertAdjacentHTML('beforeend', icon('refresh', 14));
-    retry.insertAdjacentHTML('beforeend', '<span>ลองใหม่ / Retry</span>');
+    const retry = actionButton('refresh', 'ลองใหม่ / Retry');
     div.classList.add('has-retry');      // sendMessage() removes this bubble before any new turn starts
     retry.addEventListener('click', () => {
       // Never a second concurrent turn, and never past the transcript cap.
@@ -417,11 +563,33 @@ function addActions(div, rawText, isError, messageId) {
     });
     bar.appendChild(retry);
   }
-  div.appendChild(bar);
+  if (bar.childElementCount) div.appendChild(bar);
 }
 
 function refreshUsage() {
   if (typeof renderUsageBar === 'function') renderUsageBar(document.getElementById('usageBar'), { mini: true });
+}
+
+// The case card: the chief complaint this PLE was started with, at the top of the conversation and scrolling
+// with it. It is stored content (set as text, marked data-content), not a message: no .msg-* class, no bubble,
+// no actions, and nothing on this page ever sends it. The backend gives it to the AI as case context itself.
+function drawCaseCard(complaint) {
+  const text = typeof complaint === 'string' ? complaint.trim() : '';
+  if (!text || document.getElementById('caseCard')) return;
+  const card = document.createElement('section');
+  card.className = 'case-card';
+  card.id = 'caseCard';
+  card.setAttribute('aria-labelledby', 'caseCardLabel');
+  const label = document.createElement('div');
+  label.className = 'case-card-label';
+  label.id = 'caseCardLabel';
+  label.textContent = 'อาการสำคัญ / Chief complaint';
+  const body = document.createElement('p');
+  body.className = 'case-card-text';
+  body.setAttribute('data-content', '');
+  body.textContent = text;
+  card.append(label, body);
+  msgEl.insertBefore(card, msgEl.firstChild);
 }
 
 // History draw: renderMessage is called without live/announce, so nothing here reaches #chatLive.
@@ -438,15 +606,17 @@ api.getPle(pleId).then(ple => {
   }
   if (!ple || ple.status !== 'active') { window.location.href = `/ple-result?id=${pleId}`; return; }
   const titleEl = document.getElementById('chatTitle');
-  if (titleEl && (ple.title || ple.chief_complaint)) titleEl.textContent = ple.title || ple.chief_complaint;
+  // One line, cut with an ellipsis when it is long: the whole title is the tooltip.
+  if (titleEl && (ple.title || ple.chief_complaint)) { titleEl.textContent = ple.title || ple.chief_complaint; titleEl.title = titleEl.textContent; }
   // Show which episode of the 3-PLE study sequence this is (CLICS §6.4). We show only the number,
   // never the mode (natural vs Socratic), so the experimental manipulation stays blind to the physician.
   const ebEl = document.getElementById('pleEyebrow');
   if (ebEl && ple.episode_number) ebEl.textContent = `PLE ${ple.episode_number}/3`;
+  drawCaseCard(ple.chief_complaint);
   turns = ple.turn_count ?? 0;
   tokenCount = ple.token_count ?? 0;
   document.getElementById('turns').textContent = turns;
-  const drawn = (ple.messages ?? []).map((m, i) => renderMessage(m.role, m.content, m.refs, m.socratic_question, { at: m.created_at, msgIndex: i, messageId: m.id }));
+  const drawn = (ple.messages ?? []).map((m, i) => renderMessage(m.role, m.content, m.refs, m.socratic_question, { at: m.created_at, msgIndex: i, messageId: m.id, rating: m.rating }));
   nextMsgIndex = (ple.messages ?? []).length;   // live turns continue the index for stable artifact IDs
   lastStoredId = (ple.messages ?? []).length ? ple.messages[ple.messages.length - 1].id : null;
   document.getElementById('sessionProgress').hidden = false;
@@ -541,15 +711,18 @@ async function withTurnLock(fn) {
 // readers — the finished reply is announced once, as before, when renderMessage draws it. A clinical
 // artifact block is held back until the end (it opens in the side panel from the stored reply).
 //
-// `status` { phase: 'thinking' } (at most once a turn, before the first delta; the backend sends it as soon as
-// the turn is accepted, router on or off, so it now arrives on every streamed turn and a deep-tier turn sends
-// no second one) means a wait with nothing to show yet. One line
-// in the bubble says so, and it is announced once through #chatLive. It stays until a delta brings visible
-// text (a whitespace-only first piece would leave the bubble blank); `replace` takes it down too, and only
-// another `status` brings it back. done / an error / an abort remove the whole bubble (deliverTurn), line and
-// all. It replaces the generic "Still working…" line (armSlowNote), which says less. It names no model or
-// provider. Any other phase, like any other event name, is ignored.
-const THINKING_COPY = { th: 'กำลังวิเคราะห์เชิงลึก…', en: 'Thinking more deeply…' };
+// The thinking indicator. One line, "กำลังคิด… / Thinking…", sits in the bubble under the dots from the moment
+// the turn is sent until its first visible text, in a streamed turn and in one answered whole alike, and it is
+// announced through #chatLive once per turn (liveReply is created once per turn, by deliverTurn). A
+// whitespace-only first piece keeps it (the bubble would be blank); `replace` takes it down. It names no model
+// or provider.
+//
+// `status` { phase: 'thinking' } (the backend sends it as soon as the turn is accepted, on every streamed
+// turn) means the turn is in and nothing is written yet. The line is already up, so it is neither drawn nor
+// announced again; the event takes down the "Still working…" line (armSlowNote), which is for a turn not yet
+// accepted, and brings the thinking line back if a `replace` had taken it down. done / an error / an abort
+// remove the whole bubble (deliverTurn), line and all. Any other phase, like any other event name, is ignored.
+const THINKING_COPY = { th: 'กำลังคิด…', en: 'Thinking…' };
 function typingNote(th, en) {
   const n = document.createElement('div');
   n.className = 'typing-note';
@@ -561,7 +734,7 @@ function typingNote(th, en) {
   return n;
 }
 function liveReply(bubble, disarmSlow) {
-  let text = '', body = null, note = null, thinking = null, frame = 0;
+  let text = '', body = null, note = null, thinking = null, frame = 0, announced = false;
   const paint = () => {
     frame = 0;
     if (!body) return;
@@ -587,18 +760,22 @@ function liveReply(bubble, disarmSlow) {
     if (thinking) bubble.append(thinking);   // kept until visible text arrives
     bubble.append(body);
   };
-  const showThinking = () => {
-    if (thinking) return;   // already up: never drawn or announced twice
+  // accepted: the backend's `status thinking`. Without it this is the line going up as the turn is sent.
+  const showThinking = (accepted) => {
     const stick = nearBottom();
-    thinking = typingNote(THINKING_COPY.th, THINKING_COPY.en);
-    thinking.classList.add('typing-thinking');
-    if (body) bubble.insertBefore(thinking, body);
-    else {
+    if (accepted && !body) {
       disarmSlow();
-      bubble.querySelectorAll('.typing-note').forEach(n => n.remove());   // the "Still working…" line, if shown
-      bubble.appendChild(thinking);
+      bubble.querySelectorAll('.typing-note:not(.typing-thinking)').forEach(n => n.remove());   // the "Still working…" line, if shown
     }
-    announceChat(aiSpeakerLabel(), THINKING_COPY.th + ' / ' + THINKING_COPY.en);
+    if (!thinking) {   // already up: never drawn twice
+      thinking = typingNote(THINKING_COPY.th, THINKING_COPY.en);
+      thinking.classList.add('typing-thinking');
+      if (body) bubble.insertBefore(thinking, body); else bubble.appendChild(thinking);
+    }
+    if (!announced) {   // once per turn, however many times the line comes back
+      announced = true;
+      announceChat(aiSpeakerLabel(), THINKING_COPY.th + ' / ' + THINKING_COPY.en);
+    }
     if (stick) scrollToBottom();
   };
   const hideThinking = () => { if (thinking) { thinking.remove(); thinking = null; } };
@@ -616,9 +793,10 @@ function liveReply(bubble, disarmSlow) {
       note.hidden = false;
       paint();
     } else if (name === 'status' && data && data.phase === 'thinking') {
-      showThinking();
+      showThinking(true);
     }
   };
+  showThinking(false);   // from send, before the server has said anything
   return { onEvent };
 }
 
@@ -769,11 +947,108 @@ async function settleAndRender(message, key, sentAt) {
 }
 
 // Failed turn: a system notice with Retry (it holds the failed text) and the text back in the box,
-// without clobbering a draft (restoreDraft).
-function renderTurnFailure(message, text) {
+// without clobbering a draft (restoreDraft). `plain`: the text is a sentence from the server, shown as sent.
+function renderTurnFailure(message, text, plain) {
   setTurnBubbleState('unconfirmed');
-  lastErrorBubble = renderMessage('assistant', text, [], null, { error: true, system: true, announce: true });
+  lastErrorBubble = renderMessage('assistant', text, [], null, { error: true, system: true, announce: true, plain: !!plain });
   restoreDraft(message);
+}
+
+// ---- Refusals: one entry per code POST /ples/:id/message can answer with ----
+// (backend routes/ples.js: the route, replayKeyedTurn and requireConsent; middleware/auth.js.) A refusal sent
+// as an HTTP status and one sent as the last event of an open stream (`done` with a status of 400 or more,
+// js/api.js) arrive here as the same body and take the same entry.
+//   message  the line shown, Thai then English; a function is given the server's body
+//   retry    true: the same turn can be sent again as it is. The question stays on screen (faded), its key is
+//            kept and the notice carries Retry. Without it the turn was refused before anything was stored: the
+//            question comes off the screen, the text goes back in the box and the key is dropped.
+//   dropKey  with retry: the key cannot be used again, so Retry sends the text under a new one
+//   action   { href, label }: where the physician can act on the refusal
+//   lock     no more turns in this session: the composer locks (End stays)
+//   then     what else the refusal changes on the page
+//   settle   not a refusal to show: no answer was given either way, so the page reads the episode back
+//            (settleAndRender, SETTLE_COPY) before it offers anything
+// A code with no entry, and a refusal with no code, shows the server's own sentence (refusalFor).
+// The codes the start screen can also get share their wording with it (REFUSAL_COPY, js/portal-copy.js); what
+// follows the shared part is what each means on this page.
+const { REFUSAL_COPY, readRefusal } = window.portalCopy;
+const GENERIC_FAILURE = 'เกิดข้อผิดพลาด กรุณาลองใหม่ / Something went wrong — please try again.';
+const REFUSALS = {
+  consent_required: {
+    message: REFUSAL_COPY.consent_required.th + 'จึงจะส่งข้อความได้ / Informed consent is needed before you can send a message.',
+    action: { href: '/dashboard', label: 'ไปหน้าเริ่มต้นเพื่อให้ความยินยอม / Go to the start screen to give consent' },
+  },
+  budget_exceeded: {
+    // reason 'tokens' is the token-denominated cap (local AI); 'cost' the $ cap. Same outcome here.
+    message: (res) => `${REFUSAL_COPY.budget_exceeded.th} คุณยังสามารถจบเซสชันนี้ได้ / ${REFUSAL_COPY.budget_exceeded.en} You can still end this session.` + (res.reason === 'tokens' ? ' (โทเค็น / tokens)' : ''),
+    then: () => refreshUsage(),
+  },
+  // The transcript cap: nothing more can be sent to this session. End is the only move left.
+  transcript_limit_reached: {
+    message: LIMIT_REACHED_MSG,
+    lock: true,
+    then: (res) => { if (res.used != null && res.limit != null) transcript = { used: res.used, limit: res.limit, warn: true }; },
+  },
+  // Local AI at capacity (503) — transient. The question goes back in the box, to send again after the wait.
+  ai_busy: {
+    message: (res) => {
+      const wait = Number(res.retry_after_s) > 0 ? Math.ceil(Number(res.retry_after_s)) : 30;
+      return `ระบบ AI กำลังทำงานหนัก — ลองอีกครั้งใน ${wait} วินาที / AI is busy — try again in ${wait} s`;
+    },
+  },
+  // The on-prem AI is down (local-only mode, ADR 0012): nothing was stored, counted or charged. The key is
+  // kept, so Retry re-sends the same turn once the AI is back.
+  ai_unavailable: {
+    message: 'ระบบ AI ไม่พร้อมใช้งานชั่วคราว เซสชันของคุณบันทึกไว้แล้ว / AI temporarily unavailable, your session is saved.',
+    retry: true,
+  },
+  deidentify_unavailable: {
+    message: 'ระบบไม่พร้อมชั่วคราว ข้อความนี้ยังไม่ถูกส่ง กรุณาลองใหม่อีกครั้ง / The service is temporarily unavailable and this message was not sent. Please try again.',
+    retry: true,
+  },
+  rimpl_unavailable: {
+    message: 'เชื่อมต่อระบบ AI ไม่สำเร็จ ข้อความนี้ยังไม่ถูกบันทึก กรุณาลองใหม่ / Could not reach the AI service, so this message was not saved. Please try again.',
+    retry: true,
+  },
+  // The session ended while the turn was on its way: nothing was stored, and no turn can follow.
+  ple_not_active: {
+    message: 'เซสชันนี้จบแล้ว ข้อความนี้จึงไม่ถูกบันทึก / This session has ended, so this message was not saved.',
+    action: { href: `/ple-result?id=${encodeURIComponent(pleId || '')}`, label: 'ดูผลของเซสชันนี้ / See the result of this session' },
+  },
+  turn_claim_failed: {
+    message: 'เริ่มส่งข้อความนี้ไม่สำเร็จ ยังไม่มีอะไรถูกบันทึก กรุณาลองใหม่ / Could not start sending this message, and nothing was saved. Please try again.',
+    retry: true,
+  },
+  turn_lookup_failed: {
+    message: 'ตรวจสอบสถานะของข้อความนี้ไม่สำเร็จ กรุณาลองใหม่ / Could not check the status of this message. Please try again.',
+    retry: true,
+  },
+  turn_repair_failed: {
+    message: 'บันทึกคำตอบของข้อความนี้ไม่สำเร็จ กรุณาลองใหม่ / Could not save the reply to this message. Please try again.',
+    retry: true,
+  },
+  // A client fault: the key was already used for other text. Retry sends the text under a new key.
+  turn_id_reused: {
+    message: 'ส่งข้อความนี้ไม่สำเร็จ กด "ลองใหม่" เพื่อส่งอีกครั้ง / This message could not be sent. Press Retry to send it again.',
+    retry: true, dropKey: true,
+  },
+  pending: {
+    message: `${REFUSAL_COPY.pending.th} จึงยังส่งข้อความไม่ได้ / ${REFUSAL_COPY.pending.en}, so messages cannot be sent yet.`,
+  },
+  deactivated: {
+    message: `${REFUSAL_COPY.deactivated.th} / ${REFUSAL_COPY.deactivated.en}`,
+  },
+  turn_pending: { settle: true },      // 202: another request is still answering this turn
+  turn_incomplete: { settle: true },   // 409: the question is stored and its reply is not
+};
+// What to show for a refused turn: the code's own entry; else the server's sentence; else, for a validation
+// object, its fields as text; and only when the answer holds nothing readable, the generic line.
+function refusalFor(res) {
+  const { entry, sentence, fields } = readRefusal(REFUSALS, res);
+  if (entry && !entry.settle) return { ...entry, message: typeof entry.message === 'function' ? entry.message(res) : entry.message };
+  if (sentence) return { message: sentence, retry: true, plain: true };
+  if (fields) return { message: 'ข้อความที่ส่งไม่ผ่านการตรวจสอบ / The message was not accepted: ' + fields, retry: true, plain: true };
+  return { message: GENERIC_FAILURE, retry: true };
 }
 
 // After a reload: the turn this tab sent may have been stored while the page was gone. If it is in the
@@ -814,72 +1089,58 @@ async function deliverTurn(message) {
   inputEl.readOnly = true; inputEl.setAttribute('aria-busy', 'true');
   const loading = document.createElement('div');
   loading.className = 'msg-assistant';
-  // The dots alone are silent (and, under reduced motion, indistinguishable from an empty bubble):
-  // one fixed sr-only line announces the wait. Same string for every session.
+  // The thinking indicator: the dots, and under them the one "Thinking…" line (liveReply draws it and announces
+  // it once). The dots alone are silent and, under reduced motion, look like an empty bubble. Same for every session.
   loading.appendChild(aiChip());
-  loading.insertAdjacentHTML('beforeend', '<span class="sr-only">กำลังคิด… / is thinking…</span><div class="typing-dots" aria-hidden="true"><span></span><span></span><span></span></div>');
+  loading.insertAdjacentHTML('beforeend', '<div class="typing-dots" aria-hidden="true"><span></span><span></span><span></span></div>');
+  const stickLoading = nearBottom();
   msgEl.appendChild(loading);
-  announceChat(aiSpeakerLabel(), 'กำลังคิด… / is thinking…');
-  if (nearBottom()) scrollToBottom();
-  // After a while the dots alone read as a hang: add one visible line (copy + delay in js/ui.js).
+  // After a while with no word that the turn was accepted, the wait reads as a hang: add one more line (copy +
+  // delay in js/ui.js).
   const disarmSlow = armSlowNote(loading, () => { if (nearBottom()) scrollToBottom(); });
   markActivity(); aiInFlight = true;          // keep the timer running while the AI answers
   const language = /[฀-๿]/.test(message) ? 'th' : 'en';
   // Streamed reply: the typing bubble becomes the reply as it arrives (see liveReply). Whatever happens,
   // the final answer below is handled exactly as a whole reply always was — the live text is a preview
-  // that the stored reply then replaces, so refs, ❓, artifacts and Report all come from the stored turn.
+  // that the stored reply then replaces, so refs, ❓, artifacts, Report and the rating all come from the stored
+  // turn. A turn answered whole (plain JSON) keeps the indicator until that answer arrives.
   const live = liveReply(loading, disarmSlow);
+  if (stickLoading) scrollToBottom();
   const res = await api.sendMessage(pleId, turnKey ? { message, language, client_turn_id: turnKey } : { message, language }, live.onEvent);
   disarmSlow();
   // aiInFlight keeps covering the settle below when the outcome is unknown; every other outcome is final.
   if (!outcomeUnknown(res)) { aiInFlight = false; markActivity(); }
   loading.remove();
-  if (res?.content) {
+  // A reply is a body with content that did not come with an error status (a streamed turn's status is the one
+  // its `done` event carries: js/api.js).
+  if (res?.content && !(res.httpStatus >= 400)) {
     setPendingTurn(null); if (res.message_id) lastStoredId = res.message_id;
     confirmTurnBubble();
-    renderMessage('assistant', res.content, res.refs, res.socratic_question, { msgIndex: nextMsgIndex++, live: true, messageId: res.message_id });
+    renderMessage('assistant', res.content, res.refs, res.socratic_question, { msgIndex: nextMsgIndex++, live: true, messageId: res.message_id, rating: res.rating });
     turns += 1;
     tokenCount += (res.input_tokens || 0) + (res.output_tokens || 0);
     document.getElementById('turns').textContent = turns;
     updateProgress();
     refreshUsage();
     applyTranscript(res.transcript);
-  } else if (res?.code === 'budget_exceeded') {
-    setPendingTurn(null); // refused before anything was stored
-    // reason 'tokens' is the token-denominated cap (local AI); 'cost' the $ cap. Same outcome here.
-    const unit = res.reason === 'tokens' ? ' (โทเค็น / tokens)' : '';
-    retractPhysicianBubble(); // refused before it was saved — a bubble would claim it was said
-    renderMessage('assistant', 'ถึงขีดจำกัดการใช้งาน AI แล้ว — ติดต่อผู้ดูแลระบบ คุณยังสามารถจบเซสชันนี้ได้ / AI usage limit reached — contact an administrator. You can still end this session.' + unit, [], null, { system: true, announce: true });
-    restoreDraft(message); // restore the typed question
-    refreshUsage();
-  } else if (res?.code === 'transcript_limit_reached') {
-    setPendingTurn(null);
-    // The transcript cap: nothing more can be sent to this session. End is the only move left.
-    if (res.used != null && res.limit != null) transcript = { used: res.used, limit: res.limit, warn: true };
-    retractPhysicianBubble(); // refused before it was saved — a bubble would claim it was said
-    renderMessage('assistant', LIMIT_REACHED_MSG, [], null, { system: true, announce: true });
-    lockComposer();
-  } else if (res?.code === 'ai_busy') {
-    setPendingTurn(null);
-    // Local AI at capacity (503) — transient. Keep the question so one tap re-sends it after the wait.
-    const wait = Number(res.retry_after_s) > 0 ? Math.ceil(Number(res.retry_after_s)) : 30;
-    retractPhysicianBubble();
-    renderMessage('assistant', `ระบบ AI กำลังทำงานหนัก — ลองอีกครั้งใน ${wait} วินาที / AI is busy — try again in ${wait} s`, [], null, { system: true, announce: true });
-    restoreDraft(message); // restore the typed question
-  } else if (res?.code === 'ai_unavailable') {
-    // The on-prem AI is down (local-only mode, ADR 0012): nothing was stored, counted or charged. The typed
-    // text goes back in the box and the key is kept, so Retry re-sends the same turn once the AI is back.
-    renderTurnFailure(message, 'ระบบ AI ไม่พร้อมใช้งานชั่วคราว เซสชันของคุณบันทึกไว้แล้ว / AI temporarily unavailable, your session is saved.');
   } else if (outcomeUnknown(res)) {
     // No answer came back, so we do not know whether the turn was stored. Look before offering Retry.
     // (turn_pending = the backend says another request is still working on it: the clock restarts now.)
     await settleAndRender(message, turnKey, res.code === 'turn_pending' ? Date.now() : sentAt);
   } else {
-    // A definite failure. The key is kept for Retry, except where it cannot be reused: turn_id_reused (a
-    // client bug) and ple_not_active (the session ended; nothing was stored).
-    if (res?.code === 'turn_id_reused' || res?.code === 'ple_not_active') setPendingTurn(null);
-    // The turn failed — restore the text and offer a Retry on the error bubble.
-    renderTurnFailure(message, 'เกิดข้อผิดพลาด กรุณาลองใหม่ / Something went wrong — please try again.');
+    // A definite refusal: its own line (REFUSALS), or the server's sentence.
+    const refusal = refusalFor(res);
+    if (refusal.then) refusal.then(res);
+    if (refusal.retry) {
+      // The key is kept for Retry, except where it cannot be reused.
+      if (refusal.dropKey) setPendingTurn(null);
+      renderTurnFailure(message, refusal.message, refusal.plain);
+    } else {
+      setPendingTurn(null);       // refused before anything was stored
+      retractPhysicianBubble();   // a bubble would claim it was said
+      renderMessage('assistant', refusal.message, [], null, { system: true, announce: true, action: refusal.action, plain: refusal.plain });
+      if (refusal.lock) lockComposer(); else restoreDraft(message);   // the typed question goes back in the box
+    }
   }
   inputEl.readOnly = false; inputEl.removeAttribute('aria-busy');
   if (composerLocked) return; // stays locked — never re-enable Send past the cap
@@ -917,12 +1178,13 @@ inputEl.addEventListener('input', autoGrow);
 // While the composer is focused on a touch screen ("typing") and the visible viewport is short (< 500px: a
 // keyboard is up), html[data-kb-compact] hides the input hint and drops the CREC082 notice to its one-line form
 // (css; the notice is shortened, never hidden). While typing, if the composer area still spills out of the chat
-// card (a viewport that resizes for the keyboard: 320x568 leaves 268px), --kb-lift moves the nav and session
-// header up off the screen by the spill, as a phone does when it pans to a focused field. Nothing is removed;
+// card (a viewport that resizes for the keyboard: 320x568 leaves 268px), --kb-lift moves the page (the shell's
+// menu opener and the session header first) up off the screen by the spill, as a phone does when it pans to a focused field. Nothing is removed;
 // all of it returns when the keyboard closes or the box loses focus. A keyboard that does not resize the layout
 // viewport (iOS) leaves the card whole: no spill, no lift, the browser pans. Without visualViewport the layout
 // viewport stands in; without :has() the page keeps its full layout.
 const KB_SHORT_PX = 500;
+const LIST_MIN_PX = 120;   // a conversation shorter than this in the full layout is not readable: go compact
 const coarsePointer = window.matchMedia ? window.matchMedia('(pointer: coarse)') : { matches: false };
 function composerSpill() {
   const win = document.querySelector('.chat-window');
@@ -937,18 +1199,19 @@ function fitKeyboard() {
   const typing = coarsePointer.matches && document.activeElement === inputEl;
   root.style.removeProperty('--kb-lift');
   // At rest too: a screen too short for the full layout (320x568, a landscape phone) would cut the CREC082
-  // notice off at the bottom, so it gets the same compact form. Measured in the full layout. No lift at rest:
-  // the page does not scroll, so a lifted nav could not be reached again.
+  // notice off at the bottom, or leave the conversation a sliver between the header and the composer, so it
+  // gets the same compact form. Measured in the full layout. No lift at rest: the page does not scroll, so a
+  // lifted header could not be reached again.
   root.removeAttribute('data-kb-compact');
-  const compact = (typing && vvH < KB_SHORT_PX) || composerSpill() > 0.5;
+  const compact = (typing && vvH < KB_SHORT_PX) || composerSpill() > 0.5 || msgEl.clientHeight < LIST_MIN_PX;
   root.toggleAttribute('data-kb-compact', compact);
   if (!typing) return;
-  const nav = document.querySelector('body > nav');
   const head = document.querySelector('.chat-head');
-  if (!nav) return;
-  // At most the whole nav + header. The card does not always grow 1:1 with the lift (it can be squeezed below
+  if (!head) return;
+  // At most everything above the chat card: the opener row and the session header (css/shell.css applies the
+  // lift to <main> and the opener). The card does not always grow 1:1 with the lift (it can be squeezed below
   // its content), so re-measure: a couple of passes settle it.
-  const cap = Math.ceil((head || nav).getBoundingClientRect().bottom - nav.getBoundingClientRect().top);
+  const cap = Math.ceil(head.getBoundingClientRect().bottom);
   let lift = 0;
   for (let pass = 0; pass < 4; pass++) {
     const spill = composerSpill();

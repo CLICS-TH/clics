@@ -553,7 +553,7 @@ await scenario(browser, base, 'W: the live bubble itself (liveReply): text grows
   check(!r.dots, 'typing dots replaced');
 });
 
-// ---- The "thinking more deeply" line (SSE `status` { phase: 'thinking' }, sent once the turn is accepted) ----
+// ---- The thinking line: up from send (#548), kept by SSE `status` { phase: 'thinking' } once the turn is accepted ----
 // route.fulfill sends a whole body at once, so it cannot show the state BETWEEN `status` and the first delta.
 // Here the message POST is answered in the page instead: a fetch wrapper hands back a ReadableStream the test
 // writes one event at a time (__sse.push / close / fail). Every value #chatLive takes is kept in __live.
@@ -581,7 +581,7 @@ const STREAM_HOOK = () => {
   });
 };
 const STREAMED = { init: STREAM_HOOK, onPost: ({ route }) => json(route, 500, { error: 'the message POST should have been answered in the page' }) };
-const THINK_TH = 'กำลังวิเคราะห์เชิงลึก…', THINK_EN = 'Thinking more deeply…';
+const THINK_TH = 'กำลังคิด…', THINK_EN = 'Thinking…';
 // Send with the button: on a phone, Enter is a new line.
 const streamSend = async (page, t = text) => {
   await page.waitForFunction(() => !document.getElementById('sendBtn').disabled);
@@ -651,14 +651,14 @@ await scenario(browser, base, 'Y: prefers-reduced-motion -> the line is static a
   check(r.line === 'none' && r.dots === 'none', `reduce: line ${r.line}, dots ${r.dots}`);
 });
 
-await scenario(browser, base, 'Z: unknown phase / event ignored; a second status neither draws nor announces it twice', STREAMED, async ({ page }) => {
+await scenario(browser, base, 'Z: unknown phase / event ignored; a status neither draws nor announces the line a second time', STREAMED, async ({ page }) => {
   await streamSend(page);
   await push(page, 'status', { phase: 'searching' });
   await push(page, 'ping', { x: 1 });
   await push(page, 'status', {});
   await push(page, 'status', null);
   await page.waitForTimeout(300);
-  check(await count(page, '.typing-thinking') === 0, 'unknown phase, no phase, null data, unknown event: nothing shown');
+  check(await count(page, '.typing-thinking') === 1 && await announcedThinking(page) === 1, 'unknown phase, no phase, null data, unknown event: nothing added to the one line shown since send, announced once');
   check(await count(page, '.typing-dots') === 1, 'the pending bubble is untouched');
   await push(page, 'status', { phase: 'thinking' });
   await page.waitForTimeout(300);
@@ -666,6 +666,27 @@ await scenario(browser, base, 'Z: unknown phase / event ignored; a second status
   await page.waitForTimeout(300);
   check(await count(page, '.typing-thinking') === 1, 'one line after two status events');
   check(await announcedThinking(page) === 1, `announced once (${await announcedThinking(page)})`);
+  // Once "Still working…" is up under the line (8 s in production), only `thinking` takes it down again: an
+  // unknown phase, a status with no phase and an unknown event leave both notes as they are.
+  await push(page, 'done', doneOk('R1'));
+  await bodyHas(page, 'R1');
+  await page.evaluate(() => { AI_SLOW.afterMs = 400; });
+  await streamSend(page, 'second question');
+  await page.waitForFunction(() => document.querySelector('#messages .typing-note:not(.typing-thinking)')?.innerText.includes(AI_SLOW.en));
+  const slow = await page.locator('#messages .typing-note').allInnerTexts();
+  check(slow.some((n) => n.includes('Still working')), `"Still working…" is up before the unknown events (${JSON.stringify(slow)})`);
+  await push(page, 'status', { phase: 'searching' });
+  await push(page, 'ping', { x: 1 });
+  await push(page, 'status', {});
+  await push(page, 'status', null);
+  await page.waitForTimeout(300);
+  const kept = await page.locator('#messages .typing-note').allInnerTexts();
+  check(JSON.stringify(kept) === JSON.stringify(slow) && kept.some((n) => n.includes('Still working')), `an unknown phase leaves "Still working…" up (${JSON.stringify(kept)})`);
+  check(await announcedThinking(page) === 2, `and announces nothing (${await announcedThinking(page)} thinking announcements over two turns)`);
+  await push(page, 'status', { phase: 'thinking' });
+  await page.waitForTimeout(200);
+  const after = await page.locator('#messages .typing-note').allInnerTexts();
+  check(after.length === 1 && after[0].includes(THINK_EN), `the known phase is what takes "Still working…" down (${JSON.stringify(after)})`);
 });
 
 await scenario(browser, base, 'AA: a whitespace-only first delta keeps the line (never a blank bubble); real text replaces it', STREAMED, async ({ page }) => {
@@ -695,7 +716,7 @@ await scenario(browser, base, 'AB: replace takes the line down without re-showin
   check(await count(page, '.msg-streaming .typing-thinking') === 1, 'another status: the line is back');
   const order = await page.evaluate(() => [...document.querySelector('#messages .msg-streaming').children].map((c) => c.className));
   check(order.indexOf('typing-note typing-thinking') < order.indexOf('msg-stream-body'), `above the reply text (${order.join(' > ')})`);
-  check(await announcedThinking(page) === 2, `announced again for the new appearance (${await announcedThinking(page)})`);
+  check(await announcedThinking(page) === 1, `announced once per turn, not again when the line comes back (${await announcedThinking(page)})`);
   await push(page, 'delta', { text: 'CORRECTED' });
   await page.waitForTimeout(150);
   check(await count(page, '.typing-thinking') === 0, 'the next delta takes it down');

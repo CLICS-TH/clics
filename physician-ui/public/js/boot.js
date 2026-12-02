@@ -145,8 +145,12 @@
     cluster.appendChild(viewBtn);
     cluster.appendChild(themeBtn);
 
+    // A signed-in page: the sidebar shell's profile menu (js/shell.js) holds the toggles.
+    var shellSlot = document.getElementById('shellToggles');
     var nav = document.querySelector('nav');
-    if (nav) {
+    if (shellSlot) {
+      shellSlot.appendChild(cluster);
+    } else if (nav) {
       var rightDiv = nav.querySelector('div');
       if (rightDiv) rightDiv.appendChild(cluster);
       else nav.appendChild(cluster);
@@ -160,12 +164,16 @@
   // skips it, so Back after Sign out would show the signed-in page again; repeat the same rule here.
   // A different token means another user signed in on this tab since the page rendered, so the page
   // re-renders under them instead of showing the previous user's data.
+  // A public page that rendered signed in (the manual, which then draws the sidebar shell with the PLE
+  // history and the physician's name) has no sign-in guard to repeat: when the session it rendered under
+  // has ended or changed, it reloads, and draws its public view or the new user's shell.
   var renderedToken = null;
   try { renderedToken = localStorage.getItem('clics_token'); } catch (err) {}
   window.addEventListener('pageshow', function (e) {
-    if (!e.persisted || d.hasAttribute('data-public')) return;
+    if (!e.persisted) return;
     try {
       var token = localStorage.getItem('clics_token');
+      if (d.hasAttribute('data-public')) { if (renderedToken && token !== renderedToken) location.reload(); return; }
       if (!token) location.replace('/login');
       else if (token !== renderedToken) location.reload();
     } catch (err) {}

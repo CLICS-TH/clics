@@ -6,6 +6,8 @@ import { readFile, writeFile, mkdtemp, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
+import { createServer } from 'node:http';
+import { EventEmitter } from 'node:events';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -50,12 +52,12 @@ test('a check with no row fails the run', async () => {
 });
 
 test('a pending row that names no ticket fails the run', async () => {
-  const line = original.split('\n').find((l) => l.includes('`start-screen/example-prompts`'));
+  const line = original.split('\n').find((l) => l.includes('`portal-language/one-language`'));
   const broken = original.replace(line, line.replace(/pending #\d+/, 'pending'));
   assert.notEqual(broken, original);
   const r = await runOn(broken);
   assert.equal(r.code, 1);
-  assert.match(r.stdout, /start-screen\/example-prompts\): pending row names no ticket/);
+  assert.match(r.stdout, /portal-language\/one-language\): pending row names no ticket/);
 });
 
 test('a row whose state disagrees with its check fails the run', () => {
@@ -64,8 +66,8 @@ test('a row whose state disagrees with its check fails the run', () => {
 });
 
 test('an active row whose check is still PENDING fails the run', () => {
-  const rows = parseChecklist(original).map((r) => (r.check === 'portal-chat/reply-rating' ? { ...r, state: 'active' } : r));
-  assert.match(validate(rows, registry).join('\n'), /reply-rating\): row is active but its check is PENDING/);
+  const rows = parseChecklist(original).map((r) => (r.check === 'portal-language/switch-in-profile' ? { ...r, state: 'active' } : r));
+  assert.match(validate(rows, registry).join('\n'), /switch-in-profile\): row is active but its check is PENDING/);
 });
 
 test('a row with a stray "|" in a cell fails to parse', () => {
@@ -170,7 +172,14 @@ const dashSkip = !dashServed && !process.env.CI && `nothing serves ${DASH}`;
 
 // A copy of the check files in which `dashboard-shell/sidebar` is active and waits for CONV_SELECTOR on the
 // signed-in auditor's /home, and a copy of the checklist with that row set to active.
-async function dashboardCheckCopy() {
+const SELECTOR_PROBE = `async ({ dashboard }) => {
+    dashboard.setApi((req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(req.url.endsWith('/auditor/queue') ? '[]' : '{}'); });
+    const page = await dashboard.open('/home');
+    const sel = process.env.CONV_SELECTOR;
+    await page.locator(sel).first().waitFor({ timeout: 8000 }).catch(() => { throw new Error(sel + ' is not on the signed-in /home'); });
+  }`;
+
+async function dashboardCheckCopy(probe = SELECTOR_PROBE) {
   const dir = await mkdtemp(join(tmpdir(), 'conventions-checks-'));
   const lib = new URL('./lib/', import.meta.url).href;
   for (const f of (await readdir(CHECKS_DIR)).filter((n) => n.endsWith('.mjs'))) {
@@ -180,12 +189,7 @@ async function dashboardCheckCopy() {
   // The probe replaces whatever the file holds for that key (PENDING or the real check, since #549): the file's
   // checks are kept under another name and re-exported with the probe last, which wins.
   const active = shell.replace('export default {', 'const fileChecks = {') + `
-export default { ...fileChecks, 'dashboard-shell/sidebar': async ({ dashboard }) => {
-    dashboard.setApi((req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(req.url.endsWith('/auditor/queue') ? '[]' : '{}'); });
-    const page = await dashboard.open('/home');
-    const sel = process.env.CONV_SELECTOR;
-    await page.locator(sel).first().waitFor({ timeout: 8000 }).catch(() => { throw new Error(sel + ' is not on the signed-in /home'); });
-  } };
+export default { ...fileChecks, 'dashboard-shell/sidebar': ${probe} };
 `;
   assert.notEqual(active, shell);
   await writeFile(join(dir, 'dashboard-shell.mjs'), active);
@@ -195,15 +199,84 @@ export default { ...fileChecks, 'dashboard-shell/sidebar': async ({ dashboard })
   return { dir, checklist };
 }
 
-async function runDashboardCheck(selector) {
-  const { dir, checklist } = await dashboardCheckCopy();
+async function runDashboardCheck(selector, { probe, env = {} } = {}) {
+  const { dir, checklist } = await dashboardCheckCopy(probe);
   try {
-    const { stdout } = await promisify(execFile)(process.execPath, [RUN, '--checklist', checklist, '--checks', dir, '--only', 'dashboard-shell/sidebar'], { env: { ...process.env, CONV_SELECTOR: selector }, timeout: 90000 });
+    const { stdout } = await promisify(execFile)(process.execPath, [RUN, '--checklist', checklist, '--checks', dir, '--only', 'dashboard-shell/sidebar'], { env: { ...process.env, CONV_SELECTOR: selector, ...env }, timeout: 90000 });
     return { code: 0, stdout };
   } catch (e) {
     return { code: e.code, stdout: `${e.stdout}${e.stderr}` };
   }
 }
+
+// ---- a request still in flight when its context closes does not end the run ----
+// The dashboard checks close a context mid-check (`page.context().close()`), and the runner closes every context
+// after a check. The real runner and lib/dashboard.mjs run here against a stand-in page, so this needs no built
+// dashboard: the stub API holds one request, the check closes the context, and the stub then answers into it.
+async function runOnStandIn(probe) {
+  const standIn = createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<!doctype html><title>stand-in</title><p>stand-in</p>'); });
+  await new Promise((r) => standIn.listen(0, '127.0.0.1', r));
+  try {
+    return await runDashboardCheck('', { probe, env: { DASH_URL: `http://127.0.0.1:${standIn.address().port}/audit` } });
+  } finally {
+    standIn.close();
+  }
+}
+
+test('a check that closes its context with a stubbed request still in flight passes, and the run goes on', async () => {
+  const probe = `async ({ dashboard }) => {
+    let held;
+    const asked = new Promise((r) => { held = r; });
+    dashboard.setApi(async (req, res) => {
+      held();
+      await new Promise((r) => setTimeout(r, 600));
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end('{}');
+    });
+    const page = await dashboard.open('/home');
+    await page.evaluate(() => { fetch('/api/held').catch(() => {}); });
+    await asked;
+    await page.context().close();
+    await new Promise((r) => setTimeout(r, 1500));
+  }`;
+  const r = await runOnStandIn(probe);
+  assert.doesNotMatch(r.stdout, /route\.(fetch|fulfill|abort|continue)|has been (disposed|closed)/, r.stdout);
+  assert.equal(r.code, 0, r.stdout);
+  assert.match(r.stdout, /PASS dashboard-shell\/sidebar/);
+  assert.match(r.stdout, /1\/1 active checks passed/);
+});
+
+// ---- any other route-handler failure still ends the run, though the runner closes the context right after ----
+// The stub drops the connection, so the route handler in lib/dashboard.mjs fails with a connection error while
+// its context is open. The check then returns and the runner closes that context: the close must not excuse it.
+test('a route handler that fails with its context open ends the run, though the context closes right after', async () => {
+  const probe = `async ({ dashboard }) => {
+    let held;
+    const asked = new Promise((r) => { held = r; });
+    dashboard.setApi((req) => { req.socket.destroy(); held(); });
+    const page = await dashboard.open('/home');
+    await page.evaluate(() => { fetch('/api/dropped').catch(() => {}); });
+    await asked;
+    await new Promise((r) => setTimeout(r, 300));
+  }`;
+  const r = await runOnStandIn(probe);
+  assert.notEqual(r.code, 0, r.stdout);
+  assert.match(r.stdout, /route\.fetch: .*(socket hang up|ECONNRESET)/, r.stdout);
+  assert.doesNotMatch(r.stdout, /PASS dashboard-shell\/sidebar/, r.stdout);
+});
+
+test('whileOpen drops a closed-target failure and throws any other, whenever the context closes', async () => {
+  const { whileOpen } = await import('./lib/route.mjs');
+  const failing = (ctx, message) => whileOpen(ctx, async () => { throw new Error(message); })({});
+  for (const closed of ['route.fulfill: Target page, context or browser has been closed', 'route.fulfill: Fetch response has been disposed', 'route.fetch: Request context disposed.']) {
+    await failing(new EventEmitter(), closed);
+  }
+  for (const other of ["ENOENT: no such file or directory, open 'marked.min.js'", 'apiRequestContext.fetch: connect ECONNREFUSED 127.0.0.1:3001']) {
+    const ctx = new EventEmitter();
+    setTimeout(() => ctx.emit('close'), 50);
+    await assert.rejects(failing(ctx, other), { message: other });
+  }
+});
 
 test('a dashboard check passes on a selector the signed-in page has', { skip: dashSkip }, async () => {
   assert.ok(dashServed, `nothing serves ${DASH}/login`);

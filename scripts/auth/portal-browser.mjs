@@ -50,7 +50,17 @@ const USERS = {
   auditor: { id: 'u-auditor', email: 'auditor@ci.test', role: 'auditor', consented_at: '2026-01-01T00:00:00Z', full_name_th: 'ผู้ตรวจ ทดสอบ', full_name_en: 'CI Auditor', council_id: 'c1' },
   superadmin: { id: 'u-super', email: 'super@ci.test', role: 'superadmin', consented_at: '2026-01-01T00:00:00Z', full_name_th: 'ซูเปอร์ ทดสอบ', full_name_en: 'CI Superadmin' },
   dualRole: { id: 'u-dual', email: 'dual@ci.test', role: 'physician', can_audit: true, consented_at: '2026-01-01T00:00:00Z', full_name_th: 'แพทย์ ผู้ตรวจ', full_name_en: 'CI Dual Role' },
+  history: { id: 'u-hist', email: 'history@ci.test', role: 'physician', consented_at: '2026-01-01T00:00:00Z', full_name_th: 'HISTORY-NAME', full_name_en: 'HISTORY-NAME' },
 };
+// A PLE history only its owner may see: the sidebar shell draws the title, the folder and the physician's name
+// on every signed-in page, the manual included. The Back walk after Sign out looks for these markers on screen.
+const PLE_HISTORY = {
+  'u-hist': {
+    ples: [{ id: 'p-hist', title: 'HISTORY-PLE-TITLE', chief_complaint: 'HISTORY-COMPLAINT', status: 'active', started_at: '2026-01-02T00:00:00Z', folder_id: 'f-hist' }],
+    folders: [{ id: 'f-hist', name: 'HISTORY-FOLDER' }],
+  },
+};
+const HISTORY_MARKERS = ['HISTORY-PLE-TITLE', 'HISTORY-FOLDER', 'HISTORY-COMPLAINT', 'HISTORY-NAME'];
 // Bank details only their owner may see; the cross-user scenario looks for the marker on screen.
 const PAYMENT_INFO = {
   'u-alpha': { account_name: 'ALPHA', bank: 'ALPHA-BANK', account_no: '1111111111', promptpay: '' },
@@ -173,6 +183,8 @@ function apiServer() {
     }
     if (path === '/auth/payment-info') return json(200, { payment_info: PAYMENT_INFO[u.id] || null });
     if (path === '/auth/request-auditor') return json(200, { can_audit: !!u.can_audit });
+    if (req.method === 'GET' && path === '/ples' && PLE_HISTORY[u.id]) return json(200, PLE_HISTORY[u.id].ples);
+    if (req.method === 'GET' && path === '/ples/folders' && PLE_HISTORY[u.id]) return json(200, PLE_HISTORY[u.id].folders);
     if (req.method === 'GET' && /^\/(ples|ples\/folders|auditor\/queue)$/.test(path)) return json(200, []);
     return json(200, {});
   });
@@ -272,6 +284,21 @@ function isPrivate(href) {
   if (url.origin !== PORTAL) return false;
   if (url.pathname === '/audit' || url.pathname.startsWith('/audit/')) return url.pathname !== '/audit/login';
   return !PORTAL_PUBLIC.has(url.pathname);
+}
+
+// Sign out and Link Google live in the sidebar's profile menu (#548). Opens it, and the phone drawer
+// around it first, so the steps below press the same controls a person would.
+async function openProfileMenu(page) {
+  const menu = page.locator('#shellProfileMenu');
+  await page.locator('#shellProfileBtn').waitFor({ state: 'attached', timeout: 10000 });
+  if (await menu.isVisible()) return;
+  if (!(await page.locator('#shellProfileBtn').isVisible())) await page.click('#shellOpener');
+  await page.click('#shellProfileBtn');
+  await menu.waitFor({ state: 'visible', timeout: 10000 });
+}
+async function signOut(page) {
+  await openProfileMenu(page);
+  await page.click('#logoutBtn');
 }
 
 const storedUser = (page) => page.evaluate(() => localStorage.getItem('clics_user')).catch(() => null);
@@ -488,6 +515,7 @@ async function pressThroughGis(page, ctx, path = '/login') {
 // Two tabs of one browser, each at a Google button; `button` is the page's own ('#googleBtn' or '#linkGoogleBtn').
 // Pressing ours swaps in Google's, which hands over the credential on the next click.
 async function pressOwnGoogleButton(page, button = '#googleBtn') {
+  if (button === '#linkGoogleBtn') await openProfileMenu(page);
   await page.locator(button).waitFor({ state: 'visible', timeout: 10000 });
   await page.click(button);
   await page.locator('#fakeGoogleBtn').waitFor({ state: 'visible', timeout: 10000 });
@@ -521,6 +549,7 @@ async function checkRedirectPress(t, page, ctx, origin, where, { path = '/login'
     await settle(page);
   }
   const button = signedIn ? '#linkGoogleBtn' : '#googleBtn';
+  if (signedIn) await openProfileMenu(page);
   await page.locator(button).waitFor({ state: 'visible', timeout: 10000 });
   await page.click(button);
   await until(() => authorizeRequests.length > 0, `${where}: a request to Supabase's authorize endpoint`);
@@ -549,6 +578,7 @@ async function signedInDashboard(page) {
 
 // From the dashboard to Google's credential reaching the page: press Link Google, then Google's button.
 async function pressLinkThroughGis(page, credential = 'ci-google-id-token') {
+  await openProfileMenu(page);
   await page.locator('#linkGoogleBtn').waitFor({ state: 'visible', timeout: 10000 });
   await page.click('#linkGoogleBtn');
   await page.locator('#fakeGoogleBtn').waitFor({ state: 'visible', timeout: 10000 });
@@ -570,7 +600,7 @@ const SCENARIOS = [
       await emailSignIn(page, USERS.physician);
       await page.waitForURL(`${PORTAL}/dashboard`);
       await settle(page);
-      await page.click('#logoutBtn');
+      await signOut(page);
       await page.waitForURL(`${PORTAL}/login`);
       await settle(page);
       await assertSignedOut(t, page, ctx, 'after Sign out');
@@ -595,7 +625,7 @@ const SCENARIOS = [
       await emailSignIn(page, USERS.physician);
       await page.waitForURL(`${PORTAL}/dashboard`);
       await settle(page);
-      await page.click('#logoutBtn');
+      await signOut(page);
       await page.waitForURL(`${PORTAL}/login`);
       await settle(page);
       t.check(revokeCalls === 1, `revoke called ${revokeCalls} times`);
@@ -614,11 +644,63 @@ const SCENARIOS = [
       await settle(page);
       await page.goto(`${PORTAL}/payment`);
       await settle(page);
-      await page.click('#logoutBtn');
+      await signOut(page);
       await page.waitForURL(`${PORTAL}/login`);
       await settle(page);
       await assertSignedOut(t, page, ctx, 'after Sign out');
       await walkBack(t, page, ctx, 'deep');
+    },
+  },
+  {
+    // #548: the manual is a public page (no sign-in guard) that draws the sidebar shell when signed in, so
+    // PORTAL_PUBLIC keeps it out of assertSignedOut. What it may show after Sign out is checked here: the
+    // page itself, not its address.
+    name: 'signed-in manual, another page, Sign out: Back, Forward and a reload show no PLE history or name',
+    async run(t, page, ctx) {
+      const manualRestores = [];
+      page.on('console', (m) => { if (m.text() === `pw:bfcache-restore ${PORTAL}/manual`) manualRestores.push(m.text()); });
+      const seen = async () => { const hits = []; for (const m of HISTORY_MARKERS) if (await shows(page, m)) hits.push(m); return hits; };
+      const shellDrawn = ['HISTORY-PLE-TITLE', 'HISTORY-FOLDER', 'HISTORY-NAME'];
+      await page.goto(`${PORTAL}/forgot`);
+      await emailSignIn(page, USERS.history);
+      await page.waitForURL(`${PORTAL}/dashboard`);
+      await settle(page);
+      await page.goto(`${PORTAL}/manual`);
+      await settle(page);
+      await until(async () => { const hits = await seen(); return shellDrawn.every((m) => hits.includes(m)); },
+        'setup: the signed-in manual to draw the PLE title, its folder and the physician\'s name');
+      // A real link to another page, so the manual stays in the back/forward cache with the shell drawn.
+      await page.click('#shellSidebar a.shell-logo');
+      await page.waitForURL(`${PORTAL}/dashboard`);
+      await settle(page);
+      await signOut(page);
+      await page.waitForURL(`${PORTAL}/login`);
+      await settle(page);
+      await assertSignedOut(t, page, ctx, 'after Sign out');
+      let manualSteps = 0;
+      const clean = async (step) => {
+        await sleep(500);
+        const where = `${step} at ${page.url()}`;
+        const hits = await seen();
+        t.check(hits.length === 0, `${where}: the page shows ${hits.join(', ')} after Sign out`);
+        const leaks = await storedTokens(ctx);
+        t.check(leaks.length === 0, `${where}: storage holds ${leaks.join(', ')}`);
+        if (new URL(page.url()).pathname !== '/manual') return;
+        manualSteps++;
+        // The signed-out manual is the public page: its own bar and its content, no sidebar shell.
+        t.check((await page.locator('#shellSidebar').count()) === 0, `${where}: the signed-out manual still has the sidebar shell`);
+        t.check(await page.locator('body > nav').isVisible().catch(() => false), `${where}: the signed-out manual lost its public bar`);
+        t.check(await page.locator('#main .guide-toc').first().isVisible().catch(() => false), `${where}: the signed-out manual shows no contents list`);
+      };
+      await walk(page, 'Back', clean);
+      await walk(page, 'Forward', clean);
+      t.check(manualRestores.length > 0, 'the manual was never restored from the back/forward cache, so its guard went untested');
+      t.check(manualSteps > 0, 'no Back or Forward step landed on the manual');
+      await page.goto(`${PORTAL}/manual`);
+      await settle(page);
+      await page.reload();
+      await settle(page);
+      await clean('reload');
     },
   },
   {
@@ -634,7 +716,7 @@ const SCENARIOS = [
       t.check(await shows(page, 'ALPHA-BANK'), 'setup: A\'s payment page never showed A\'s bank');
       await page.goBack({ waitUntil: 'commit' });
       await settle(page);
-      await page.click('#logoutBtn');
+      await signOut(page);
       await page.waitForURL(`${PORTAL}/login`);
       await settle(page);
       await emailSignIn(page, USERS.bravo, { open: false });
@@ -662,7 +744,7 @@ const SCENARIOS = [
       await page.getByRole('button', { name: /กลับสู่หน้าแพทย์/ }).click();
       await page.waitForURL(`${PORTAL}/dashboard`);
       await settle(page);
-      await page.click('#logoutBtn');
+      await signOut(page);
       await page.waitForURL(`${PORTAL}/login`);
       await settle(page);
       await assertSignedOut(t, page, ctx, 'after Sign out');
@@ -675,7 +757,7 @@ const SCENARIOS = [
       await dualRoleToConsole(page);
       await page.goBack({ waitUntil: 'commit' });
       await settle(page);
-      await page.click('#logoutBtn');
+      await signOut(page);
       await page.waitForURL(`${PORTAL}/login`);
       await settle(page);
       await assertSignedOut(t, page, ctx, 'after Sign out');
@@ -692,7 +774,7 @@ const SCENARIOS = [
       await dualRoleToConsole(page);
       await page.goBack({ waitUntil: 'commit' });
       await settle(page);
-      await page.click('#logoutBtn');
+      await signOut(page);
       await page.waitForURL(`${PORTAL}/login`);
       await settle(page);
       await emailSignIn(page, USERS.bravo, { open: false });
@@ -909,6 +991,7 @@ const SCENARIOS = [
       resetGoogleStubs();
       const g = watchGoogle(page, ctx);
       const before = await signedInDashboard(page);
+      await openProfileMenu(page);
       await page.locator('#linkGoogleBtn').waitFor({ state: 'visible', timeout: 10000 });
       t.check(g.gsi.length === 0, `Google's script was requested before the press: ${g.gsi.join(', ')}`);
       await page.click('#linkGoogleBtn');
@@ -1089,6 +1172,7 @@ const SCENARIOS = [
       const before = await signedInDashboard(page);
       const shown = () => page.locator('#linkGoogleMsg').innerText();
       const button = page.locator('#linkGoogleBtn');
+      await openProfileMenu(page);
       await button.waitFor({ state: 'visible', timeout: 10000 });
       gsiBlocked = true;
       await button.click();
@@ -1096,6 +1180,9 @@ const SCENARIOS = [
       t.check(bilingual(await shown()), `blocked script message is not bilingual: "${await shown()}"`);
       t.check(!/อีเมล|email/i.test(await shown()), `blocked script message sends a signed-in user to email sign-in: "${await shown()}"`);
       await page.setViewportSize({ width: 320, height: 700 });
+      // A resize closes the sidebar's menus; wait for that before opening the profile menu again.
+      await page.locator('#shellProfileMenu').waitFor({ state: 'hidden', timeout: 10000 });
+      await openProfileMenu(page);
       const msgBox = await page.locator('#linkGoogleMsg').evaluate((el) => ({ px: parseFloat(getComputedStyle(el).fontSize), role: el.getAttribute('role'), wide: el.scrollWidth > el.clientWidth || el.getBoundingClientRect().right > innerWidth}));
       t.check(msgBox.px >= 15.33, `the link failure message is ${msgBox.px}px, below the 15.33px Thai floor`);
       t.check(msgBox.role === 'alert', `the link failure message has role=${msgBox.role}, so a screen reader says nothing`);
@@ -1248,7 +1335,7 @@ const SCENARIOS = [
       await page.goto(`${PORTAL}/auth/callback#access_token=${at}&refresh_token=ci-refresh&expires_in=3600&token_type=bearer&provider_token=g`);
       await page.waitForURL(`${PORTAL}/dashboard`);
       await settle(page);
-      await page.click('#logoutBtn');
+      await signOut(page);
       await page.waitForURL(`${PORTAL}/login`);
       await settle(page);
       await assertSignedOut(t, page, ctx, 'after Sign out');
