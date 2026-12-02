@@ -103,8 +103,8 @@ check names, with no exemption for plain links or checkboxes; contrast is pinned
 | Touch target | 44 x 44px | at phone width, the control's hit area; a checkbox or radio counts with its label |
 
 A floor is never met by shrinking what it measures: a control that cannot fit its label at the floor gets a
-shorter label or a second line, not smaller text. A control on master that misses a floor (the chat's
-reply actions are 12px Thai today) is brought up to it by the ticket that moves or rebuilds it.
+shorter label or a second line, not smaller text. A control on master that misses a floor is brought up to it by the ticket that moves or rebuilds
+it (#548 did so for the chat's reply actions, which were 12px Thai).
 
 ## Overview
 

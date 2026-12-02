@@ -11,25 +11,41 @@
   <link rel="stylesheet" href="/css/fonts.css" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/css/main.css" />
+  <!-- Sidebar shell: reserves the sidebar's space before first paint (css/shell.css reads data-shell). -->
+  <script>(function(){try{if(localStorage.getItem('clics_token'))document.documentElement.setAttribute('data-shell',localStorage.getItem('clics_sidebar_collapsed')==='1'?'collapsed':'open');}catch(e){}})();</script>
+  <link rel="stylesheet" href="/css/shell.css" />
   <link rel="prefetch" href="/dashboard" />
   <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
 </head>
 <body>
-  <nav><span class="brand">CLICS</span><div><a href="/dashboard">← Dashboard</a></div></nav>
+  <main id="main" tabindex="-1">
   <div class="container" style="max-width:700px">
     <header class="page-intro">
       <p class="eyebrow">LPDP · Progress</p>
       <h1>ความก้าวหน้าของคุณ</h1>
       <p class="sub">Longitudinal Personal Development Profile — เส้นทางคะแนน PIS-7 ของคุณตลอดการเรียนรู้</p>
     </header>
+    <!-- Total and Passed: the two counts the home page's strip showed until the start screen replaced it (#548).
+         Always shown, with or without a scored episode. Filled by loadCounts() below. -->
+    <div id="lpdpCounts" class="lpdp-counts" role="group" aria-label="จำนวนบทเรียน / Episode counts">
+      <div class="lpdp-count"><p class="lpdp-count-value" id="lpdpTotal">…</p><p class="lpdp-count-label">บทเรียนทั้งหมด<span class="bi-en">Total</span></p></div>
+      <div class="lpdp-count"><p class="lpdp-count-value" id="lpdpPassed">…</p><p class="lpdp-count-label">ผ่านแล้ว<span class="bi-en">Passed</span></p></div>
+      <p class="lpdp-count-note" id="lpdpCountsNote" role="status" hidden>โหลดจำนวนบทเรียนไม่สำเร็จ กรุณารีเฟรช<span class="bi-en">Could not load the counts. Please refresh.</span></p>
+    </div>
     <div id="lpdpSummary" class="lpdp-summary" style="display:none"></div>
     <div class="card"><div class="chart-box"><canvas id="lpdpChart"></canvas></div></div>
     <p id="noData" style="display:none;color:var(--muted);text-align:center;padding:20px"></p>
   </div>
+  </main>
   <script src="/js/config.js"></script>
   <script src="/js/api.js"></script>
   <script src="/js/auth.js"></script>
   <script src="/js/labels.js"></script>
+  <script src="/js/icons.js"></script>
+  <script src="/js/ui.js"></script>
+  <script src="/js/portal-copy.js"></script>
+  <script src="/js/usage.js"></script>
+  <script src="/js/shell.js"></script>
   <script src="/js/boot.js" defer></script>
   <script>
     // cssVar comes from /js/labels.js
@@ -124,7 +140,25 @@
       })
       .catch((e) => { if (e && e.message === 'auth') return; showError(); });
     }
+    // Total = every PLE of this physician (GET /ples). Passed = those whose status is 'ple_pass' or 'evaluated':
+    // 'ple_pass' is the short gap between screening and scoring, so counting it alone showed 0 to a physician who
+    // had finished. Mirrors backend/src/lib/ple-status.js COMPLETED_STATUSES. Independent of the score chart
+    // above: the counts mean something before the first score. A list that did not load is "unavailable",
+    // never 0 (api.js answers a failure with an { error } object, not an array).
+    const PASSED_STATUSES = ['ple_pass', 'evaluated'];
+    function showCounts(total, passed, failed) {
+      document.getElementById('lpdpTotal').textContent = total;
+      document.getElementById('lpdpPassed').textContent = passed;
+      document.getElementById('lpdpCountsNote').hidden = !failed;
+    }
+    function loadCounts() {
+      Promise.resolve().then(() => api.getPlEs()).then(list => {
+        if (!Array.isArray(list)) { showCounts('—', '—', true); return; }
+        showCounts(String(list.length), String(list.filter(p => p && PASSED_STATUSES.includes(p.status)).length), false);
+      }).catch(() => showCounts('—', '—', true));
+    }
     window.addEventListener('DOMContentLoaded', loadLpdp);
+    window.addEventListener('DOMContentLoaded', loadCounts);
   </script>
 </body>
 </html>

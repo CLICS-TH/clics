@@ -452,11 +452,13 @@ operator** — see the ordering below.
   Specialty is required (API-enforced) for council-scoped roles when the council has specialties.
 - **Create/edit/invite** — superadmin create+edit user and the invites form gained **specialty (cascading
   off council) + position** dropdowns; the create-user password field gained an **eye/reveal** toggle.
-- **Identity label** — specialty · position shown under the name in both nav bars (audit-dashboard `NavBar`,
-  physician-ui dashboard header).
+- **Identity label** — specialty · position shown under the name in the audit-dashboard `NavBar` and in the
+  Portal's profile menu (the sidebar shell, `physician-ui/public/js/shell.js`; the Portal has had no top bar
+  since #548).
 - **Google account linking** — `POST /auth/link-google` records the on-prem `oauth_identities` row for a
-  password/invited user who signs in with their **same-email** Google account; physician-ui dashboard shows
-  a "Link Google" button when `/auth/me`'s `linked_providers` lacks `google`. **Depends on Supabase
+  password/invited user who signs in with their **same-email** Google account; the Portal's profile menu (the
+  sidebar shell, on every signed-in page) shows a "Link Google account" button when Google sign-in is
+  configured and `/auth/me`'s `linked_providers` lacks `google`. **Depends on Supabase
   same-email identity auto-linking being enabled** for the project (verify in the Supabase dashboard).
 - **Tier-1 submit guard** — the physician "End & submit" now opens a readiness checklist (the client-checkable
   C1–C3: duration/turns/depth) + a note that AI-judged C4–C6 run on submit + an irreversibility warning.

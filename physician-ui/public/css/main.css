@@ -184,7 +184,7 @@ nav { view-transition-name: clics-nav; }
 
 /* ===== Base a11y rules (design-a11y pass) ===== */
 /* An author `display:` on a class beats the UA `[hidden]{display:none}`, which already hid nothing on
-   .hero-stats and .notice and had to be re-asserted per class. One rule, so no class has to remember. */
+   .notice and had to be re-asserted per class. One rule, so no class has to remember. */
 [hidden] { display: none !important; }
 /* Visually hidden, still read by screen readers (speaker labels, composer label, typing status). */
 .sr-only {
@@ -305,22 +305,39 @@ body:has(.chat-page) { display:flex; flex-direction:column; height:100dvh; overf
    page and push the composer off a phone screen. Lock the root too, and keep a scroller's overscroll (and
    pull-to-refresh, which mid-turn reloaded into the lost-connection settle) inside it. */
 html:has(.chat-page) { overflow:hidden; overscroll-behavior:none; }
-body:has(.chat-page) nav { flex:none; }
 /* width:100% — auto cross-axis margins (.container's margin:0 auto) otherwise suppress flex stretch,
    letting the container size to intrinsic content and overflow narrow screens. max-width still caps it. */
 .chat-page { flex:1 1 auto; min-height:0; min-width:0; width:100%; display:flex; flex-direction:column; padding-top:0; padding-bottom:0; }
 
 /* ===== Slim Claude-style chat header (one strip; conversation is the hero) ===== */
-.chat-head { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; padding:14px 0 12px; border-bottom:1px solid var(--hairline); }
-.ch-left { display:flex; align-items:center; gap:8px 12px; min-width:0; flex:1 1 auto; flex-wrap:nowrap; overflow:hidden; }
-.ch-right { position:relative; display:flex; align-items:center; gap:8px; flex:none; flex-wrap:wrap; justify-content:flex-end; min-width:0; }
+/* Floors (DESIGN.md): the title, the metrics, Pause, End and the usage figure are Thai running text or control
+   labels, so each is --fs-body-th (15.36px); an English gloss is .bi-en's 0.84em of that (12.9px). Nothing here
+   is clipped to fit: both clusters wrap, and the header is a size container so that it sheds what it can do
+   without as its own width shrinks (the sidebar beside it takes 288px), whatever the screen is:
+     <= 500px  the usage track goes (the figure stays) and Pause / End put their English line under the Thai
+     <= 420px  the "Token Usage" label goes too (the figure keeps its tooltip)
+   A size container is a stacking context: z-index keeps the progress popover above the chat card below it. */
+.chat-head { position:relative; z-index:30; container:chat-head / inline-size; display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; padding:14px 0 12px; border-bottom:1px solid var(--hairline); }
+.ch-left { display:flex; align-items:center; gap:6px 12px; min-width:0; flex:1 1 auto; flex-wrap:wrap; }
+.ch-right { position:relative; display:flex; align-items:center; gap:8px; flex:0 1 auto; max-width:100%; margin-left:auto; flex-wrap:wrap; justify-content:flex-end; min-width:0; }
 .ch-ple { font-size:12px; font-weight:700; letter-spacing:.4px; color:var(--coral-text); background:var(--coral-ring);  /* not --coral: 2.68:1 on the composited tint */ padding:3px 9px; border-radius:var(--r-pill); white-space:nowrap; flex:none; }
-.ch-title { font-family:var(--font-body); font-size:14px; font-weight:600; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; max-width:28ch; }
-.ch-metric { display:inline-flex; align-items:center; gap:5px; font-size:13px; color:var(--muted); white-space:nowrap; flex:none; }
+.ch-title { font-family:var(--font-body); font-size:var(--fs-body-th); font-weight:600; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:0 1 auto; min-width:0; max-width:min(28ch, 100%); }
+.ch-metric { display:inline-flex; align-items:center; gap:5px; font-size:var(--fs-body-th); color:var(--muted); white-space:nowrap; flex:none; }
 .ch-metric svg { width:15px; height:15px; color:var(--muted); }
 .ch-metric span#timer, .ch-metric span#turns { font-weight:700; color:var(--ink); font-variant-numeric:tabular-nums; }
 .btn-sm { padding:7px 12px; font-size:13px; }
 .btn-sm svg { width:15px; height:15px; }
+.chat-head .btn-sm { font-size:var(--fs-body-th); white-space:nowrap; }
+@container chat-head (max-width: 500px) {
+  .usage-mini .um-track { display:none; }
+  /* Icon beside two lines: Thai above, English under it. */
+  .chat-head .btn-sm { display:inline-grid; grid-template-columns:auto auto; column-gap:6px; row-gap:0; align-items:center; justify-items:start; padding:4px 10px; line-height:1.25; text-align:left; }
+  .chat-head .btn-sm svg { grid-row:1 / span 2; }
+  .chat-head .btn-sm .bi-en { grid-column:2; margin-left:0; }
+}
+@container chat-head (max-width: 420px) {
+  .usage-mini .um-label { display:none; }
+}
 /* AI-allowance chip */
 .usage-chip { font-size:12px; font-weight:700; padding:5px 11px; border-radius:var(--r-pill); background:var(--surface-soft); border:1px solid var(--hairline); white-space:nowrap; flex:none; font-variant-numeric:tabular-nums; }
 /* Minimal AI-allowance bar — battery style, fill = remaining */
@@ -328,7 +345,7 @@ body:has(.chat-page) nav { flex:none; }
 .usage-mini .um-label { font-size:12px; font-weight:700; letter-spacing:.4px; color:var(--muted); }
 .usage-mini .um-track { width:58px; height:6px; border-radius:99px; background:rgba(127,127,127,.22); overflow:hidden; }
 .usage-mini .um-fill { display:block; height:100%; border-radius:99px; transition:width .3s, background .2s; }
-.usage-mini .um-pct { font-size:12px; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.usage-mini .um-pct { font-size:var(--fs-body-th); font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
 /* Chat + artifact panel sit in a flex ROW so the panel splits the view on desktop. */
 .chat-container { display:flex; flex-direction:row; flex:1 1 auto; min-height:0; min-width:0; }
 .chat-window { position:relative; display:flex; flex-direction:column; flex:1 1 auto; min-height:0; min-width:0; }
@@ -340,11 +357,32 @@ body:has(.chat-page) nav { flex:none; }
    (which made the chat read oversized) — yet stays comfortably readable, not small, and gives
    Thai script (denser glyphs) enough size. 17px on every width. */
 .chat-messages { position:relative; overscroll-behavior:contain; flex:1; min-height:0; overflow-y:auto; padding:20px 6px; display:flex; flex-direction:column; gap:18px; font-size:17px; }
+/* One centred column (DESIGN.md "Chat column"): the conversation and the composer share a column of at most
+   --chat-col, centred in the chat card. The list itself stays full width, so its scrollbar sits at the card's
+   edge: every item in it takes equal side margins instead, and the gutter above is kept on both edges so the
+   column's centre does not move when a scrollbar appears. The composer takes the same width as padding (below).
+   Narrower than the column (every phone: an overlay scrollbar has no gutter) both are full width, as before.
+   A bubble's own cap is a share of the column, not of the list. The page container is a little wider than the
+   other pages' (860px) so the card holds the column, the list's padding and both gutters. */
+.chat-page { --chat-col:760px; }
+.container.chat-page { max-width:920px; }
+.chat-page .chat-messages { scrollbar-gutter:stable both-edges; }
+.chat-page .chat-messages > * { margin-inline:max(0px, calc((100% - var(--chat-col)) / 2)); }
+.chat-page .msg-physician { max-width:min(78%, calc(var(--chat-col) * .78)); }
+.chat-page .msg-assistant { max-width:min(90%, calc(var(--chat-col) * .9)); }
+/* The case card: the chief complaint the PLE was started with, above the conversation (js/ple-chat.js
+   drawCaseCard). Not a message: a --surface-card panel with a hairline border, the full width of the column, no
+   bubble corner, no speaker label. Label --body-color and text --ink on --surface-card: 9.02:1 and 15.26:1
+   light, 12:1 and 14.88:1 dark (measured by the portal-chat/centred-column check). */
+.case-card { flex:none; background:var(--surface-card); border:1px solid var(--hairline); border-radius:var(--r-lg); padding:14px 18px; min-width:0; overflow-wrap:anywhere; }
+.case-card-label { font-size:var(--fs-body-th); font-weight:700; line-height:1.4; color:var(--body-color); margin-bottom:4px; }
+.case-card-text { color:var(--ink); line-height:1.6; white-space:pre-wrap; }
 .msg-physician { align-self:flex-end; background:var(--coral-active); color:var(--on-primary); padding:13px 17px; border-radius:18px 18px 5px 18px; max-width:78%; min-width:0; overflow-wrap:anywhere; line-height:1.6; box-shadow:0 1px 2px rgba(20,20,19,0.08); }
 .msg-assistant { align-self:flex-start; background:var(--surface-card); border:1px solid var(--hairline); padding:18px 20px; border-radius:18px 18px 18px 5px; max-width:90%; min-width:0; color:var(--body-color); overflow-wrap:anywhere; line-height:1.72; box-shadow:0 1px 3px rgba(20,20,19,0.05); }
 
-/* A status line in the typing bubble: the turn has run long (js/ui.js armSlowNote), the model is reasoning before it
-   writes (.typing-thinking) or a reply is being corrected (ple-chat.js liveReply). --muted on the --surface-card bubble. */
+/* A status line in the typing bubble: the thinking indicator, up from send until the first text (.typing-thinking),
+   a turn not yet accepted that has run long (js/ui.js armSlowNote), or a reply being corrected (ple-chat.js
+   liveReply). --muted on the --surface-card bubble. */
 .typing-note { margin-top:6px; font-size:var(--fs-body-th); color:var(--muted); line-height:1.5; }
 .typing-note .bi-en { font-size:.84em; }
 
@@ -409,18 +447,39 @@ body:has(.chat-page) nav { flex:none; }
 .msg-socratic .soc-label { display:block; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.6px; margin-bottom:3px; }  /* opacity .85 dropped it to 3.51:1 */
 .msg-socratic .soc-text { font-style:italic; font-weight:600; }
 
-/* Per-message actions (Copy / Retry) — quiet until hover/focus on pointer devices, always shown on touch */
-.msg-actions { display:flex; flex-wrap:wrap; gap:4px; margin-top:10px; opacity:0; transition:opacity .15s; }
+/* The actions row under a reply (Copy, Report, thumbs up, thumbs down), on a failed turn (Retry) and on a refusal
+   the physician can act on (its link) — quiet until hover/focus on pointer devices, always shown on touch, on
+   the newest reply and on a reply that carries a rating.
+   Floors (DESIGN.md): every label is the Thai body size (--fs-body-th, 15.36px); at phone width every control
+   is 44 x 44px (the data-mobile and coarse-pointer rules below); the text is --body-color, not --muted, which
+   lands at 4.54:1 on --surface-card, the bubble. --body-color measures 9.02:1 on a reply and 10.34:1 on a notice or a code
+   block; dark 12:1 and 13.72:1 (the portal-chat checks assert 4.5:1 on every one). */
+.msg-actions { display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin-top:10px; opacity:0; transition:opacity .15s; }
 .msg-assistant:hover .msg-actions, .msg-assistant:focus-within .msg-actions,
-.msg-assistant.is-latest .msg-actions { opacity:1; }   /* the newest reply always shows Copy / Report (js marks it .is-latest) */
+.msg-assistant.is-latest .msg-actions,   /* the newest reply always shows its row (js marks it .is-latest) */
+.msg-actions.has-rating { opacity:1; }
 @media (hover:none) { .msg-actions { opacity:1; } }
-.msg-act-btn { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; background:none; border:1px solid transparent; border-radius:var(--r-sm); padding:4px 8px; font-family:var(--font-body); font-size:12px; font-weight:600; color:var(--muted); cursor:pointer; transition:background .15s, color .15s, border-color .15s; }
+.msg-act-btn { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; background:none; border:1px solid transparent; border-radius:var(--r-sm); padding:5px 10px; font-family:var(--font-body); font-size:var(--fs-body-th); line-height:1.4; font-weight:600; color:var(--body-color); text-decoration:none; cursor:pointer; transition:background .15s, color .15s, border-color .15s; }
 .msg-act-btn:hover { background:var(--canvas); color:var(--ink); border-color:var(--hairline); }
-.msg-act-btn svg { width:14px; height:14px; }
-/* Report an AI reply. Thai text here is 13px (the sibling Copy button is 12px); the colour is
-   --body-color rather than --muted because --muted lands at ~4.5:1 on --surface-card, the bubble
-   surface, and this is the one control whose purpose is safety. */
-.msg-report-btn { font-size:13px; color:var(--body-color); }
+.msg-act-btn svg { width:16px; height:16px; flex:none; }
+/* A refusal's link (consent: the start screen). Underlined, so it reads as a link without relying on colour; it
+   may wrap, since its label is a short sentence. */
+.msg-act-link { white-space:normal; text-align:left; text-decoration:underline; text-underline-offset:3px; color:var(--ink); }
+/* Reply rating: two icon buttons with aria-pressed. Pressed is a filled thumb inside a bordered box (--ink on
+   --canvas, 17.5:1 light and 17:1 dark; the --field-border box is 3:1 or more), never colour alone. */
+.msg-rate-btn { justify-content:center; padding:5px 8px; min-width:34px; }
+.msg-rate-btn svg { width:18px; height:18px; }
+.msg-rate-btn[aria-pressed="true"] { background:var(--canvas); border-color:var(--field-border); color:var(--ink); }
+.msg-rate-btn[aria-pressed="true"] svg { fill:currentColor; fill-opacity:.22; }
+/* A code block and its copy button (js/ple-chat.js addCodeCopyButtons): the button sits above the code, at the
+   right, outside the part that scrolls sideways. --body-color on --canvas; the "copied" state is --success-text
+   on --canvas, 6.67:1 or more light and 14.08:1 dark. */
+.code-block { margin:12px 0; border:1px solid var(--hairline); border-radius:var(--r-md); background:var(--canvas); overflow:hidden; }
+.code-block > .code-copy-btn { display:flex; margin:4px 4px 0 auto; }
+.code-block > .code-copy-btn.is-copied { color:var(--success-text); }
+.code-block > .md-scroll { margin:0; }
+.msg-assistant .code-block pre code { border:none; border-radius:0; background:transparent; }
+/* Report an AI reply. */
 .msg-report-btn[aria-disabled="true"] { cursor:default; }
 .msg-report-btn[aria-disabled="true"]:hover { background:none; border-color:transparent; color:var(--body-color); }
 .msg-report-btn:focus-visible { outline:2px solid var(--coral-active); outline-offset:2px; }
@@ -461,7 +520,7 @@ body:has(.chat-page) nav { flex:none; }
    NEVER changes the conversation height. */
 /* position:static so the popover's containing block is .ch-right (its right edge hugs the viewport),
    keeping the dropdown on-screen regardless of where the trigger button sits in the row. */
-.session-progress { position:static; flex:none; font-size:12.5px; }
+.session-progress { position:static; flex:none; font-size:var(--fs-body-th); }
 .session-progress .ch-prog { cursor:pointer; list-style:none; display:inline-flex; align-items:center; justify-content:center; width:34px; height:34px; border-radius:var(--r-md); border:1px solid var(--hairline); background:var(--surface-soft); color:var(--muted); transition:color .15s, border-color .15s; }
 .session-progress .ch-prog:hover { color:var(--ink); border-color:var(--muted-soft); }
 .session-progress .ch-prog::-webkit-details-marker { display:none; }
@@ -489,6 +548,8 @@ body:has(.chat-page) nav { flex:none; }
 /* Bottom padding lifts the composer clear of the iOS home indicator / Android gesture bar (needs
    viewport-fit=cover). The chat-page already insets left/right on mobile, so only the bottom inset. */
 .composer-wrap { padding:12px 16px calc(14px + var(--safe-b)); border-top:1px solid var(--hairline); }
+/* The composer, its notices and its hint share the conversation's centred column (see .chat-messages above). */
+.chat-page .composer-wrap { padding-inline:max(16px, calc((100% - var(--chat-col)) / 2)); }
 .composer { display:flex; align-items:flex-end; gap:8px; border:1px solid var(--field-border); border-radius:var(--r-xl); background:var(--canvas); padding:8px 8px 8px 16px; transition:border-color .15s, box-shadow .15s; }
 .composer:focus-within { border-color:var(--coral); box-shadow:0 0 0 3px var(--coral-ring); }
 /* 16px (not 15): iOS Safari auto-zooms the whole viewport when a focused input is < 16px. */
@@ -502,11 +563,11 @@ body:has(.chat-page) nav { flex:none; }
 /* While a turn runs the box is read-only (focus and screen-reader position kept); show it is not taking input. */
 .composer textarea[readonly] { color:var(--muted); }
 .composer-send svg { width:20px; height:20px; }
-.composer-hint { font-size:12px; color:var(--muted-soft); line-height:1.5; margin:8px 2px 0; }
+.composer-hint { font-size:var(--fs-body-th); color:var(--muted-soft); line-height:1.5; margin:8px 2px 0; }
 /* On touch, Enter is a newline and only Send submits (js/ui.js enterSends uses this SAME query), so the touch hint says so. */
 .hint-touch { display:none; }
 /* A Thai clause in the hint must not break mid-phrase ("ขึ้นบรรทัด / ใหม่" did at 375px). */
-.hint-touch .nowrap { white-space:nowrap; }
+.hint-fine .nowrap, .hint-touch .nowrap { white-space:nowrap; }
 @media (pointer:coarse) { .hint-fine { display:none; } .hint-touch { display:inline; } }
 /* Standing "AI can be wrong" notice (CREC082 AI Governance & Safety Plan §7). Quiet by design — plain --muted
    text, no band — but 13.5px and --muted (>=4.5:1 on the chat card in both themes) so it stays readable in
@@ -516,8 +577,8 @@ body:has(.chat-page) nav { flex:none; }
 .ai-disclaimer-short { display:none; }
 /* Soft keyboard up on a short viewport (js/ple-chat.js fitKeyboard sets html[data-kb-compact]): the input hint
    goes and the CREC082 notice drops to its one-line form. It is shortened, never hidden. While typing, if the
-   composer area still spills out of the chat card, the nav and session header move up off the screen by the
-   spill (--kb-lift), as a phone does when it pans to a focused field; nothing is taken out of the page, and it
+   composer area still spills out of the chat card, the page moves up off the screen by the spill (--kb-lift,
+   applied in css/shell.css), as a phone does when it pans to a focused field; nothing is taken out of the page, and it
    all returns on close. */
 html[data-kb-compact] .composer-hint { display:none; }
 html[data-kb-compact] .ai-disclaimer > [lang]:not(.ai-disclaimer-short) { display:none; }
@@ -525,7 +586,6 @@ html[data-kb-compact] .ai-disclaimer-short { display:block; }
 html[data-kb-compact] .chat-head { padding:6px 0; }   /* also at rest on a screen too short for the full layout */
 html[data-kb-compact] .ai-disclaimer { margin-top:4px; }
 html[data-kb-compact] .composer-wrap { padding-top:8px; padding-bottom:calc(6px + var(--safe-b)); }
-body:has(.chat-page) > nav { margin-top:calc(-1 * var(--kb-lift, 0px)); }   /* 0 unless typing (fitKeyboard) */
 /* Touch sizing handled centrally by the `@media (pointer:coarse)` floor in the primitives block. */
 
 /* ===== Clinical artifacts ===== */
@@ -640,11 +700,13 @@ html[data-manual-lang="en"] .toggle-label [data-lang="en"] { display:inline; }
    desktop size on fine pointers. Add new buttons here, not as bespoke per-class touch sizes. */
 @media (pointer:coarse) {
   .btn, .btn-sm, .composer-send, .ch-prog, .msg-act-btn, .scroll-bottom,
-  .artifact-icon-btn, .icon-btn, .toggle-btn, .pw-toggle, .session-progress .ch-prog {
+  .artifact-icon-btn, .toggle-btn, .pw-toggle, .session-progress .ch-prog {
     min-height:var(--tap-min); min-width:var(--tap-min);
   }
+  /* The chat's message box: one line of text is 24px, so the padding makes up the 44px target. */
+  .composer textarea { min-height:var(--tap-min); padding-block:10px; }
   /* Text-entry fields ≥16px on touch so iOS Safari / iPadOS never auto-zooms on focus (covers
-     .form-group, .folder-form input, .conv-move, .inline-edit without per-class edits).
+     .form-group and the sidebar's fields without per-class edits).
      !important: this a11y floor must beat the more specific per-class font-sizes (e.g. `.form-group
      input` is 0,1,1 and would otherwise win the cascade over this 0,0,1 rule). */
   input:not([type=checkbox]):not([type=radio]):not([type=range]),
@@ -673,7 +735,7 @@ html[data-manual-lang="en"] .toggle-label [data-lang="en"] { display:inline; }
 /* Driven by one `data-mobile` attribute that the pre-paint <head> snippet sets (and boot.js keeps
    live on resize/rotation) for BOTH real-narrow viewports AND the forced-mobile toggle. Authoring a
    mobile rule ONCE here means it can never drift between a media query and a forced-view block again
-   (the old bug that left `.folder-form` un-stacked). The app renders its content via JS, so relying
+   (the old bug that left a form un-stacked on one of the two). The app renders its content via JS, so relying
    on JS for this attribute adds no new failure mode; the slim @media fallback below covers the
    pre-attribute first paint, and `data-mobile` is never set when the user forces desktop. */
 html[data-mobile] .container { padding: 28px 20px; }
@@ -682,13 +744,19 @@ html[data-mobile] nav { flex-wrap: wrap; gap: 8px; padding: 14px 18px; }
 html[data-mobile] nav > div { flex-wrap: wrap; gap: 6px 12px; }
 html[data-mobile] .toggle-cluster { margin-left: 8px; }
 html[data-mobile] .chat-messages { gap: 16px; }
-/* Message action buttons (Copy / Report) are 30px tall on a fine pointer; any mobile layout - a narrow
+/* Message action buttons (Copy / Report / rating / Retry, a code block's copy) are about 34px tall on a fine pointer; any mobile layout - a narrow
    desktop window or the forced-mobile view included - gets the 44px target. The coarse-pointer floor
    above only covers real touch devices. The hover/focus box grows with it; the glyph and label do not. */
 html[data-mobile] .msg-act-btn { min-height: var(--tap-min); min-width: var(--tap-min); }
+/* The same for the message box and the session header's controls. */
+html[data-mobile] .composer textarea { min-height: var(--tap-min); padding-block: 10px; }
+/* The hint's English line goes under the Thai one: beside it, it wrapped as one unbreakable block. */
+html[data-mobile] .composer-hint .bi-en { display: block; margin-left: 0; white-space: normal; }
+html[data-mobile] .chat-head .btn-sm,
+html[data-mobile] .session-progress .ch-prog { min-height: var(--tap-min); min-width: var(--tap-min); }
 /* Slim chat header on phones: full-width, no vertical container padding, drop the case title. */
 html[data-mobile] .chat-page { padding: 0 16px; }
-html[data-mobile] .chat-head { padding: 12px 0 10px; }
+html[data-mobile] .chat-head { padding: 4px 0 8px; gap: 6px 10px; }
 html[data-mobile] .ch-title { display: none; }
 /* The left cluster must WRAP, not clip — its `overflow:hidden;flex-wrap:nowrap` clipped badges at 320px. */
 html[data-mobile] .ch-left { flex-wrap: wrap; overflow: visible; }
@@ -698,14 +766,6 @@ html[data-mobile] .ch-right { flex-basis: 100%; }
 html[data-mobile] .ch-right { justify-content: flex-start; }
 html[data-mobile] .msg-physician,
 html[data-mobile] .msg-assistant { max-width: 90%; }
-html[data-mobile] .conv-row { flex-direction: column; align-items: stretch; gap: 10px; }
-html[data-mobile] .conv-side { justify-content: space-between; }
-/* The folder move-select takes its OWN full-width line above the rename/delete icons (order:-1), so the
-   long "— ไม่จัดหมวด / Uncategorized" shows in full instead of truncating next to the buttons. */
-html[data-mobile] .conv-move { max-width: none; flex: 1 1 100%; order: -1; min-width: 0; }
-/* New-folder input takes a full-width line (flex-basis 100%); Create/Cancel wrap to the row below, so the
-   "ชื่อโฟลเดอร์ / Folder name…" placeholder isn't crushed to ~30px next to the buttons. */
-html[data-mobile] .folder-form input { flex: 1 1 100%; min-width: 0; }
 
 /* Slim pre-attribute fallback: a real narrow viewport still gets the overflow-critical rules even
    before `data-mobile` lands (the head snippet sets it pre-paint, so this is belt-and-suspenders). */
@@ -714,7 +774,6 @@ html[data-mobile] .folder-form input { flex: 1 1 100%; min-width: 0; }
   html:not([data-view="desktop"]):not([data-mobile]) .ch-title { display: none; }
   html:not([data-view="desktop"]):not([data-mobile]) .ch-left,
   html:not([data-view="desktop"]):not([data-mobile]) .ch-right { flex-basis: 100%; }
-  html:not([data-view="desktop"]):not([data-mobile]) .conv-row { flex-direction: column; align-items: stretch; }
 }
 
 /* Extra-small phones (≤360px, iPhone SE): tighten page/card/nav padding so content breathes. */
@@ -741,7 +800,6 @@ html[data-view="desktop"] body { min-width: 1040px; }
   font-size: 12px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase;
   color: var(--coral-text); margin-bottom: 8px;  /* --coral was 3.11:1 at 12px */
 }
-.page-intro-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 /* Fluid 27→37px across 320→1280px — one clamp replaces the two duplicated mobile `font-size:27px`
    overrides (real-mobile + forced-mobile), so the hero scales smoothly with no hierarchy jump. */
 .page-intro h1 { font-family: var(--font-display); font-size: clamp(1.6875rem, 1.3rem + 2.1vw, 2.3125rem); line-height: 1.06; font-weight: 600; letter-spacing: -0.022em; color: var(--ink); }
@@ -751,80 +809,11 @@ html[data-view="desktop"] body { min-width: 1040px; }
    these stop borrowing .sub and stop hard-coding font-size inline. */
 .note { color: var(--muted); font-size: var(--fs-body-th); line-height: 1.6; max-width: 62ch; overflow-wrap: break-word; }
 
-/* ===== Hero stat strip (dashboard "at a glance") ===== */
-.hero-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 18px 0 22px; }
-/* Re-assert [hidden]: the author `.hero-stats{display:grid}` above otherwise overrides the UA
-   `[hidden]{display:none}` (author beats UA), so the show/hide toggle had no visual effect. */
-.hero-stats[hidden] { display: none; }
-html[data-mobile] .hero-stats { grid-template-columns: repeat(2, 1fr); }
-.stat-card { display: block; border: 1px solid var(--hairline); border-radius: var(--r-lg); background: var(--surface-card); padding: 16px 14px 14px; text-align: center; min-width: 0; text-decoration: none; color: inherit; transition: border-color .15s, box-shadow .15s; }
-.stat-card:hover { border-color: var(--coral); box-shadow: 0 1px 3px rgba(20,20,19,0.06); }
-:root[data-theme="dark"] .stat-card { background: var(--surface-soft); }
-/* Body (not serif) font so digits are unambiguous; --coral-active (≈4.8:1 on the card, 7.8:1 in dark)
-   contrasts the warm card instead of blending with it. */
-.stat-card .stat-value { font-family: var(--font-body); font-size: clamp(1.6rem, 1.2rem + 1.4vw, 2.05rem); font-weight: 700; line-height: 1.1; color: var(--coral-active); font-variant-numeric: tabular-nums; }
-.stat-card .stat-label { margin-top: 4px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
-
-/* ===== Dashboard toolbar + new-folder form ===== */
-.dash-toolbar { display: flex; gap: 12px; justify-content: flex-end; flex-wrap: wrap; margin-bottom: 18px; }
-.folder-form { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
-.folder-form input {
-  flex: 1; min-width: 200px; padding: 10px 12px;
-  border: 1px solid var(--field-border); border-radius: var(--r-md);
-  font-size: 14px; font-family: var(--font-body); background: var(--canvas); color: var(--ink); outline: none;
-  transition: border-color .15s, box-shadow .15s;
-}
-.folder-form input:focus { border-color: var(--coral); box-shadow: 0 0 0 3px var(--coral-ring); }
-
-/* ===== Folder groups + conversation rows ===== */
-.folder-group { border: 1px solid var(--hairline); border-radius: var(--r-lg); margin-bottom: 16px; overflow: hidden; background: var(--canvas); }
-/* Dark mode: lift the cards off the canvas-coloured page (mirrors the .card override). */
-:root[data-theme="dark"] .folder-group { background: var(--surface-soft); }
-:root[data-theme="dark"] .conv-row { background: var(--surface-card); }
-.folder-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 18px; background: var(--surface-soft); }
-.folder-toggle { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 0; background: none; border: none; cursor: pointer; font: inherit; color: var(--ink); text-align: left; }
-.folder-caret { color: var(--muted); transition: transform .2s ease; }
-@media (prefers-reduced-motion: reduce) { .folder-caret { transition: none; } }
-.folder-group.is-collapsed .folder-caret { transform: rotate(-90deg); }
-.folder-group.is-collapsed .folder-body { display: none; }
-.folder-name { font-weight: 600; overflow-wrap: anywhere; }
-.folder-count { flex-shrink: 0; background: var(--surface-card); color: var(--muted); border-radius: var(--r-pill); padding: 1px 10px; font-size: 12px; font-weight: 600; }
-.folder-controls { display: flex; gap: 4px; flex-shrink: 0; }
-.folder-body { padding: 10px; display: flex; flex-direction: column; gap: 10px; }
-
-.conv-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border: 1px solid var(--hairline); border-radius: var(--r-md); background: var(--canvas); transition: border-color .15s, box-shadow .15s; }
-.conv-row:hover { border-color: var(--coral); box-shadow: 0 1px 3px rgba(20,20,19,0.06); }
-.conv-main { flex: 1; min-width: 0; cursor: pointer; }
-.conv-main:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: var(--r-sm); }
-.conv-title { font-weight: 600; margin-bottom: 4px; overflow-wrap: anywhere; }
-.conv-meta { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.conv-side { display: flex; align-items: center; gap: 10px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
-.conv-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.conv-move { max-width: 170px; min-width: 0; min-height: 44px; padding: 6px 10px; border: 1px solid var(--field-border); border-radius: var(--r-sm); font-size: 13px; font-family: var(--font-body); background: var(--canvas); color: var(--ink); outline: none; }
-.conv-move:focus { border-color: var(--coral); box-shadow: 0 0 0 3px var(--coral-ring); }
-
-/* ≥44px touch targets (WCAG 2.5.5) — was 30px, easy to mis-tap delete on a phone */
-.icon-btn { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; min-width: 44px; min-height: 44px; padding: 8px; background: var(--surface-soft); border: 1px solid var(--hairline); border-radius: var(--r-sm); cursor: pointer; line-height: 1; color: var(--muted); transition: background .15s, color .15s, border-color .15s; }
-.icon-btn:hover { color: var(--ink); border-color: var(--muted-soft); }
-.icon-btn svg { width: 18px; height: 18px; display: block; }
-.icon-btn-danger:hover { color: var(--error); border-color: var(--error); }
-.inline-edit { width: 100%; max-width: 420px; min-width: 0; font: inherit; font-weight: 600; padding: 5px 9px; border: 1px solid var(--coral); border-radius: var(--r-sm); background: var(--canvas); color: var(--ink); outline: none; box-shadow: 0 0 0 3px var(--coral-ring); }
-.list-empty { color: var(--muted); text-align: center; padding: 18px; font-size: 14px; }
-
-/* Empty-state: the call-to-action lives IN the void, not only up in the toolbar */
-.empty-state { text-align: center; padding: 44px 24px; border: 1px dashed var(--hairline); border-radius: var(--r-lg); background: var(--surface-soft); }
-.empty-state h3 { font-family: var(--font-display); font-size: 22px; font-weight: 600; margin-bottom: 6px; }
-.empty-state p { color: var(--muted); font-size: 14px; margin-bottom: 18px; }
-
 /* ===== Subtle motion / gimmicks (disabled under reduced-motion) ===== */
 @keyframes clics-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: no-preference) {
   .page-intro { animation: clics-rise .5s ease both; }
-  .card, .folder-group { animation: clics-rise .45s ease both; }
-  .folder-group:nth-of-type(2) { animation-delay: .05s; }
-  .folder-group:nth-of-type(3) { animation-delay: .10s; }
-  .folder-group:nth-of-type(4) { animation-delay: .15s; }
-  .folder-group:nth-of-type(n+5) { animation-delay: .20s; }
+  .card { animation: clics-rise .45s ease both; }
 }
 
 /* ===== ECG-pulse brand mark (the "lively" CLICS logo) =====
@@ -890,13 +879,21 @@ html[data-mobile] .hero-stats { grid-template-columns: repeat(2, 1fr); }
 .modal-card h2 { font-family:var(--font-display); font-size:24px; font-weight:600; margin-bottom:10px; color:var(--ink); }
 .modal-body { color:var(--body-color); font-size:var(--fs-body-th); line-height:1.6; margin-bottom:22px; overflow-wrap:anywhere; }
 .modal-actions { display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap; }
-.modal-actions .btn { min-height:44px; }
+.modal-actions .btn { min-height:44px; font-size:var(--fs-body-th); }   /* Thai labels: the body floor, not .btn's 14px */
 .consent-point { display:flex; gap:13px; align-items:flex-start; }
 .consent-point > svg { color:var(--coral); flex:none; margin-top:1px; }
 .consent-point b { display:block; color:var(--ink); font-size:14.5px; }
 .consent-point p { font-size:13px; color:var(--muted); margin-top:3px; line-height:1.5; }
 .toast-wrap { position:fixed; left:50%; bottom:calc(24px + var(--safe-b)); transform:translateX(-50%); z-index:1100; display:flex; flex-direction:column; gap:8px; align-items:center; pointer-events:none; }
-.toast { pointer-events:auto; background:var(--surface-dark); color:var(--on-dark); padding:12px 18px; border-radius:var(--r-pill); font-size:14px; box-shadow:0 6px 20px rgba(20,20,19,0.28); max-width:90vw; overflow-wrap:anywhere; }
+/* Thai text: the body floor. A rounded box, not a pill: a message of two or three lines in a pill is an oval. */
+.toast { pointer-events:auto; background:var(--surface-dark); color:var(--on-dark); padding:12px 18px; border-radius:var(--r-xl); font-size:var(--fs-body-th); line-height:1.5; box-shadow:0 6px 20px rgba(20,20,19,0.28); max-width:90vw; overflow-wrap:anywhere; }
+/* Phone: a bar across the foot of the screen. On the chat page, which does not scroll, a bar there would lie on
+   the composer and the AI notice, so it takes a row of its own under the chat card instead (the body is a
+   flex column there) and covers nothing; the row is gone again when the message goes. */
+html[data-mobile] .toast-wrap { left:12px; right:12px; bottom:calc(12px + var(--safe-b)); transform:none; align-items:stretch; }
+html[data-mobile] .toast { max-width:none; }
+html[data-mobile] body:has(.chat-page) > .toast-wrap { position:static; flex:none; padding:0 16px; }
+html[data-mobile] body:has(.chat-page) > .toast-wrap:not(:empty) { padding:6px 16px calc(6px + var(--safe-b)); }
 .toast-error { background:var(--error); color:#fff; }
 .toast-success { background:var(--success-text); color:#fff; }
 /* Dark theme flips --success-text / --error to LIGHT tones, so the white-on-fill pair above measured
@@ -920,7 +917,7 @@ html[data-mobile] .hero-stats { grid-template-columns: repeat(2, 1fr); }
 /* ===== Inline notice band (chat composer: transcript-length warning) =====
    Same warning pair as .status-band.is-review (pinned in audit-dashboard/__tests__/contrast.test.ts),
    sized for a one-line advisory rather than a verdict. [hidden] re-asserted: the author display:flex
-   would otherwise beat the UA [hidden]{display:none} (same fix as .hero-stats). */
+   would otherwise beat the UA [hidden]{display:none}. */
 .notice { display:flex; align-items:flex-start; gap:10px; margin:0 0 10px; padding:10px 14px; border-radius:var(--r-md); background:var(--warning-bg); color:var(--warning-text); font-size:var(--fs-body-th); font-weight:500; line-height:1.5; overflow-wrap:anywhere; }
 .notice svg { width:18px; height:18px; flex:none; margin-top:1px; }
 .notice > span { min-width:0; }
@@ -934,6 +931,15 @@ html[data-mobile] .hero-stats { grid-template-columns: repeat(2, 1fr); }
 .lpdp-trend { display:inline-flex; align-items:center; gap:6px; font-weight:700; font-size:14px; padding:6px 12px; border-radius:var(--r-pill); background:var(--surface-card); color:var(--muted); }
 .lpdp-trend.is-up { background:var(--success-bg); color:var(--success-text); }
 .lpdp-trend.is-down { background:var(--warning-bg); color:var(--warning-text); }
+/* Total and Passed (the counts the home page's strip held before the start screen, #548). Two tiles in the
+   summary's own surface; labels at the Thai body size in --muted (4.83:1 on --surface-soft, 6.07:1 dark). */
+.lpdp-counts { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; margin-bottom:16px; }
+.lpdp-count { min-width:0; background:var(--surface-soft); border:1px solid var(--hairline); border-radius:var(--r-lg); padding:14px 16px; }
+.lpdp-count-value { font-family:var(--font-display); font-size:clamp(1.75rem, 1.4rem + 1.6vw, 2.25rem); font-weight:600; line-height:1; color:var(--ink); }
+.lpdp-count-label { color:var(--muted); font-size:var(--fs-body-th); line-height:1.4; margin-top:6px; overflow-wrap:anywhere; }
+.lpdp-count-note { grid-column:1 / -1; color:var(--muted); font-size:var(--fs-body-th); line-height:1.5; }
+.lpdp-count-note .bi-en { display:block; margin-left:0; white-space:normal; }
+.lpdp-count-note[hidden] { display:none; }
 
 /* ===== Result screen: big PIS-7 score (fluid, replaces the inline 64px so it scales on phones) ===== */
 .score-display { font-family:var(--font-display); font-size:clamp(2.75rem, 2rem + 4vw, 4rem); font-weight:600; line-height:1; color:var(--coral); }
