@@ -340,6 +340,8 @@ html:has(.chat-page) { overflow:hidden; overscroll-behavior:none; }
 /* Minimal AI-allowance bar — battery style, fill = remaining */
 .usage-mini { display:inline-flex; align-items:center; gap:6px; flex:none; white-space:nowrap; }
 .usage-mini .um-label { font-size:12px; font-weight:700; letter-spacing:.4px; color:var(--muted); }
+/* Its Thai half is Thai text: the Thai floor, and no tracking (tone marks drift under letter-spacing). */
+.usage-mini .um-label [data-lang="th"] { font-size:var(--fs-body-th); letter-spacing:0; }
 .usage-mini .um-track { width:58px; height:6px; border-radius:99px; background:rgba(127,127,127,.22); overflow:hidden; }
 .usage-mini .um-fill { display:block; height:100%; border-radius:99px; transition:width .3s, background .2s; }
 .usage-mini .um-pct { font-size:var(--fs-body-th); font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
@@ -599,6 +601,8 @@ html[data-kb-compact] .composer-wrap { padding-top:8px; padding-bottom:calc(6px 
 .artifact-head { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; padding:14px 16px; border-bottom:1px solid var(--hairline); flex:none; }
 .artifact-head-meta { min-width:0; }
 .artifact-kind { display:block; font-size:12px; font-weight:700; letter-spacing:.5px; text-transform:uppercase; color:var(--coral-text); }  /* --coral was 3.11:1 */
+/* The panel's own name for a kind, in Thai: the Thai floor, and no tracking. */
+.artifact-chip [data-lang="th"], .artifact-kind [data-lang="th"], .artifact-title [data-lang="th"] { font-size:var(--fs-body-th); letter-spacing:0; }
 .artifact-title { font-family:var(--font-body); font-size:15px; font-weight:600; color:var(--ink); line-height:1.3; margin:2px 0 0; overflow-wrap:anywhere; }
 .artifact-head-actions { display:flex; gap:4px; flex:none; }
 .artifact-icon-btn { display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; border-radius:var(--r-md); border:1px solid transparent; background:none; color:var(--muted); cursor:pointer; transition:background .15s, color .15s, border-color .15s; }
