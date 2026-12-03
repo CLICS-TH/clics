@@ -598,7 +598,14 @@ const nationalId = () => { const d = [1, 1, 0, 1, 7, 0, 0, 2, 0, 7, 0, 3]; retur
 const REFUSAL_SITES = [
   { name: 'sign in', file: 'login.html', method: 'POST', path: '/auth/login', line: '#error',
     known: { status: 403, body: { error: 'Account deactivated. Contact an administrator.', code: 'deactivated' } },
+    // A refusal the page has no line for is not a wrong password, whatever its status.
+    more: [400, 401].map((status) => [`an unseen sentence with a ${status}`, { status, body: { error: UNSEEN.en }, not: { th: 'อีเมลหรือรหัสผ่านไม่ถูกต้อง', en: 'Invalid email or password.' } }]),
     act: async (page) => { await page.fill('#email', 'a@conventions.test'); await page.fill('#password', 'secret-password-1'); await page.locator('#loginForm [type=submit]').click(); } },
+  // The route answers 200 whether or not the account exists; a request that did not go through must say so.
+  { name: 'ask for a reset link', file: 'forgot.html', method: 'POST', path: '/auth/forgot-password', line: '#formErr',
+    known: { status: 429, body: { error: 'Too many reset requests — try again later.' } },
+    more: [['a 500 with no body', { status: 500, body: undefined }], ['no success card', { status: 500, body: { error: UNSEEN.en }, absent: '#successCard' }]],
+    act: async (page) => { await page.fill('#email', 'a@conventions.test'); await page.click('#sendBtn'); } },
   { name: 'start a PLE', file: 'dashboard.html', method: 'POST', path: '/ples', line: '#startError',
     known: { status: 403, body: { error: 'You have completed all 3 PLEs for this study.', code: 'ple_limit_reached' } },
     act: async (page) => { await page.fill('#complaint', 'ผู้ป่วยชาย ไข้สูง 2 วัน'); await page.click('#startBtn'); } },
@@ -646,6 +653,7 @@ const refusalCases = (site) => [
   ['a validation object', { status: site.unseenStatus || 400, body: { error: { formErrors: [], fieldErrors: { zebra_field: ['Zebra is required'] } } } }],
   // (not where the site is one status's own branch: a 503 does not reach it)
   ...(site.unseenStatus ? [] : [['the maintenance window', { status: 503, body: { error: MAINTENANCE_MESSAGE, maintenance: true }, line: MAINTENANCE_LINE }]]),
+  ...(site.more || []),
 ];
 // The line a refusal put on screen, as it shows.
 const readLine = (page, selector) => page.evaluate((selector) => {
@@ -658,7 +666,8 @@ function lineFaults(got, lang, answer) {
   if (!got || !got.shown || !got.text) return ['shows no line'];
   const faults = [];
   if (got.content) faults.push('marks its line data-content (stored data only)');
-  const sent = typeof answer.body.error === 'string' ? answer.body.error : 'zebra_field';
+  const sent = answer.body && typeof answer.body.error === 'string' ? answer.body.error : 'zebra_field';
+  if (answer.not && got.text.includes(answer.not[lang])) faults.push(`its line reads "${got.text.slice(0, 60)}": a cause the server did not give`);
   if (got.all.includes(sent) || /zebra/i.test(got.all) || got.all.includes(UNSEEN.th)) faults.push(`shows what the server sent: "${got.text.slice(0, 60)}"`);
   if (lang === 'en' ? THAI_RE.test(got.text) : !THAI_RE.test(got.text) || !!DETECT.inText(got.text)) faults.push(`its line is not in the page's language (${lang}): "${got.text.slice(0, 60)}"`);
   if (answer.line && !got.text.includes(answer.line[lang])) faults.push(`its line reads "${got.text.slice(0, 60)}", expected "${answer.line[lang]}"`);
@@ -672,13 +681,17 @@ async function scanRefusals(portal) {
       const where = `${pg.path} [${lang}] ${site.name}, ${name}`;
       try {
         languageApi(portal, { me: site.user ? { consented_at: null } : {}, over: (req, res, path) => {
-          if (req.method === site.method && path === site.path) { json(res, answer.status, answer.body); return true; }
+          if (req.method === site.method && path === site.path) {
+            if (answer.body === undefined) { res.writeHead(answer.status); res.end(); } else json(res, answer.status, answer.body);
+            return true;
+          }
         } });
         const page = await openIn(portal, pg, lang, site.user ? { user: site.user } : {});
         await site.act(page);
         await page.locator(site.line).last().waitFor({ state: 'visible', timeout: 6000 });
         await settle(150);
         for (const f of lineFaults(await readLine(page, site.line), lang, answer)) bad.push(`${where}: ${f}`);
+        if (answer.absent && await page.locator(answer.absent).isVisible()) bad.push(`${where}: ${answer.absent} is on screen, as if the request had gone through`);
         for (const o of await scanLanguage(page, lang)) bad.push(`${where}: ${o.selector}: ${o.why}: "${o.text}"`);
         if (!site.toast) {
           // The line is still on screen when the reader switches language: it must switch with the page.

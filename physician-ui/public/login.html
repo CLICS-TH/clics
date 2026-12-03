@@ -212,11 +212,12 @@
         else window.location.replace((window.CLICS_DASHBOARD_URL || '/audit') + '/login');
       } else {
         // The line for what the server answered (js/api.js serverCopy). "Wrong email or password" is said only
-        // for the answers that mean it: a 401 from the sign-in itself, and a 400 (a malformed email or a short
-        // password, a validation object). Any other answer it has no line for reads as the generic line.
+        // for the answers that mean it: the sign-in's own sentence for it (js/api.js) and a validation object
+        // (a malformed email, a short password). An answer the page has no line for, whatever its status, says
+        // only that the sign-in did not go through: it names no cause the server did not give.
         const WRONG = { th: 'อีเมลหรือรหัสผ่านไม่ถูกต้อง', en: 'Invalid email or password.' };
-        const refused = !!data && (data.httpStatus === 400 || data.httpStatus === 401);
-        window.serverCopy.into(errEl, data, refused ? WRONG : window.serverCopy.GENERIC, { validation: WRONG, own: { pending: { th: 'บัญชีของคุณอยู่ระหว่างรอการอนุมัติ', en: 'Your account is waiting for approval.' } } });
+        const FAILED = { th: 'เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่', en: 'Could not sign you in. Please try again.' };
+        window.serverCopy.into(errEl, data, FAILED, { validation: WRONG, own: { pending: { th: 'บัญชีของคุณอยู่ระหว่างรอการอนุมัติ', en: 'Your account is waiting for approval.' } } });
         errEl.style.display = 'block';
       }
     });
