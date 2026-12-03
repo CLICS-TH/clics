@@ -40,7 +40,7 @@
       host.className = 'usage-mini';
       if (over) tip(host, 'ใช้โควตา AI ครบแล้ว — ติดต่อผู้ดูแลระบบ', 'AI allowance used up — contact an administrator');
       else tip(host, 'ใช้โควตา AI ไปแล้ว ' + pct + '%', pct + '% of AI allowance used');
-      host.innerHTML = '<span class="um-label">Token Usage</span>' +
+      host.innerHTML = '<span class="um-label">' + pair('โควตา AI', 'Token Usage') + '</span>' +
         '<span class="um-track"><span class="um-fill" style="width:' + pct + '%;background:' + barColor + ';"></span></span>' +
         '<span class="um-pct" style="color:' + textColor + ';">' + (over ? pair('เต็ม', 'Full') : pair('ใช้ไป ' + pct + '%', pct + '% used')) + '</span>';
       return;

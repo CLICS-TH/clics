@@ -1,7 +1,7 @@
 // Controls for the stacked-label detector (portal-language-detect.mjs): node --test scripts/conventions/portal-language.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { stackedPair, stackedInText } from './portal-language-detect.mjs';
+import { stackedPair, stackedInText, latinOnly, SAME_IN_BOTH } from './portal-language-detect.mjs';
 
 // Thai that is one language: it holds Latin terms, slashes, key names or product names, and no translation.
 const LEGITIMATE = [
@@ -74,4 +74,49 @@ test('a Thai label stacked over its English is a stacked label, also when the Th
 
 test('a value or a term after a Thai label is not its English', () => {
   for (const [a, b] of NOT_STACKED_OVER) assert.equal(stackedPair(a, b), false, `${a} | ${b}`);
+});
+
+// ---- a label in English only (latinOnly) ----
+// Labels a Thai page may show with no Thai in them: names, acronyms, key names, values, addresses.
+const SAME_EITHER_WAY = [
+  'CLICS', 'PIS-7', 'PLE', '2 PLE', 'AI 7%', 'AI', 'CPD / CME', 'TH', 'EN', 'Enter', 'Shift+Enter', 'Google',
+  'Professional Learning Episode', 'CLICS: Case-based Learning Intelligence Credit System', 'LPDP',
+  '78 / 100', '4/5', '12:30', '→', 'somsri@conventions.test', 'https://clics.ccme.or.th/privacy', 'PromptPay',
+];
+// [a label in English only, the words that make it so]. The first seven are what the Portal showed in Thai
+// mode at b5ebc1a8 (js/usage.js, js/labels.js, js/artifacts.js, ple-result.html, lpdp.html).
+const ENGLISH_ONLY = [
+  ['Token Usage', 'Token Usage'],
+  ['Clinical Question Intelligence', 'Clinical Question Intelligence'],
+  ['AI Literacy & Prompt Skill', 'Literacy Prompt Skill'],
+  ['Care plan', 'Care plan'],
+  ['Clinical artifact', 'Clinical artifact'],
+  ['Professional Learning Episode · Evaluation', 'Evaluation'],
+  ['LPDP · Progress', 'Progress'],
+  ['Sign in with Google', 'Sign in with'],
+  ['PLE score', 'score'],
+  ['Cancel', 'Cancel'],
+  // A listed term inside a longer word is not that term.
+  ['Enterprise', 'Enterprise'],
+  ['AIM', 'AIM'],
+];
+
+test('a label of names, acronyms, key names and values is the same in both languages', () => {
+  for (const text of SAME_EITHER_WAY) assert.equal(latinOnly(text), null, text);
+});
+
+test('a label that holds Thai is never English only, whatever Latin words it holds', () => {
+  for (const text of LEGITIMATE) assert.equal(latinOnly(text), null, text);
+});
+
+test('a label with no Thai and a word outside the list is English only', () => {
+  for (const [text, words] of ENGLISH_ONLY) assert.equal(latinOnly(text), words, text);
+});
+
+test('every term written the same in both languages says why, and is not a plain English word in lower case', () => {
+  for (const [term, why] of SAME_IN_BOTH) {
+    assert.ok(typeof why === 'string' && why.length >= 10, `${term}: no reason given`);
+    assert.ok(/[A-Z]/.test(term), `${term}: a name, an acronym or a key name starts a word with a capital`);
+  }
+  assert.equal(new Set(SAME_IN_BOTH.map(([t]) => t)).size, SAME_IN_BOTH.length, 'a term is listed twice');
 });

@@ -47,7 +47,51 @@ export function detector() {
     return null;
   }
 
-  return { pair, inText };
+  // ---- a label in English only ----
+  // On a Thai page a label reads in Thai. One that holds no Thai script is English only, unless nothing is
+  // left of it once the terms below are taken out: names and key names that are written the same in both
+  // languages. Each entry says why it has no Thai form; a word that is merely untranslated does not belong here.
+  const SAME_IN_BOTH = [
+    ['Case-based Learning Intelligence Credit System', 'what CLICS stands for: the product\'s full name, under the logo'],
+    ['CLICS Calibration Workshop', 'the name of an event, as printed on its invitation (workshop.html)'],
+    ['World’s First Cohort', 'the second line of that event\'s name'],
+    ['World\'s First Cohort', 'the same line, in the tab title'],
+    ['CCME', 'acronym: the host organisation, the alt text of its logo'],
+    ['Dr Somchai Jaidee', 'the example inside the "name in English" field: a sample of what to type there'],
+    ['CLICS', 'the product name'],
+    ['Professional Learning Episode', 'what PLE stands for: the protocol\'s name for a session (GLOSSARY.md), kept in English in Thai copy'],
+    ['PLEs', 'plural of the acronym PLE'],
+    ['PLE', 'acronym: Professional Learning Episode'],
+    ['PIS-7', 'the name of the scoring rubric'],
+    ['LPDP', 'acronym: Longitudinal Personal Development Profile, the name of the progress record'],
+    ['AI', 'acronym, written in Latin letters in Thai copy'],
+    ['CME', 'acronym: the credit scheme'],
+    ['CPD', 'acronym: the credit scheme'],
+    ['OTP', 'acronym: the one-time code'],
+    ['TH', 'the language switch names a language by its code'],
+    ['EN', 'the language switch names a language by its code'],
+    ['Shift+Enter', 'key names, as printed on the keyboard'],
+    ['Enter', 'key name, as printed on the keyboard'],
+    ['Google', 'company name, on the sign-in button'],
+    ['PromptPay', 'the payment service\'s own name'],
+  ];
+  const TERMS = SAME_IN_BOTH.map(([term]) => term).sort((a, b) => b.length - a.length);
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const TERM_RE = new RegExp('(^|[^A-Za-z])(?:' + TERMS.map(esc).join('|') + ')(?![A-Za-z])', 'g');
+
+  // The English words of a label that holds no Thai, once addresses and the terms above are out; null when
+  // the label holds Thai or nothing is left ("PIS-7", "CLICS", "78 / 100", "somsri@example.test").
+  function latinOnly(text) {
+    let s = String(text == null ? '' : text);
+    if (THAI.test(s)) return null;
+    s = s.replace(/\S+@\S+/g, ' ').replace(/https?:\/\/\S+/g, ' ');
+    // Twice: a term right after another shares the character between them.
+    s = s.replace(TERM_RE, '$1 ').replace(TERM_RE, '$1 ');
+    const words = (s.match(WORD) || []).filter((w) => w.replace(/[^A-Za-z]/g, '').length >= 2);
+    return words.length ? words.join(' ') : null;
+  }
+
+  return { pair, inText, latinOnly, SAME_IN_BOTH };
 }
 
-export const { pair: stackedPair, inText: stackedInText } = detector();
+export const { pair: stackedPair, inText: stackedInText, latinOnly, SAME_IN_BOTH } = detector();

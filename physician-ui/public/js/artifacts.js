@@ -4,14 +4,21 @@
 // the clinical content. Parsing happens here on the frontend over the raw stored `content`, so artifacts
 // re-appear on reload with no extra persistence.
 (function () {
-  // Human label + icon per artifact type (the model emits the `type` attribute).
+  // Human label + icon per artifact type (the model emits the `type` attribute). One language at a time
+  // (js/lang.js): a label is written as a pair (kindLabel), so it follows the language switch.
   var KIND = {
-    differential: { label: 'Differential diagnosis', icon: 'clipboard' },
-    care_plan:    { label: 'Care plan',              icon: 'clipboard' },
-    algorithm:    { label: 'Clinical algorithm',     icon: 'sidebar' },
-    evidence:     { label: 'Evidence summary',       icon: 'clipboard' },
+    differential: { th: 'การวินิจฉัยแยกโรค', en: 'Differential diagnosis', icon: 'clipboard' },
+    care_plan:    { th: 'แผนการดูแลรักษา', en: 'Care plan', icon: 'clipboard' },
+    algorithm:    { th: 'ขั้นตอนการตัดสินใจทางคลินิก', en: 'Clinical algorithm', icon: 'sidebar' },
+    evidence:     { th: 'สรุปหลักฐาน', en: 'Evidence summary', icon: 'clipboard' },
   };
-  function kindOf(type) { return KIND[type] || { label: 'Clinical artifact', icon: 'clipboard' }; }
+  function kindOf(type) { return KIND[type] || { th: 'เอกสารทางคลินิก', en: 'Clinical artifact', icon: 'clipboard' }; }
+  function kindLabel(type) { var k = kindOf(type); return window.clicsLang.pair(k.th, k.en); }
+  // An artifact's title: the AI's own, shown as written (stored content), else this file's label for its kind.
+  function setTitle(el, a) {
+    el.toggleAttribute('data-content', !!a.titled);
+    if (a.titled) el.textContent = a.title; else el.innerHTML = kindLabel(a.type);
+  }
 
   // djb2 → short base36 hash, for a stable id derived from content (no UUID/counter that drifts per render).
   function djb2(s) { var h = 5381; for (var i = 0; i < s.length; i++) { h = ((h << 5) + h + s.charCodeAt(i)) | 0; } return (h >>> 0).toString(36); }
@@ -39,7 +46,7 @@
       var type = (attrs.match(/type\s*=\s*"([^"]*)"/i) || [])[1] || 'clinical';
       var own = (attrs.match(/title\s*=\s*"([^"]*)"/i) || [])[1];
       // `titled`: the title is the AI's own (stored content), not this file's label for the kind.
-      artifacts.push({ id: 'art-' + msgIndex + '-' + (k++) + '-' + djb2(body), type: type, title: own || kindOf(type).label, titled: !!own, body: body, truncated: truncated });
+      artifacts.push({ id: 'art-' + msgIndex + '-' + (k++) + '-' + djb2(body), type: type, title: own || kindOf(type).en, titled: !!own, body: body, truncated: truncated });
       rest = rest.slice(consumed);
     }
     clean += rest;
@@ -57,8 +64,7 @@
     b.dataset.artifactId = a.id;
     b.insertAdjacentHTML('beforeend', window.icon ? icon(kindOf(a.type).icon, 15) : '');
     var span = document.createElement('span');
-    if (a.titled) span.setAttribute('data-content', '');   // the AI's own title, shown as written
-    span.textContent = a.title;
+    setTitle(span, a);
     b.appendChild(span);
     b.addEventListener('click', function () { open(a.id); });
     return b;
@@ -70,10 +76,9 @@
     var p = panel();
     if (!a || !p) return;
     var titleEl = document.getElementById('artifactTitle');
-    titleEl.textContent = a.title;
-    titleEl.toggleAttribute('data-content', !!a.titled);
+    setTitle(titleEl, a);
     var kindEl = document.getElementById('artifactKind');
-    if (kindEl) kindEl.textContent = kindOf(a.type).label;
+    if (kindEl) kindEl.innerHTML = kindLabel(a.type);
     // Same hardened, sanitised markdown as the chat bubbles (js/ui.js); plain text if the libs did not load.
     var bodyEl = document.getElementById('artifactBody');
     var frag = window.markdownFragment ? window.markdownFragment(a.body) : null;

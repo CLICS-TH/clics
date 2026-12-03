@@ -22,7 +22,7 @@
   <main id="main" tabindex="-1">
   <div class="container" style="max-width:640px">
     <header class="page-intro">
-      <p class="eyebrow">Professional Learning Episode · Evaluation</p>
+      <p class="eyebrow"><span data-lang="th">Professional Learning Episode · ผลการประเมิน</span><span data-lang="en">Professional Learning Episode · Evaluation</span></p>
       <h1><span data-lang="th">ผลการประเมิน <span style="font-family:var(--font-body)">PIS-7</span></span><span data-lang="en"><span style="font-family:var(--font-body)">PIS-7</span> evaluation</span></h1>
       <p class="sub"><span data-lang="th">PIS-7 Evaluation — สรุปผลการให้เหตุผลทางคลินิกและเครดิต CPD ของ Episode นี้</span><span data-lang="en">How your clinical reasoning scored in this episode, and its CPD credit.</span></p>
     </header>
@@ -76,14 +76,15 @@
       radarChart = new Chart(el, {
         type: 'radar',
         data: {
-          labels: DOMAIN_LABELS.map(l => { const w = l.split(' ').slice(0,2); return narrow ? w : w.join(' '); }),
-          datasets: [{ label: 'PIS-7 Score', data: lastScores, backgroundColor: coral + '26', borderColor: coral, pointBackgroundColor: coral }],
+          labels: DOMAIN_NAMES.map(d => { const w = clicsLang.pick(d.chart.th, d.chart.en); return narrow ? w.map(s => s.trim()) : w.join(''); }),
+          datasets: [{ label: clicsLang.pick('คะแนน PIS-7', 'PIS-7 score'), data: lastScores, backgroundColor: coral + '26', borderColor: coral, pointBackgroundColor: coral }],
         },
         options: { responsive: true, maintainAspectRatio: false, scales: { r: { min: 0, max: 5, ticks: { stepSize: 1, color: text, backdropColor: 'transparent' }, grid: { color: grid }, angleLines: { color: grid }, pointLabels: { color: text } } }, plugins: { legend: { display: false } } },
       });
     }
     window.addEventListener('clics:themechange', buildRadar);
-    // DOMAIN_LABELS / CRITERIA_LABELS come from /js/labels.js
+    window.addEventListener('clics:langchange', buildRadar);   // a canvas holds no pair: it is drawn again
+    // DOMAIN_NAMES / DOMAIN_LABELS / CRITERIA_LABELS come from /js/labels.js
 
     function showMissing(container) {
       container.innerHTML = `
@@ -91,7 +92,7 @@
           <div class="status-band is-review" style="justify-content:center;margin-bottom:14px">${icon('warn', 28)}</div>
           <h2>${L('ไม่พบ Episode นี้', 'Episode not found')}</h2>
           <p style="color:var(--muted);margin-top:8px">${L('อาจถูกลบไปแล้ว หรือลิงก์ไม่ถูกต้อง', 'It may have been deleted, or the link is invalid.')}</p>
-          <a href="/dashboard" class="btn btn-ghost" style="display:inline-block;margin-top:16px">← ${L('กลับแดชบอร์ด', 'Back to start')}</a>
+          <a href="/dashboard" class="btn btn-ghost" style="display:inline-block;margin-top:16px">← ${L('กลับหน้าเริ่มต้น', 'Back to start')}</a>
         </div>`;
     }
 

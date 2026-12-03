@@ -141,7 +141,9 @@ export async function openIn(portal, pg, lang, { phone = false, user = TH_USER, 
 // title or alt, in the value of an input button, or in the tab title. Thai: a second language stacked on the
 // first: a rendered [data-lang="en"], a rendered .bi-en, or a stacked label as portal-language-detect.mjs
 // defines one, inside one string or as two pieces of text next to each other (their parents meet within two
-// levels). The text of an SVG's <title> or <desc> is read too. Nothing is skipped but data-content and a
+// levels); and a label in English only: a block of text, or one of the attributes above, that holds no Thai
+// and more than the names portal-language-detect.mjs lists as written the same in both languages
+// (SAME_IN_BOTH). The text of an SVG's <title> or <desc> is read too. Nothing is skipped but data-content and a
 // data-protected line the list names, and data-content skips text only: an aria-label, title, placeholder or
 // alt on or inside a marked element is interface text and is read, unless it repeats the element's own stored
 // text (the tooltip of a title that is cut short). Returns { found, seen }: `seen` counts the pieces of
@@ -205,6 +207,18 @@ function scanInPage({ lang, ids }, D) {
     if (goesOn) return;
     add(piece.el, before.text.trim() + ' | ' + piece.text.trim(), 'a Thai label with its English next to it');
   });
+  const ONLY = 'in English only';
+  if (lang === 'th') {
+    // A label is the interface text of one block, so Latin terms inside a Thai line ("ดู <b>transcript</b>") pass.
+    const blocks = new Map();
+    for (const piece of pieces) {
+      if (!piece) continue;
+      const here = block(piece.el);
+      blocks.set(here, [...(blocks.get(here) || []), piece.text.trim()]);
+    }
+    for (const [el, texts] of blocks) if (D.latinOnly(texts.join(' '))) add(el, texts.join(' '), `a label ${ONLY}`);
+  }
+  const only = (s) => lang === 'th' && !!D.latinOnly(s);
   for (const el of document.body.querySelectorAll('*')) {
     if (el.closest('svg') && el.tagName !== 'svg') continue;
     if (!rendered(el) || protectedLine(el)) continue;
@@ -213,9 +227,10 @@ function scanInPage({ lang, ids }, D) {
       const v = el.getAttribute(attr);
       if (!v || (stored && v.trim() === el.textContent.trim())) continue;
       if (wrong(v)) add(el, v, `${attr}${lang === 'en' ? ' in Thai' : ' in two languages'}`);
+      else if (only(v)) add(el, v, `${attr} ${ONLY}`);
     }
     if (stored) continue;
-    if (el.matches('input[type=button], input[type=submit], input[type=reset]') && wrong(el.value)) add(el, el.value, 'button value');
+    if (el.matches('input[type=button], input[type=submit], input[type=reset]') && (wrong(el.value) || only(el.value))) add(el, el.value, 'button value');
     if (lang === 'th' && (el.matches('[data-lang="en"]') || el.classList.contains('bi-en')) && el.textContent.trim()) {
       add(el, el.textContent, el.matches('[data-lang="en"]') ? 'an English half shown in Thai' : 'a stacked English gloss (.bi-en)');
     }
@@ -224,8 +239,10 @@ function scanInPage({ lang, ids }, D) {
     const svg = t.closest('svg');
     if (!rendered(svg) || skipped(svg) || !t.textContent.trim()) continue;
     if (wrong(t.textContent)) add(svg, t.textContent, `the text of an SVG <${t.tagName.toLowerCase()}>${lang === 'en' ? ' in Thai' : ' in two languages'}`);
+    else if (only(t.textContent)) add(svg, t.textContent, `the text of an SVG <${t.tagName.toLowerCase()}> ${ONLY}`);
   }
   if (wrong(document.title)) add(null, document.title, 'tab title');
+  else if (only(document.title)) add(null, document.title, `tab title ${ONLY}`);
   return { found: out, seen };
 }
 // The detector's source goes to the page as an expression, so no page script policy is in its way.
@@ -757,7 +774,7 @@ export default {
         counts[lang] = found.length;
         for (const o of found) console.log(`    ${pg.path} [${lang}] ${o.selector}${o.state ? ` (${o.state})` : ''}: ${o.why}: "${o.text}"`);
       }
-      console.log(`  ${counts.en || counts.th ? 'FAIL' : 'ok  '} ${pg.path}: ${counts.en} Thai string(s) in English, ${counts.th} stacked label(s) in Thai`);
+      console.log(`  ${counts.en || counts.th ? 'FAIL' : 'ok  '} ${pg.path}: ${counts.en} Thai string(s) in English, ${counts.th} stacked or English-only label(s) in Thai`);
       if (counts.en || counts.th) bad.push(`${pg.path} (en ${counts.en}, th ${counts.th})`);
     }
     // No stacked gloss is left in the source, and no script hands a server's sentence to the page.
@@ -1060,7 +1077,12 @@ export default {
         ran++;
         try { await check({ portal, dashboard }); } catch (e) {
           failed.push(id);
-          console.log(`    in English ${id}: ${e.message.split('\n')[0]}`);
+          // A timed-out wait says what it waited for on a later line of its message ("waiting for locator(...)"),
+          // and where in the row on its stack: both are printed, so a wait that misses once names itself.
+          const lines = String(e.message).split('\n');
+          const waited = lines.slice(1).map((l) => l.trim().replace(/^- /, '')).find((l) => /^waiting for /.test(l));
+          const at = (String(e.stack).split('\n').find((l) => /checks\/[a-z-]+\.mjs:\d+/.test(l)) || '').trim();
+          console.log(`    in English ${id}: ${lines[0]}${waited ? ` (${waited})` : ''}${at ? ` ${at}` : ''}`);
         } finally {
           for (const ctx of portal.browser.contexts()) await ctx.close();
           portal.setApi(null);

@@ -15,10 +15,18 @@ window.STATUS_LABELS = {
   evaluated: pair('ประเมินแล้ว', 'Evaluated'),
 };
 
-window.DOMAIN_LABELS = [
-  'Clinical Question Intelligence', 'Reasoning Depth', 'Contextual Integration',
-  'Iterative Inquiry', 'Critical Appraisal', 'Reflective Synthesis', 'AI Literacy & Prompt Skill',
+// The seven PIS-7 domains. The Thai names are the landing page's (index.html). `chart`: the short form a radar
+// axis has room for, in two parts so a narrow screen can set it on two lines.
+window.DOMAIN_NAMES = [
+  { th: 'ความสามารถในการตั้งคำถามทางคลินิก', en: 'Clinical Question Intelligence', chart: { th: ['การตั้งคำถาม', 'ทางคลินิก'], en: ['Clinical ', 'Question'] } },
+  { th: 'ความลึกของการให้เหตุผล', en: 'Reasoning Depth', chart: { th: ['ความลึกของ', 'การให้เหตุผล'], en: ['Reasoning ', 'Depth'] } },
+  { th: 'การบูรณาการบริบท', en: 'Contextual Integration', chart: { th: ['การบูรณาการ', 'บริบท'], en: ['Contextual ', 'Integration'] } },
+  { th: 'การสืบค้นแบบต่อยอด', en: 'Iterative Inquiry', chart: { th: ['การสืบค้น', 'แบบต่อยอด'], en: ['Iterative ', 'Inquiry'] } },
+  { th: 'การประเมินอย่างมีวิจารณญาณ', en: 'Critical Appraisal', chart: { th: ['การประเมินอย่าง', 'มีวิจารณญาณ'], en: ['Critical ', 'Appraisal'] } },
+  { th: 'การสังเคราะห์เชิงสะท้อนคิด', en: 'Reflective Synthesis', chart: { th: ['การสังเคราะห์', 'เชิงสะท้อนคิด'], en: ['Reflective ', 'Synthesis'] } },
+  { th: 'ความรู้เท่าทัน AI และทักษะการใช้พรอมต์', en: 'AI Literacy &amp; Prompt Skill', chart: { th: ['ความรู้เท่าทัน', ' AI'], en: ['AI ', 'Literacy'] } },
 ];
+window.DOMAIN_LABELS = window.DOMAIN_NAMES.map((d) => pair(d.th, d.en));
 
 // The four qualities that decide whether a session counts as a Professional Learning Episode.
 // CREC082 PLE Instruction Sheet §1 — a meaningful problem, developing reasoning, integration of
