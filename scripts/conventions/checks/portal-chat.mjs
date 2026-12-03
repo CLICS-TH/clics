@@ -211,7 +211,9 @@ const REFUSALS = [
   { code: 'ai_unavailable', status: 503, own: { th: 'ระบบ AI ไม่พร้อมใช้งานชั่วคราว เซสชันของคุณบันทึกไว้แล้ว', en: 'AI temporarily unavailable. Your session is saved.' }, retry: true },
   { code: 'deidentify_unavailable', status: 503, extra: { retry_after_s: 5 }, own: { th: 'ระบบไม่พร้อมชั่วคราว ข้อความนี้ยังไม่ถูกส่ง', en: 'The service is temporarily unavailable and this message was not sent.' }, retry: true },
   { code: 'rimpl_unavailable', status: 502, own: { th: 'เชื่อมต่อระบบ AI ไม่สำเร็จ ข้อความนี้ยังไม่ถูกบันทึก', en: 'Could not reach the AI service, so this message was not saved.' }, retry: true },
-  { code: 'ple_not_active', status: 409, own: { th: 'เซสชันนี้จบแล้ว ข้อความนี้จึงไม่ถูกบันทึก', en: 'This session has ended, so this message was not saved.' }, retry: false, link: `/ple-result?id=${ID}` },
+  { code: 'ple_not_active', status: 409, own: { th: 'เซสชันนี้จบแล้ว ข้อความนี้จึงไม่ถูกบันทึก', en: 'This session has ended, so this message was not saved.' }, retry: false, link: `/ple-result?id=${ID}`, locks: true },
+  // The route's own answer for a PLE that is not active has no code (routes/ples.js): the same entry.
+  { code: 'ple_not_active', sentence: 'PLE not active', status: 400, own: { th: 'เซสชันนี้จบแล้ว ข้อความนี้จึงไม่ถูกบันทึก', en: 'This session has ended, so this message was not saved.' }, retry: false, link: `/ple-result?id=${ID}`, locks: true },
   { code: 'turn_claim_failed', status: 500, own: { th: 'เริ่มส่งข้อความนี้ไม่สำเร็จ ยังไม่มีอะไรถูกบันทึก', en: 'Could not start sending this message, and nothing was saved.' }, retry: true },
   { code: 'turn_lookup_failed', status: 500, own: { th: 'ตรวจสอบสถานะของข้อความนี้ไม่สำเร็จ', en: 'Could not check the status of this message.' }, retry: true },
   { code: 'turn_repair_failed', status: 500, own: { th: 'บันทึกคำตอบของข้อความนี้ไม่สำเร็จ', en: 'Could not save the reply to this message.' }, retry: true },
@@ -221,17 +223,24 @@ const REFUSALS = [
   { code: 'turn_pending', status: 202, extra: { pending: true, retry_after_s: 3 }, own: { th: 'กำลังตรวจว่าข้อความของคุณถูกบันทึกหรือไม่', en: 'Checking whether your message was saved' }, settles: true },
   { code: 'turn_incomplete', status: 409, own: { th: 'กำลังตรวจว่าข้อความของคุณถูกบันทึกหรือไม่', en: 'Checking whether your message was saved' }, settles: true },
 ];
-// Refusals with no entry on the page: an unknown code, the route's code-less answers and an answer with nothing
-// readable show the page's generic line; a validation object shows the page's "not accepted" line. What the
-// server wrote (its sentence, its field names) is never on screen.
+// Refusals with no entry on the page: an unknown code, a sentence js/api.js has no line for and an answer with
+// nothing readable show the page's generic line; a validation object shows the page's "not accepted" line; a
+// sentence js/api.js does have a line for shows that line. What the server wrote (its sentence, its field
+// names) is never on screen. `retry`: Retry is offered only where the same turn can succeed if sent again, so
+// not after a 4xx (js/api.js serverCopy.mayRetry); there the typed text goes back in the box instead.
 const GENERIC_LINE = { th: /^เกิดข้อผิดพลาด กรุณาลองใหม่$/, en: /^Something went wrong\. Please try again\.$/ };
 const UNLISTED = [
-  { status: 418, body: { code: 'teapot', error: 'A new refusal the page does not know.' }, want: GENERIC_LINE },
-  { status: 400, body: { error: 'PLE not active' }, want: GENERIC_LINE },
-  { status: 500, body: { error: 'บันทึกข้อความไม่สำเร็จ ลองอีกครั้ง' }, want: GENERIC_LINE },
+  { status: 418, body: { code: 'teapot', error: 'A new refusal the page does not know.' }, want: GENERIC_LINE, retry: false },
+  { status: 500, body: { error: 'บันทึกข้อความไม่สำเร็จ ลองอีกครั้ง' }, want: GENERIC_LINE, retry: true },
   { status: 400, body: { error: { formErrors: [], fieldErrors: { message: ['String must contain at most 4000 character(s)'] } } },
-    want: { th: /^ข้อความที่ส่งไม่ผ่านการตรวจสอบ กรุณาลองใหม่$/, en: /^The message was not accepted\. Please try again\.$/ } },
-  { status: 500, body: { oops: true }, want: GENERIC_LINE },
+    want: { th: /^ข้อความที่ส่งไม่ผ่านการตรวจสอบ กรุณาลองใหม่$/, en: /^The message was not accepted\. Please try again\.$/ }, retry: false },
+  { status: 500, body: { oops: true }, want: GENERIC_LINE, retry: true },
+  // The route's code-less sentences (routes/ples.js), each with js/api.js's line for it.
+  { status: 500, body: { error: 'Failed to save the message. Please try again.' }, retry: true,
+    want: { th: /^บันทึกข้อความไม่สำเร็จ กรุณาลองใหม่$/, en: /^Could not save the message\. Please try again\.$/ } },
+  { status: 404, body: { error: 'Not found' }, want: { th: /^ไม่พบรายการนี้$/, en: /^This item could not be found\.$/ }, retry: false },
+  { status: 429, body: { error: 'Too many requests — slow down.' }, retry: true,
+    want: { th: /^ส่งคำขอถี่เกินไป กรุณารอสักครู่แล้วลองใหม่$/, en: /^Too many requests\. Please wait a moment and try again\.$/ } },
 ];
 // The notice's own text (.msg-notice): not its speaker label, its Retry or its clock.
 const noticeText = async (page) => ((await page.locator('#messages .msg-system .msg-notice').last().innerText()).replace(/\s+/g, ' ').trim());
@@ -533,7 +542,7 @@ export default {
     for (const r of REFUSALS) for (const streamed of [false, true]) {
       if (r.settles && streamed) continue;   // answered before the route can open a stream
       const how = `${r.code} (${streamed ? 'streamed done event' : `HTTP ${r.status}`})`;
-      const { page: p } = await refuse(portal, { status: r.status, body: { error: SERVER(r.code), code: r.code, ...r.extra } }, streamed);
+      const { page: p } = await refuse(portal, { status: r.status, body: r.sentence ? { error: r.sentence } : { error: SERVER(r.code), code: r.code, ...r.extra } }, streamed);
       const text = await lastNotice(p);
       const other = lang === 'en' ? 'th' : 'en';
       if (!text.includes(r.own[lang])) fail(`${how}: shown "${text}", expected its own line ("${r.own[lang]}")`);
@@ -543,12 +552,13 @@ export default {
       }
       // One language: the notice is in the page's language and does not carry the other one's line.
       if (text.includes(r.own[other]) || (lang === 'en' ? /[฀-๿]/.test(text) : !/[฀-๿]/.test(text))) fail(`${how}: "${text}" is not in the page's language alone (${lang})`);
-      if (text.includes(COPY.generic[lang]) || text.includes(SERVER(r.code))) fail(`${how}: shown the generic error or the server's sentence: "${text}"`);
+      if (text.includes(COPY.generic[lang]) || text.includes(r.sentence || SERVER(r.code))) fail(`${how}: shown the generic error or the server's sentence: "${text}"`);
       const all = await p.locator('#messages').innerText();
       if (all.includes(COPY.generic[lang])) fail(`${how}: the generic error is on the page`);
       if (!r.settles) {
         const seenAs = lines.get(text);
         if (seenAs && seenAs !== r.code) fail(`${r.code} and ${seenAs} show the same line`);
+        if (r.locks && await p.locator('#sendBtn').isEnabled()) fail(`${how}: Send is still enabled`);
         lines.set(text, r.code);
         const retry = await p.locator(RETRY).count();
         if (retry !== (r.retry ? 1 : 0)) fail(`${how}: ${retry} Retry control(s), expected ${r.retry ? 1 : 0}`);
@@ -571,9 +581,13 @@ export default {
       const sent = typeof u.body.error === 'string' ? u.body.error : 'String must contain';
       if ((await p.locator('#messages').innerText()).includes(sent)) fail(`${how}: what the server wrote is on screen`);
       if (await p.locator('#messages .msg-system [data-content]').count()) fail(`${how}: the notice is marked data-content (stored data only)`);
-      // Retry is found by its class, and named in the page's language alone.
+      // Retry is found by its class, and named in the page's language alone. It is there only where sending the
+      // same turn again can succeed; where it is not, the question is off the screen and back in the box.
       const retry = await p.locator(RETRY).evaluateAll((bs) => bs.map((b) => b.innerText.trim()));
-      if (!same(retry, [COPY.retry[lang]])) fail(`${how}: Retry control(s) ${JSON.stringify(retry)}, expected ["${COPY.retry[lang]}"]`);
+      const wantRetry = u.retry ? [COPY.retry[lang]] : [];
+      if (!same(retry, wantRetry)) fail(`${how}: Retry control(s) ${JSON.stringify(retry)}, expected ${JSON.stringify(wantRetry)}`);
+      if (!u.retry && await p.inputValue('#input') !== TYPED) fail(`${how}: no Retry, and the box holds "${await p.inputValue('#input')}", expected the typed text back`);
+      if (!u.retry && await p.locator('#messages .msg-physician').count() !== 1) fail(`${how}: no Retry, yet the refused question is still on screen`);
     }
     // The controls a refusal adds, at phone width: the consent link and Retry, floors and contrast.
     const consent = REFUSALS[0];

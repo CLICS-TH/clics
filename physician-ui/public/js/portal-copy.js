@@ -14,14 +14,14 @@
   var REFUSAL_COPY = {
     consent_required: { th: 'ต้องให้ความยินยอมเข้าร่วมโครงการก่อน' },
     budget_exceeded: { th: 'ถึงขีดจำกัดการใช้งาน AI แล้ว — ติดต่อผู้ดูแลระบบ', en: 'AI usage limit reached — contact an administrator.' },
-    pending: { th: 'บัญชีของคุณอยู่ระหว่างรอการอนุมัติ', en: 'Your account is waiting for approval' },
+    pending: { th: 'บัญชีของคุณอยู่ระหว่างรอการอนุมัติ', en: 'Your account is waiting for approval.' },
     deactivated: { th: 'บัญชีนี้ถูกปิดการใช้งาน — ติดต่อผู้ดูแลระบบ', en: 'This account has been deactivated — contact an administrator.' },
   };
 
   // The page's own entry for a refused request's code (`table` is the page's refusal table), or null. With no
   // entry the page shows serverCopy's line (js/api.js): the server's own sentence is never shown as it came.
   function readRefusal(table, res) {
-    var code = res && typeof res.code === 'string' ? res.code : null;
+    var code = window.serverCopy.codeOf(res);   // its code, or the one its code-less sentence stands for
     return { entry: code && Object.prototype.hasOwnProperty.call(table, code) ? table[code] : null };
   }
 

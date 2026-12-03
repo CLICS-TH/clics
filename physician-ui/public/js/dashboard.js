@@ -151,7 +151,7 @@ const REFUSALS = {
     href: '/lpdp', cta: bi('ดูความก้าวหน้าของคุณ', 'See your progress'),
   },
   pending: {
-    message: bi(REFUSAL_COPY.pending.th, REFUSAL_COPY.pending.en + '.'),
+    message: bi(REFUSAL_COPY.pending.th, REFUSAL_COPY.pending.en),
   },
   deactivated: {
     message: bi(REFUSAL_COPY.deactivated.th, REFUSAL_COPY.deactivated.en),

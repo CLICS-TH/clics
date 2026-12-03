@@ -16,8 +16,20 @@ function show(card) {
 }
 
 // Copy written here is a pair (js/lang.js), so it follows the language switch while it is on screen. A sentence
-// Supabase sent is never shown: a refused save reads as this page's own line.
+// Supabase sent is never shown: a refused save reads as this page's line for its error code (GOTRUE_REFUSALS),
+// else as the page's generic line.
 function setPair(el, th, en) { el.removeAttribute('data-content'); el.innerHTML = window.clicsLang.pair(th, en); }
+
+// What Supabase Auth (GoTrue) refuses a new password with, by its error_code. The list this page can receive
+// is held by scripts/conventions/portal-refusals.test.mjs, which fails when one has no line here.
+const LINK_EXPIRED = { th: 'ลิงก์ตั้งรหัสผ่านหมดอายุแล้ว กรุณาขอลิงก์ใหม่', en: 'This reset link has expired. Please request a new one.' };
+const GOTRUE_REFUSALS = {
+  same_password: { th: 'รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสผ่านเดิม', en: 'The new password must be different from the old one.' },
+  weak_password: { th: 'รหัสผ่านนี้เดาง่ายเกินไป กรุณาตั้งรหัสผ่านอื่น', en: 'That password is too easy to guess. Please choose another.' },
+  session_not_found: LINK_EXPIRED,
+  session_expired: LINK_EXPIRED,
+  over_request_rate_limit: { th: 'ส่งคำขอถี่เกินไป กรุณารอสักครู่แล้วลองใหม่', en: 'Too many requests. Please wait a moment and try again.' },
+};
 
 function showInvalid(th, en) {
   setPair(document.getElementById('invalidMsg'), th, en);
@@ -86,7 +98,7 @@ saveBtn.addEventListener('click', async () => {
   const { error } = await window.sbClient.auth.updateUser({ password });
   saveBtn.disabled = false; setPair(saveBtn, 'บันทึกรหัสผ่านใหม่', 'Save new password');
   if (error) {
-    setPair(formErr, 'ไม่สามารถบันทึกได้ กรุณาลองใหม่', 'Could not save. Please try again.');
+    window.serverCopy.into(formErr, { code: error.code }, { th: 'ไม่สามารถบันทึกได้ กรุณาลองใหม่', en: 'Could not save. Please try again.' }, { own: GOTRUE_REFUSALS });
     formErr.style.display = 'block';
     return;
   }

@@ -165,9 +165,9 @@ const REPORT_REASONS = [
 
 // Static strings only: every interpolated value is a constant above, never user text.
 function reportErrorMessage(res) {
-  if (res && res.code === 'report_rate_limited') return copy('รายงานบ่อยเกินไป กรุณารอสักครู่', 'Too many reports. Please wait a few minutes.');
-  if (res && res.code === 'report_limit_reached') return copy('เซสชันนี้มีรายงานครบจำนวนสูงสุดแล้ว', 'This session already has the maximum number of reports.');
-  return copy('ส่งรายงานไม่สำเร็จ กรุณาลองใหม่', 'Could not send the report. Please try again.');
+  const line = window.serverCopy.line(res, copy('ส่งรายงานไม่สำเร็จ กรุณาลองใหม่', 'Could not send the report. Please try again.'),
+    { own: { report_rate_limited: copy('รายงานบ่อยเกินไป กรุณารอสักครู่', 'Too many reports. Please wait a few minutes.') } });
+  return copy(line.th, line.en);
 }
 
 // Resolves true once the report is saved, false if the physician cancels. Not confirmModal: that one
@@ -1028,7 +1028,9 @@ function renderTurnFailure(message, text) {
 //   then     what else the refusal changes on the page
 //   settle   not a refusal to show: no answer was given either way, so the page reads the episode back
 //            (settleAndRender, SETTLE_COPY) before it offers anything
-// A code with no entry, and a refusal with no code, shows serverCopy's line for it (js/api.js, refusalFor).
+// A code with no entry, and a refusal with no code, shows serverCopy's line for it (js/api.js, refusalFor), and
+// offers Retry only where sending the same turn again can succeed (serverCopy.mayRetry: not after a 4xx). The
+// route's code-less "PLE not active" takes the ple_not_active entry (js/api.js SENTENCE_CODES).
 // The codes the start screen can also get share their wording with it (REFUSAL_COPY, js/portal-copy.js); what
 // follows the shared part is what each means on this page.
 const { REFUSAL_COPY, readRefusal } = window.portalCopy;
@@ -1076,6 +1078,7 @@ const REFUSALS = {
   ple_not_active: {
     message: copy('เซสชันนี้จบแล้ว ข้อความนี้จึงไม่ถูกบันทึก', 'This session has ended, so this message was not saved.'),
     action: { href: `/ple-result?id=${encodeURIComponent(pleId || '')}`, label: copy('ดูผลของเซสชันนี้', 'See the result of this session') },
+    lock: true,
   },
   turn_claim_failed: {
     message: copy('เริ่มส่งข้อความนี้ไม่สำเร็จ ยังไม่มีอะไรถูกบันทึก กรุณาลองใหม่', 'Could not start sending this message, and nothing was saved. Please try again.'),
@@ -1095,7 +1098,7 @@ const REFUSALS = {
     retry: true, dropKey: true,
   },
   pending: {
-    message: copy(`${REFUSAL_COPY.pending.th} จึงยังส่งข้อความไม่ได้`, `${REFUSAL_COPY.pending.en}, so messages cannot be sent yet.`),
+    message: copy(`${REFUSAL_COPY.pending.th} จึงยังส่งข้อความไม่ได้`, 'Your account is waiting for approval, so messages cannot be sent yet.'),
   },
   deactivated: {
     message: copy(REFUSAL_COPY.deactivated.th, REFUSAL_COPY.deactivated.en),
@@ -1110,7 +1113,7 @@ function refusalFor(res) {
   const { entry } = readRefusal(REFUSALS, res);
   if (entry && !entry.settle) return { ...entry, message: typeof entry.message === 'function' ? entry.message(res) : entry.message };
   const line = window.serverCopy.line(res, GENERIC_FAILURE, { validation: NOT_ACCEPTED });
-  return { message: copy(line.th, line.en), retry: true };
+  return { message: copy(line.th, line.en), retry: window.serverCopy.mayRetry(res) };
 }
 
 // After a reload: the turn this tab sent may have been stored while the page was gone. If it is in the

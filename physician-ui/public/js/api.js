@@ -12,11 +12,16 @@ const REQUEST_TIMEOUT_MS = 130000;
 //      a 503 with no code, on every route), whatever the page was doing
 //   1. the page's own line for the answer's code (`own`), when the page has one
 //   2. the line below for the code (backend routes/*.js and middleware/auth.js `code:` values)
-//   3. the line below for the exact sentence (their `error:` strings, and the rate limiters' in index.js)
+//   3. the line below for the exact sentence (their `error:` strings, and the rate limiters' in index.js),
+//      or for a sentence that carries a value (SERVER_PATTERNS)
 //   4. a validation object (zod's { formErrors, fieldErrors }): the page's validation line; its field names
 //      are not prose and are not shown
 //   5. anything else, in any language: the page's generic line. A generic line says what did not happen
 //      ("Could not save"), never why: the cause of an answer no table names is not known here.
+// Every literal sentence and code a route the Portal calls can send has a line here:
+// scripts/conventions/portal-refusals.test.mjs reads them from the backend source and fails on one without.
+// `pending` has no line by code: two refusals share it (the account is not approved yet; the auditor request
+// is already made), and the sentence tells them apart.
 const SERVER_CODES = {
   network_error: { th: 'เครือข่ายขัดข้อง กรุณาลองใหม่', en: 'Network error — please try again.' },
   bad_response: { th: 'เซิร์ฟเวอร์ขัดข้องชั่วคราว กรุณาลองใหม่', en: 'Server error — please try again.' },
@@ -31,8 +36,89 @@ const SERVER_CODES = {
   consent_record_failed: { th: 'บันทึกความยินยอมไม่สำเร็จ กรุณาลองใหม่', en: 'Could not record consent. Please try again.' },
   deidentify_unavailable: { th: 'ระบบไม่พร้อมชั่วคราว กรุณาลองใหม่อีกครั้ง', en: 'The service is temporarily unavailable. Please try again.' },
   ai_unavailable: { th: 'ระบบ AI ไม่พร้อมใช้งานชั่วคราว เซสชันของคุณบันทึกไว้แล้ว', en: 'AI temporarily unavailable. Your session is saved.' },
+  // routes/auth.js
+  revoke_failed: { th: 'ปิดเซสชันบนเซิร์ฟเวอร์ไม่สำเร็จ', en: 'Could not end the session on the server.' },
+  already_auditor: { th: 'คุณมีสิทธิ์ผู้ตรวจอยู่แล้ว', en: 'You already have auditor rights.' },
+  invalid_input: { th: 'กรุณากรอกเลขประจำตัวประชาชนและเลขที่ใบอนุญาต', en: 'Enter your national ID number and your licence number.' },
+  // routes/ples.js: starting a PLE
+  consent_required: { th: 'ต้องให้ความยินยอมเข้าร่วมโครงการก่อน', en: 'Informed consent is needed first.' },
+  identity_verification_required: { th: 'ต้องได้รับการยืนยันตัวตนวิชาชีพก่อนจึงจะเริ่มบทเรียนได้', en: 'Your professional identity must be verified before you can start an episode.' },
+  identity_check_unavailable: { th: 'ตรวจสอบตัวตนไม่สำเร็จชั่วคราว กรุณาลองใหม่อีกครั้ง', en: 'We could not check your identity just now. Please try again.' },
+  ple_limit_reached: { th: 'คุณทำครบทุกบทเรียนของโครงการแล้ว ขอบคุณที่เข้าร่วม', en: 'You have completed every episode for this study. Thank you for taking part.' },
+  // routes/ples.js: a turn
+  ple_not_active: { th: 'เซสชันนี้จบแล้ว', en: 'This session has already ended.' },
+  transcript_limit_reached: { th: 'บทสนทนานี้ยาวถึงขีดจำกัดแล้ว กรุณาจบเซสชันเพื่อส่งประเมิน', en: 'This conversation has reached its length limit. Please end the session to submit it.' },
+  ai_busy: { th: 'ระบบ AI กำลังทำงานหนัก กรุณาลองใหม่อีกครั้งในอีกสักครู่', en: 'The AI is busy. Please try again shortly.' },
+  rimpl_unavailable: { th: 'เชื่อมต่อระบบ AI ไม่สำเร็จ กรุณาลองใหม่', en: 'Could not reach the AI service. Please try again.' },
+  turn_id_reused: { th: 'ส่งข้อความนี้ไม่สำเร็จ กรุณาส่งอีกครั้ง', en: 'This message could not be sent. Please send it again.' },
+  turn_incomplete: { th: 'ข้อความนี้ถูกบันทึกแล้ว แต่ยังไม่มีคำตอบ', en: 'This message was saved without a reply.' },
+  turn_lookup_failed: { th: 'ตรวจสอบสถานะของข้อความนี้ไม่สำเร็จ กรุณาลองใหม่', en: 'Could not check the status of this message. Please try again.' },
+  turn_claim_failed: { th: 'เริ่มส่งข้อความนี้ไม่สำเร็จ ยังไม่มีอะไรถูกบันทึก กรุณาลองใหม่', en: 'Could not start sending this message, and nothing was saved. Please try again.' },
+  turn_repair_failed: { th: 'บันทึกคำตอบของข้อความนี้ไม่สำเร็จ กรุณาลองใหม่', en: 'Could not save the reply to this message. Please try again.' },
+  // routes/ples.js: reporting a reply, ending, the reflection, the questionnaire (codes: lib/acceptability.js)
+  report_rate_limited: { th: 'รายงานถี่เกินไป กรุณารอสักครู่', en: 'Too many reports. Please wait a few minutes.' },
+  report_limit_reached: { th: 'เซสชันนี้มีรายงานครบจำนวนสูงสุดแล้ว', en: 'This session already has the maximum number of reports.' },
+  not_ai_reply: { th: 'รายงานได้เฉพาะคำตอบของ AI', en: 'Only an AI reply can be reported.' },
+  turn_in_flight: { th: 'AI ยังตอบข้อความอยู่ กรุณารอคำตอบก่อนแล้วจึงจบเซสชัน', en: 'A message is still being answered. Wait for the reply, then end the session.' },
+  not_awaiting_reflection: { th: 'เซสชันนี้ไม่ได้อยู่ในขั้นรอการสะท้อนคิด', en: 'This session is not waiting for a reflection.' },
+  no_completed_ple: { th: 'ต้องทำบทเรียนให้เสร็จอย่างน้อยหนึ่งครั้งก่อน', en: 'Complete an episode first.' },
+  answers_not_an_object: { th: 'คำตอบไม่ถูกต้อง', en: 'Invalid answers.' },
+  unknown_item: { th: 'คำตอบไม่ถูกต้อง: มีข้อที่ไม่อยู่ในแบบสอบถาม', en: 'Invalid answers: one is for an item that is not in the questionnaire.' },
+  out_of_scale: { th: 'คำตอบไม่ถูกต้อง: มีคำตอบที่อยู่นอกช่วงคะแนน', en: 'Invalid answers: one is outside the scale.' },
 };
+// A sentence the server sends with no code, where another answer for the same thing has one: the page treats
+// the two alike (its own entry for the code, its lock, its action).
+const SENTENCE_CODES = {
+  'PLE not active': 'ple_not_active',
+};
+const EXPIRED = { th: 'เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง', en: 'Session expired. Please sign in again.' };
+const SLOW_DOWN = { th: 'ส่งคำขอถี่เกินไป กรุณารอสักครู่แล้วลองใหม่', en: 'Too many requests. Please wait a moment and try again.' };
+const NO_GOOGLE_SESSION = { th: 'ไม่พบเซสชันจาก Google ลิงก์อาจหมดอายุ กรุณาลองใหม่', en: 'No Google session was found. The link may have expired. Please try again.' };
+const GUEST_EXPIRED = { th: 'เซสชันผู้เยี่ยมชมหมดอายุแล้ว กรุณารีเฟรชเพื่อเริ่มใหม่', en: 'This guest session has expired. Refresh to start a new one.' };
+const SIGNUP_RETIRED = { th: 'ระบบไม่รับสมัครด้วยวิธีนี้แล้ว กรุณาเข้าสู่ระบบด้วย Google หรือใช้ลิงก์คำเชิญ', en: 'Self-service sign-up is retired. Sign in with Google or use an invitation link.' };
+// A sentence that carries a value (a role, a count, a limit, an upstream error): matched by its fixed start.
+const SERVER_PATTERNS = [
+  [/^Role ".*" is full/, { th: 'บทบาทนี้ในสภาวิชาชีพนี้รับครบจำนวนแล้ว กรุณาติดต่อผู้ดูแลระบบ', en: 'This role is full for this council. Please contact an administrator.' }],
+  [/^A council is required to assign /, { th: 'ต้องระบุสภาวิชาชีพสำหรับบทบาทนี้', en: 'A council is required for this role.' }],
+  [/^Requires role: /, { th: 'บัญชีนี้ไม่มีสิทธิ์ใช้งานส่วนนี้', en: 'This account does not have access to this.' }],
+  [/^RIMPL unavailable: /, { th: 'เชื่อมต่อระบบ AI ไม่สำเร็จ กรุณาลองใหม่', en: 'Could not reach the AI service. Please try again.' }],
+  [/^AI usage limit reached \(/, { th: 'ถึงขีดจำกัดการใช้งาน AI แล้ว — ติดต่อผู้ดูแลระบบ', en: 'AI usage limit reached — contact an administrator.' }],
+  [/^Guest session ended \(/, { th: 'ครบจำนวนคำถามของผู้เยี่ยมชมแล้ว', en: "You've used every guest question." }],
+];
 const SERVER_SENTENCES = {
+  // middleware/auth.js, index.js
+  'Missing authorization header': EXPIRED,
+  'Invalid token': EXPIRED,
+  'Not found': { th: 'ไม่พบรายการนี้', en: 'This item could not be found.' },
+  'Invalid request body': { th: 'คำขอไม่ถูกต้อง', en: 'The request was not valid.' },
+  'Internal server error': { th: 'เซิร์ฟเวอร์ขัดข้องชั่วคราว กรุณาลองใหม่', en: 'Server error — please try again.' },
+  'Too many reset requests — try again later.': { th: 'ขอลิงก์ตั้งรหัสผ่านบ่อยเกินไป กรุณาลองใหม่ภายหลัง', en: 'Too many reset requests. Please try again later.' },
+  'Too many guest sessions — slow down.': SLOW_DOWN,
+  'Guest limit reached — slow down.': SLOW_DOWN,
+  // routes/auth.js
+  'Email not confirmed': { th: 'อีเมลนี้ยังไม่ได้ยืนยัน', en: 'This email has not been confirmed yet.' },
+  'Your request is already pending.': { th: 'คำขอของคุณอยู่ระหว่างรออนุมัติ', en: 'Your request is already pending.' },
+  'Only physicians can request auditor rights.': { th: 'เฉพาะแพทย์เท่านั้นที่ขอสิทธิ์ผู้ตรวจได้', en: 'Only physicians can request auditor rights.' },
+  'Payment details are for physicians only.': { th: 'ข้อมูลการรับเงินใช้ได้เฉพาะบัญชีแพทย์', en: 'Payment details are for physicians only.' },
+  'Could not load verification status.': { th: 'โหลดสถานะการยืนยันตัวตนไม่สำเร็จ', en: 'Could not load verification status.' },
+  'Could not submit.': { th: 'ส่งไม่สำเร็จ', en: 'Could not submit.' },
+  'Self-service requests are retired — sign in with Google or use an invite link.': SIGNUP_RETIRED,
+  'Self-service signup is retired — sign in with Google or use an invite link.': SIGNUP_RETIRED,
+  'access_token is required.': NO_GOOGLE_SESSION,
+  'Password is required.': { th: 'กรุณากรอกรหัสผ่าน', en: 'Please enter a password.' },
+  'Could not start your sign-up. Please try again.': { th: 'เริ่มการสมัครไม่สำเร็จ กรุณาลองใหม่', en: 'Could not start your sign-up. Please try again.' },
+  'Could not set your password. Please try again.': { th: 'ตั้งรหัสผ่านไม่สำเร็จ กรุณาลองใหม่', en: 'Could not set your password. Please try again.' },
+  'Could not sign you in. Please try again.': { th: 'เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่', en: 'Could not sign you in. Please try again.' },
+  // routes/ples.js
+  'Invalid answers.': { th: 'คำตอบไม่ถูกต้อง', en: 'Invalid answers.' },
+  'Could not save your answers. Please try again.': { th: 'บันทึกคำตอบไม่สำเร็จ กรุณาลองใหม่', en: 'Could not save your answers. Please try again.' },
+  'Failed to save the message. Please try again.': { th: 'บันทึกข้อความไม่สำเร็จ กรุณาลองใหม่', en: 'Could not save the message. Please try again.' },
+  'Could not save your report. Please try again.': { th: 'บันทึกรายงานไม่สำเร็จ กรุณาลองใหม่', en: 'Could not save your report. Please try again.' },
+  'Could not save your reflection. Please try again.': { th: 'บันทึกการสะท้อนคิดไม่สำเร็จ กรุณาลองใหม่', en: 'Could not save your reflection. Please try again.' },
+  // routes/guest.js
+  'Guest session invalid or expired. Start a new one.': GUEST_EXPIRED,
+  'Guest session expired. Start a new one.': GUEST_EXPIRED,
+  'Guest trial is busy right now — please try again later or request an account.': { th: 'ระบบทดลองใช้งานไม่ว่างขณะนี้ กรุณาลองใหม่ภายหลัง', en: 'The trial is busy right now. Please try again later.' },
   'Account pending approval': { th: 'บัญชีของคุณอยู่ระหว่างรอการอนุมัติ', en: 'Your account is waiting for approval.' },
   'Invalid login credentials': { th: 'อีเมลหรือรหัสผ่านไม่ถูกต้อง', en: 'Invalid email or password.' },
   'Invalid Google session.': { th: 'ไม่พบเซสชันจาก Google ลิงก์อาจหมดอายุ กรุณาลองใหม่', en: 'No Google session was found. The link may have expired. Please try again.' },
@@ -69,15 +155,34 @@ const serverCopy = {
   // res: the answer's body ({ error, code }), or null. opts: { own: { code: { th, en } }, validation: { th, en } }.
   // Returns { th, en, known }: `known` is false when the line is a fallback.
   line(res, generic, opts = {}) {
-    const code = res && typeof res.code === 'string' ? res.code : null;
+    const code = serverCopy.codeOf(res);
     const error = res ? res.error : null;
     const has = (table, key) => !!table && Object.prototype.hasOwnProperty.call(table, key);
     if (res && res.maintenance === true) return { ...serverCopy.MAINTENANCE, known: true };
     if (code && has(opts.own, code)) return { ...opts.own[code], known: true };
     if (code && has(SERVER_CODES, code)) return { ...SERVER_CODES[code], known: true };
-    if (typeof error === 'string' && has(SERVER_SENTENCES, error.trim())) return { ...SERVER_SENTENCES[error.trim()], known: true };
+    if (typeof error === 'string') {
+      const sentence = error.trim();
+      if (has(SERVER_SENTENCES, sentence)) return { ...SERVER_SENTENCES[sentence], known: true };
+      const hit = SERVER_PATTERNS.find(([re]) => re.test(sentence));
+      if (hit) return { ...hit[1], known: true };
+    }
     if (error && typeof error === 'object') return { ...(opts.validation || serverCopy.VALIDATION), known: false };
     return { ...(generic || serverCopy.GENERIC), known: false };
+  },
+  // The answer's code: the one it carries, or the one its code-less sentence stands for (SENTENCE_CODES).
+  codeOf(res) {
+    if (!res) return null;
+    if (typeof res.code === 'string') return res.code;
+    const sentence = typeof res.error === 'string' ? res.error.trim() : '';
+    return Object.prototype.hasOwnProperty.call(SENTENCE_CODES, sentence) ? SENTENCE_CODES[sentence] : null;
+  },
+  // Can the same request succeed if it is sent again as it is? Not after a refusal the server decided on
+  // (a 4xx), except where the status itself says "later" (408, 429). No status at all (the request never got
+  // an answer) and any 5xx may.
+  mayRetry(res) {
+    const status = res ? Number(res.httpStatus) : NaN;
+    return !(status >= 400 && status < 500) || status === 408 || status === 429;
   },
   // One line of copy as the pair js/lang.js shows one half of, written as text (never parsed as HTML).
   pair(copy) {
