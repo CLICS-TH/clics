@@ -85,7 +85,7 @@
       const prev = data.length > 1 ? data[data.length - 2].composite_score : null;
       const delta = prev != null ? Math.round(latest - prev) : null;
       let trend;
-      if (delta == null) trend = `<span class="lpdp-trend">${L('Professional Learning Episode แรกของคุณ', 'Your first PLE')}</span>`;
+      if (delta == null) trend = `<span class="lpdp-trend">${L('PLE แรกของคุณ', 'Your first PLE')}</span>`;
       else if (delta >= 0) trend = `<span class="lpdp-trend is-up">▲ +${delta} <span style="opacity:.75">${L('จากครั้งก่อน', 'vs last time')}</span></span>`;
       else trend = `<span class="lpdp-trend is-down">▼ ${delta} <span style="opacity:.75">${L('จากครั้งก่อน', 'vs last time')}</span></span>`;
       host.innerHTML = `

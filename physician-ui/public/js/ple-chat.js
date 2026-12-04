@@ -166,7 +166,7 @@ const REPORT_REASONS = [
 // Static strings only: every interpolated value is a constant above, never user text.
 function reportErrorMessage(res) {
   const line = window.serverCopy.line(res, copy('ส่งรายงานไม่สำเร็จ กรุณาลองใหม่', 'Could not send the report. Please try again.'),
-    { own: { report_rate_limited: copy('รายงานถี่เกินไป กรุณารอสักครู่', 'Too many reports. Please wait a few minutes.') } });
+    { own: { report_rate_limited: copy('รายงานถี่เกินไป กรุณารอสักสองสามนาที', 'Too many reports. Please wait a few minutes.') } });
   return copy(line.th, line.en);
 }
 

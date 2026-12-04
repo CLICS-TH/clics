@@ -812,8 +812,9 @@ html[data-view="desktop"] body { min-width: 1040px; }
   font-size: 12px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase;
   color: var(--coral-text); margin-bottom: 8px;  /* --coral was 3.11:1 at 12px */
 }
-/* The Thai half of an eyebrow: the Thai text floor, and no tracking (it can push a tone mark off its consonant). */
-.eyebrow [data-lang="th"] { font-size: var(--fs-body-th); letter-spacing: 0; text-transform: none; }
+/* The Thai half of an eyebrow, inside it or the eyebrow itself (manual.html): the Thai text floor, and no
+   tracking (it can push a tone mark off its consonant). */
+.eyebrow [data-lang="th"], .eyebrow[data-lang="th"] { font-size: var(--fs-body-th); letter-spacing: 0; text-transform: none; }
 /* Fluid 27→37px across 320→1280px — one clamp replaces the two duplicated mobile `font-size:27px`
    overrides (real-mobile + forced-mobile), so the hero scales smoothly with no hierarchy jump. */
 .page-intro h1 { font-family: var(--font-display); font-size: clamp(1.6875rem, 1.3rem + 2.1vw, 2.3125rem); line-height: 1.06; font-weight: 600; letter-spacing: -0.022em; color: var(--ink); }

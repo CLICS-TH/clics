@@ -49,6 +49,8 @@ const SENTENCE_DECIDES = {
 //   deadLink: the codes that mean the recovery session is gone. auth-js does not hand `session_not_found` on
 //           as a code: it raises AuthSessionMissingError, whose `code` is empty (lib/fetch.js handleError), so
 //           the page is driven below with the error auth-js really builds, never with a hand-built { code }.
+//           The two refresh-token codes are what GoTrue answers when auth-js renews the session before the
+//           save and the link's refresh token is gone or was already used; auth-js hands those on as codes.
 //   signIn: the two messages POST /auth/login relays that have a line of their own (backend routes/auth.js
 //           sends GoTrue's `error.message` with 401). GoTrue can send others there (a rate limit, a captcha
 //           refusal, a provider that is switched off): none is listed, each reads as the sign-in page's
@@ -57,7 +59,7 @@ const SENTENCE_DECIDES = {
 //   forgot: none. POST /auth/forgot-password answers 200 { ok: true } whatever Supabase said.
 const GOTRUE = {
   reset: ['same_password', 'weak_password', 'over_request_rate_limit'],
-  deadLink: ['session_not_found', 'session_expired'],
+  deadLink: ['session_not_found', 'session_expired', 'refresh_token_not_found', 'refresh_token_already_used'],
   signIn: ['Invalid login credentials', 'Email not confirmed'],
 };
 
@@ -527,6 +529,15 @@ test('a line gives no cause the server did not give, and one refusal has one Tha
   const noToken = lineFor({ error: 'access_token is required.' });
   if (!wellFormed(noToken)) faults.push('"access_token is required." has no line');
   else if (/หมดอายุ|expired/i.test(`${noToken.th} ${noToken.en}`)) faults.push(`"access_token is required." reads "${noToken.en}": the server named no expiry`);
+  // A Google token the server could not use: it says the session is not valid, and names no expiry and no link.
+  const badSession = lineFor({ error: 'Invalid Google session.' });
+  if (!wellFormed(badSession)) faults.push('"Invalid Google session." has no line');
+  else if (/หมดอายุ|ลิงก์|expired|link/i.test(`${badSession.th} ${badSession.en}`)) faults.push(`"Invalid Google session." reads "${badSession.en}": the server named no expiry and no link`);
+  // A line that says how long to wait says the same wait in both languages: minutes in one are minutes in the other.
+  for (const a of answers) {
+    const line = lineFor({ error: a.error, code: a.code || undefined });
+    if (wellFormed(line) && /minute/i.test(line.en) !== /นาที/.test(line.th)) faults.push(`${a.code || JSON.stringify(a.error)}: the wait differs between "${line.th}" and "${line.en}"`);
+  }
   // A code the page also has a line for says the same thing in Thai there.
   for (const [code, rel] of [['report_rate_limited', 'js/ple-chat.js'], ['identity_check_unavailable', 'js/dashboard.js']]) {
     const line = own(code);

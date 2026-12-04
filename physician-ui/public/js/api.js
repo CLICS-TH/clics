@@ -58,7 +58,7 @@ const SERVER_CODES = {
   turn_claim_failed: { th: 'เริ่มส่งข้อความนี้ไม่สำเร็จ ยังไม่มีอะไรถูกบันทึก กรุณาลองใหม่', en: 'Could not start sending this message, and nothing was saved. Please try again.' },
   turn_repair_failed: { th: 'บันทึกคำตอบของข้อความนี้ไม่สำเร็จ กรุณาลองใหม่', en: 'Could not save the reply to this message. Please try again.' },
   // routes/ples.js: reporting a reply, ending, the reflection, the questionnaire (codes: lib/acceptability.js)
-  report_rate_limited: { th: 'รายงานถี่เกินไป กรุณารอสักครู่', en: 'Too many reports. Please wait a few minutes.' },
+  report_rate_limited: { th: 'รายงานถี่เกินไป กรุณารอสักสองสามนาที', en: 'Too many reports. Please wait a few minutes.' },
   report_limit_reached: { th: 'เซสชันนี้มีรายงานครบจำนวนสูงสุดแล้ว', en: 'This session already has the maximum number of reports.' },
   not_ai_reply: { th: 'รายงานได้เฉพาะคำตอบของ AI', en: 'Only an AI reply can be reported.' },
   turn_in_flight: { th: 'AI ยังตอบข้อความอยู่ กรุณารอคำตอบก่อนแล้วจึงจบเซสชัน', en: 'A message is still being answered. Wait for the reply, then end the session.' },
@@ -123,7 +123,8 @@ const SERVER_SENTENCES = {
   'Guest trial is busy right now — please try again later or request an account.': { th: 'ระบบทดลองใช้งานไม่ว่างขณะนี้ กรุณาลองใหม่ภายหลัง', en: 'The trial is busy right now. Please try again later.' },
   'Account pending approval': { th: 'บัญชีของคุณอยู่ระหว่างรอการอนุมัติ', en: 'Your account is waiting for approval.' },
   'Invalid login credentials': { th: 'อีเมลหรือรหัสผ่านไม่ถูกต้อง', en: 'Invalid email or password.' },
-  'Invalid Google session.': { th: 'ไม่พบเซสชันจาก Google ลิงก์อาจหมดอายุ กรุณาลองใหม่', en: 'No Google session was found. The link may have expired. Please try again.' },
+  // The server says the Google session is not valid and gives no cause, so neither does the line.
+  'Invalid Google session.': { th: 'เซสชันจาก Google ไม่ถูกต้อง กรุณาลองใหม่', en: 'The Google session is not valid. Please try again.' },
   'Google sign-in is not available.': { th: 'Google ยังไม่เปิดใช้งานในระบบนี้', en: 'Google sign-in is not available on this system.' },
   'Social sign-in is not available.': { th: 'Google ยังไม่เปิดใช้งานในระบบนี้', en: 'Google sign-in is not available on this system.' },
   'Invite not found.': { th: 'ไม่พบคำเชิญนี้', en: 'Invitation not found.' },
@@ -144,7 +145,7 @@ const SERVER_SENTENCES = {
   'Too many requests — slow down.': { th: 'ส่งคำขอถี่เกินไป กรุณารอสักครู่แล้วลองใหม่', en: 'Too many requests. Please wait a moment and try again.' },
   'Too many login attempts — wait a minute.': { th: 'พยายามเข้าสู่ระบบหลายครั้งเกินไป กรุณารอหนึ่งนาที', en: 'Too many sign-in attempts. Please wait a minute.' },
   'Too many invite attempts — slow down.': { th: 'ส่งคำขอถี่เกินไป กรุณารอสักครู่แล้วลองใหม่', en: 'Too many requests. Please wait a moment and try again.' },
-  'Too many reports — please wait a few minutes.': { th: 'รายงานถี่เกินไป กรุณารอสักครู่', en: 'Too many reports. Please wait a few minutes.' },
+  'Too many reports — please wait a few minutes.': { th: 'รายงานถี่เกินไป กรุณารอสักสองสามนาที', en: 'Too many reports. Please wait a few minutes.' },
   'Folder not found': { th: 'ไม่พบโฟลเดอร์นี้', en: 'That folder was not found.' },
   'This invite has expired.': { th: 'คำเชิญนี้หมดอายุแล้ว กรุณาติดต่อผู้ดูแลเพื่อขอคำเชิญใหม่', en: 'This invitation has expired. Ask an administrator for a new one.' },
 };

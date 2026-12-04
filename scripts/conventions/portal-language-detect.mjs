@@ -92,7 +92,25 @@ export function detector() {
     return words.length ? words.join(' ') : null;
   }
 
-  return { pair, inText, latinOnly, SAME_IN_BOTH };
+  // ---- a label in English only beside a Thai one ----
+  // A line that holds Thai can still carry a label of its own in English only: a part set off by " · " or
+  // " | ", which lists labels side by side ("Professional Learning Episode · ผลการประเมิน"). Each part is read as
+  // a label is (latinOnly), so a name written the same in both languages passes ("AI · เต็ม", "LPDP ·
+  // ความก้าวหน้า"). A dash or a slash does not set a label off: it joins a term to what is said about it
+  // ("Pilot Test Mode — โหมดสนทนา", "ใช้ได้บน Android / iPhone"). Returns the English words of the first such
+  // part, or null; a line with no Thai is latinOnly's to read.
+  const LABEL_SPLIT = /\s+[·|]\s+/;
+  function latinPart(text) {
+    const s = String(text == null ? '' : text);
+    if (!THAI.test(s)) return null;
+    for (const part of s.split(LABEL_SPLIT)) {
+      const words = latinOnly(part);
+      if (words) return words;
+    }
+    return null;
+  }
+
+  return { pair, inText, latinOnly, latinPart, SAME_IN_BOTH };
 }
 
-export const { pair: stackedPair, inText: stackedInText, latinOnly, SAME_IN_BOTH } = detector();
+export const { pair: stackedPair, inText: stackedInText, latinOnly, latinPart, SAME_IN_BOTH } = detector();

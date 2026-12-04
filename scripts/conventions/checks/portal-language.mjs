@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { json, PORTAL_PAGES, PUBLIC } from '../lib/portal.mjs';
 import { PENDING } from '../lib/checklist.mjs';
-import { assertTextFloor, assertTouchTarget } from '../lib/floors.mjs';
+import { assertTextFloor, assertTouchTarget, FLOORS } from '../lib/floors.mjs';
 import { watchContext, saveCapture, captureLines } from '../lib/capture.mjs';
 import shellChecks, { USER, shellApi, openSignedIn, assertContrast } from './portal-shell.mjs';
 import startChecks from './start-screen.mjs';
@@ -147,7 +147,8 @@ export async function openIn(portal, pg, lang, { phone = false, user = TH_USER, 
 // defines one, inside one string or as two pieces of text next to each other (their parents meet within two
 // levels); and a label in English only: a block of text, or one of the attributes above, that holds no Thai
 // and more than the names portal-language-detect.mjs lists as written the same in both languages
-// (SAME_IN_BOTH). The text of an SVG's <title> or <desc> is read too. Nothing is skipped but data-content and a
+// (SAME_IN_BOTH), or a part of one that is such a label, set off from the Thai beside it by "·" or "|"
+// (latinPart). The text of an SVG's <title> or <desc> is read too. Nothing is skipped but data-content and a
 // data-protected line the list names, and data-content skips text only: an aria-label, title, placeholder or
 // alt on or inside a marked element is interface text and is read, unless it repeats the element's own stored
 // text (the tooltip of a title that is cut short). Returns { found, seen }: `seen` counts the pieces of
@@ -231,9 +232,15 @@ function scanInPage({ lang, ids }, D) {
       const here = block(piece.el);
       blocks.set(here, [...(blocks.get(here) || []), piece.text.trim()]);
     }
-    for (const [el, texts] of blocks) if (D.latinOnly(texts.join(' '))) add(el, texts.join(' '), `a label ${ONLY}`);
+    // The same holds for a part of a line that is a label of its own: one set off by "·" or "|" from the Thai
+    // beside it (D.latinPart). A stacked pair in the line is reported above, once.
+    for (const [el, texts] of blocks) {
+      const all = texts.join(' ');
+      if (D.latinOnly(all)) add(el, all, `a label ${ONLY}`);
+      else if (!D.inText(all) && D.latinPart(all)) add(el, all, `a label ${ONLY} ("${D.latinPart(all)}") beside a Thai one`);
+    }
   }
-  const only = (s) => lang === 'th' && !!D.latinOnly(s);
+  const only = (s) => lang === 'th' && (!!D.latinOnly(s) || (!D.inText(s) && !!D.latinPart(s)));
   for (const el of document.body.querySelectorAll('*')) {
     if (el.closest('svg') && el.tagName !== 'svg') continue;
     if (!rendered(el) || protectedLine(el)) continue;
@@ -283,6 +290,14 @@ const SCAN_CONTROLS = [
     html: '<p><span class="ph" style="display:inline-block">จัดควบคู่กับ</span> <span class="ph" style="display:inline-block">Specialty</span> <span class="ph" style="display:inline-block">ของสาขาท่าน</span></p>' },
   { name: 'an English-only chip that borrows the phrase class', caught: true,
     html: '<p>กรอกข้อมูลให้ครบแล้วกด <span class="ph" style="display:inline-block;padding:2px 8px;border:1px solid #888">Submit</span> เพื่อส่งคำตอบ</p>' },
+  // A label of its own that shares its block with Thai: set off by "·" (the /ple-result eyebrow at 54f6b665),
+  // in one piece of text or across elements. A name written the same in both languages is not one.
+  { name: 'an English-only label set off by "·" from the Thai label beside it', caught: true,
+    html: '<p class="eyebrow">Professional Learning Episode · ผลการประเมิน</p>' },
+  { name: 'an English-only label in an element of its own, set off by "·" from the Thai beside it', caught: true,
+    html: '<p><span>Evaluation summary</span> · <span>ผลการประเมิน</span></p>' },
+  { name: 'a name written the same in both languages, set off by "·" from the Thai beside it', caught: false,
+    html: '<p class="eyebrow">LPDP · ความก้าวหน้า</p><p>PLE · หน่วยการเรียนรู้เชิงวิชาชีพ · 78 / 100</p>' },
 ];
 export async function scanControlFaults(portal) {
   const bad = [];
@@ -299,6 +314,54 @@ export async function scanControlFaults(portal) {
   return bad;
 }
 
+// ---- the /reset cards at the Thai text floor ----
+// The card a dead recovery link ends on (js/reset.js showInvalid) and the loading card before it, in Thai, at
+// desktop and at phone width: every Thai line on the card, and the line under the logo, is at the Thai text
+// floor (DESIGN.md, Floors). An inline size on the element once set the message at 14px over .error-msg.
+export async function resetCardTypeFaults(portal) {
+  const pg = pages().find((p) => p.file === 'reset.html');
+  const bad = [];
+  const under = (page, card) => page.evaluate(({ card, floor }) => {
+    const THAI = /[฀-๿]/;
+    const shown = (n) => !!n && n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden';
+    const box = document.getElementById(card);
+    if (!shown(box)) return { missing: true };
+    const lines = [];
+    for (const root of [document.querySelector('.logo'), box]) {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let node; (node = walker.nextNode());) {
+        const el = node.parentElement;
+        if (!THAI.test(node.textContent) || !shown(el)) continue;
+        lines.push({ text: node.textContent.trim().slice(0, 40), px: parseFloat(getComputedStyle(el).fontSize) });
+      }
+    }
+    return { lines, small: lines.filter((l) => l.px < floor - 0.01) };
+  }, { card, floor: FLOORS.thaiBody });
+  const report = (got, where, card) => {
+    if (got.missing) { bad.push(`${where}: #${card} is not on screen`); return; }
+    // The logo's line and at least one line of the card: a card with no Thai on it measures nothing.
+    if (got.lines.length < 2) bad.push(`${where}: #${card} shows no Thai line to measure`);
+    for (const l of got.small) bad.push(`${where}: the Thai line "${l.text}" is ${l.px}px, under the Thai text floor of ${FLOORS.thaiBody}px`);
+  };
+  for (const phone of [false, true]) {
+    const at = phone ? 'at phone width' : 'at desktop width';
+    // The loading card: js/supabase-client.js never says whether Supabase is set up, so the page keeps waiting.
+    const loading = await openIn(portal, { ...pg, ready: null }, 'th', { phone,
+      prepare: (page) => page.route((u) => u.pathname === '/js/supabase-client.js', (r) => r.fulfill({ contentType: 'text/javascript', body: '' })) });
+    await shown(loading, '#loadingCard');
+    report(await under(loading, 'loadingCard'), `/reset [th] the loading card, ${at}`, 'loadingCard');
+    await loading.context().close();
+    // The dead-link card: a good link whose session is gone by the time Save is pressed.
+    const dead = await openIn(portal, { ...pg, path: '/reset' + GOOD, ready: null }, 'th', { phone, prepare: supabaseDeadAtSave });
+    try {
+      await saveOnDeadLink(dead);
+      report(await under(dead, 'invalidCard'), `/reset [th] the dead-link card, ${at}`, 'invalidCard');
+    } catch (e) { bad.push(`/reset [th] the dead-link card, ${at}: ${e.message.split('\n')[0]}`); }
+    await dead.context().close();
+  }
+  return bad;
+}
+
 // ---- the Thai half of two small labels ----
 // An eyebrow (/lpdp, /ple-result) and the artifact panel's kind are small tracked capitals in English. Their Thai
 // half is set at the Thai text floor (--fs-body-th) with no tracking, and the kind is not larger than the panel
@@ -308,12 +371,14 @@ export async function thaiLabelTypeFaults(portal) {
   const got = await page.evaluate(() => {
     const host = document.createElement('div');
     host.innerHTML = '<p class="eyebrow"><span data-lang="th">ผลการประเมิน</span></p>'
+      + '<p class="eyebrow" data-lang="th" id="__own">คู่มือการใช้งาน</p>'
       + '<span class="artifact-kind"><span data-lang="th">เอกสารทางคลินิก</span></span><h2 class="artifact-title">สรุปเคส</h2>'
       + '<span id="__floor" style="font-size:var(--fs-body-th)">ก</span>';
     document.body.appendChild(host);
     const cs = (sel) => getComputedStyle(host.querySelector(sel));
     const px = (sel) => parseFloat(cs(sel).fontSize);
     return { floor: px('#__floor'), eyebrow: px('.eyebrow [data-lang="th"]'), tracking: cs('.eyebrow [data-lang="th"]').letterSpacing,
+      own: px('#__own'), ownTracking: cs('#__own').letterSpacing,
       kind: px('.artifact-kind [data-lang="th"]'), kindTracking: cs('.artifact-kind [data-lang="th"]').letterSpacing, title: px('.artifact-title') };
   });
   await page.context().close();
@@ -322,6 +387,9 @@ export async function thaiLabelTypeFaults(portal) {
   if (!(got.floor > 0)) bad.push('the Thai text floor (--fs-body-th) could not be measured');
   if (got.eyebrow < got.floor - 0.01) bad.push(`a Thai eyebrow is ${got.eyebrow}px, under the Thai text floor of ${got.floor}px`);
   if (tracked(got.tracking)) bad.push(`a Thai eyebrow has ${got.tracking} of letter-spacing: Thai takes no tracking`);
+  // The eyebrow that is itself the Thai half (manual.html: <p class="eyebrow" data-lang="th">).
+  if (got.own < got.floor - 0.01) bad.push(`an eyebrow that is itself the Thai half is ${got.own}px, under the Thai text floor of ${got.floor}px`);
+  if (tracked(got.ownTracking)) bad.push(`an eyebrow that is itself the Thai half has ${got.ownTracking} of letter-spacing: Thai takes no tracking`);
   if (tracked(got.kindTracking)) bad.push(`the artifact panel's Thai kind has ${got.kindTracking} of letter-spacing: Thai takes no tracking`);
   if (got.kind > got.title + 0.01) bad.push(`the artifact panel's Thai kind (${got.kind}px) is larger than the panel title under it (${got.title}px)`);
   return bad;
@@ -376,6 +444,22 @@ const supabase = (configured) => (page) => page.route((u) => u.pathname === '/js
        updateUser: async () => ({ error: null }), signOut: async () => ({ error: null }) } };
      window.CLICS_SUPABASE_CONFIGURED = true; window.dispatchEvent(new CustomEvent('clics:sbready', { detail: { configured: true } }));`
   : 'window.sbClient = null; window.CLICS_SUPABASE_CONFIGURED = false; window.dispatchEvent(new CustomEvent("clics:sbready", { detail: { configured: false } }));' }));
+// A recovery link that is good when the page opens and dead by the time Save is pressed (it was used in another
+// tab): auth-js answers the save with an AuthSessionMissingError, which carries no code (js/reset.js linkIsDead;
+// scripts/conventions/portal-refusals.test.mjs runs the page on the error auth-js itself builds).
+const supabaseDeadAtSave = (page) => page.route((u) => u.pathname === '/js/supabase-client.js', (r) => r.fulfill({ contentType: 'text/javascript', body:
+  `window.sbClient = { auth: {
+     setSession: async () => ({ data: { session: { access_token: 'good' } }, error: null }),
+     updateUser: async () => ({ data: { user: null }, error: { name: 'AuthSessionMissingError', message: 'Auth session missing!', status: 400 } }),
+     signOut: async () => ({ error: null }) } };
+   window.CLICS_SUPABASE_CONFIGURED = true; window.dispatchEvent(new CustomEvent('clics:sbready', { detail: { configured: true } }));` }));
+const saveOnDeadLink = async (page) => {
+  await shown(page, '#formCard');
+  await page.fill('#password', 'secret-password-1');
+  await page.fill('#confirm', 'secret-password-1');
+  await page.click('#saveBtn');
+  await shown(page, '#invalidCard');
+};
 const googleReturn = async (page) => {
   await supabase(true)(page);
   await page.evaluate(() => sessionStorage.setItem('clics_oauth_flow', JSON.stringify({ kind: 'signup', id: 'f1' })));
@@ -430,6 +514,8 @@ const VARIANTS = {
         ['passwords that differ', async (page) => { await page.fill('#password', 'secret-password-1'); await page.fill('#confirm', 'secret-password-2'); await page.click('#saveBtn'); await shown(page, '#formErr'); }],
         ['success', async (page) => { await page.fill('#confirm', 'secret-password-1'); await page.click('#saveBtn'); await shown(page, '#successCard'); }],
       ] },
+    { name: 'a link dead by the time Save is pressed', prepare: supabaseDeadAtSave, path: '/reset' + GOOD, ready: '#formCard',
+      steps: [['the link-expired card', saveOnDeadLink]] },
   ],
   'forgot.html': [
     { name: 'asking for a link', ready: '#formCard',
@@ -552,6 +638,7 @@ async function scanPage(portal, pg, lang) {
   if (pg.file === 'dashboard.html') {
     // The sidebar's own name for a PLE with nothing stored is interface text. Marked data-content it would be
     // skipped by the scan above, so the mark itself is read here: it is for stored data only.
+    const seen = languageApi(portal);
     const named = await openIn(portal, pg, lang);
     const name = await named.evaluate((id) => {
       const el = document.getElementById('shellName-ple-' + id);
@@ -562,7 +649,56 @@ async function scanPage(portal, pg, lang) {
       if (name.content) found.push({ selector: `#shellName-ple-${UNTITLED}`, text: name.text, why: 'the sidebar\'s own name for an untitled PLE is marked data-content (stored data only), so no scan reads it', state: 'an untitled PLE' });
       if (lang === 'en' ? THAI_RE.test(name.text) : !!DETECT.latinOnly(name.text)) found.push({ selector: `#shellName-ple-${UNTITLED}`, text: name.text, why: lang === 'en' ? 'Thai text' : 'a label in English only', state: 'an untitled PLE' });
     }
+    // That name is the sidebar's, not a title. The rename field opens on it; after a switch of language the field
+    // still holds the name of the language it opened in. Saving it unedited stores nothing.
+    try {
+      const other = lang === 'en' ? 'th' : 'en';
+      await named.click(`#shellOptions-ple-${UNTITLED}`);
+      await named.locator('#shellMenu [data-act="rename"]').click();
+      const field = named.locator('#shellHistory [data-edit="ple"]');
+      await field.waitFor({ timeout: 6000 });
+      const opened = await field.inputValue();
+      await named.evaluate((to) => window.clicsLang.set(to), other);
+      await settle(200);
+      await field.press('Enter');
+      await named.locator('#shellHistory [data-edit="ple"]').waitFor({ state: 'detached', timeout: 6000 });
+      await settle(300);
+      const stored = seen.filter((r) => r.method === 'PATCH' && r.path === `/ples/${UNTITLED}`);
+      if (stored.length) found.push({ selector: `#shellName-ple-${UNTITLED}`, text: String(stored[0].body && stored[0].body.title), why: `saving the rename field unedited after a switch to ${other} stored the sidebar's own name ("${opened}") as the title`, state: 'an untitled PLE, renamed' });
+    } catch (e) { found.push({ selector: `#shellName-ple-${UNTITLED}`, text: e.message.split('\n')[0], why: 'the rename field could not be driven', state: 'an untitled PLE, renamed' }); }
     await named.context().close();
+    // Its date is what tells two untitled PLEs apart: at 320px, where the name is cut short, the date is whole
+    // (inside the name's box and inside every box between that clips).
+    const narrow = await openIn(portal, pg, lang, { phone: true });
+    try {
+      await narrow.setViewportSize({ width: 320, height: 667 });
+      await narrow.click('#shellOpener');
+      await narrow.locator(`#shellName-ple-${UNTITLED}`).waitFor({ state: 'visible', timeout: 6000 });
+      await settle(350);   // the drawer's slide
+      const date = await narrow.evaluate((id) => {
+        const box = document.getElementById('shellName-ple-' + id);
+        const shown = (n) => n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden';
+        const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+        let last = null;   // the last rendered piece of text that holds a digit: the date
+        for (let node; (node = walker.nextNode());) if (/\d/.test(node.textContent) && shown(node.parentElement)) last = node;
+        if (!last) return null;
+        const at = last.textContent.search(/\d[\d/.-]*\s*$/);
+        const range = document.createRange();
+        range.setStart(last, Math.max(0, at));
+        range.setEnd(last, last.textContent.length);
+        const r = range.getBoundingClientRect();
+        let cut = 0;
+        for (let n = last.parentElement; n; n = n === box ? null : n.parentElement) {
+          if (getComputedStyle(n).overflowX === 'visible') continue;
+          const b = n.getBoundingClientRect();
+          cut = Math.max(cut, r.right - b.right, b.left - r.left);
+        }
+        return { text: range.toString().trim(), cut: Math.round(cut * 10) / 10, onScreen: r.width > 0 && r.left >= 0 && r.right <= window.innerWidth + 0.5 };
+      }, UNTITLED);
+      if (!date || !/\d/.test(date.text)) found.push({ selector: `#shellName-ple-${UNTITLED}`, text: '', why: 'the untitled PLE shows no date in the sidebar at 320px', state: 'an untitled PLE at 320px' });
+      else if (date.cut > 0.5 || !date.onScreen) found.push({ selector: `#shellName-ple-${UNTITLED}`, text: date.text, why: `the untitled PLE's date is cut off in the sidebar at 320px (${date.cut}px of it lies outside its box): two untitled PLEs then read the same`, state: 'an untitled PLE at 320px' });
+    } catch (e) { found.push({ selector: `#shellName-ple-${UNTITLED}`, text: e.message.split('\n')[0], why: 'the sidebar could not be read at 320px', state: 'an untitled PLE at 320px' }); }
+    await narrow.context().close();
     languageApi(portal, { me: { consented_at: null } });
     const first = await openIn(portal, pg, lang, { user: NO_CONSENT });
     await first.locator('#consentBtn').waitFor();
@@ -665,6 +801,19 @@ function termFaults() {
       if (OLD_TERM.test(PROTECTED_OLD_TERM.reduce((rest, en) => rest.split(en).join(''), line))) bad.push(`${rel}:${i + 1}: "learning episode" for a PLE`);
     });
   }
+  // A Thai line does not carry more English than its English does: where the English of a pair says "PLE", its
+  // Thai does not spell "Professional Learning Episode" out (lpdp.html's "your first PLE" chip at 54f6b665). A
+  // pair is two halves in markup, two data attributes, the two arguments of a copy helper, or a { th, en }.
+  const FULL = 'Professional Learning Episode';
+  const PAIRS = [/data-lang="th"[^>]*>([^<]*)<\/span><span data-lang="en"[^>]*>([^<]*)</g, /data-[a-z]+-th="([^"]*)" data-[a-z]+-en="([^"]*)"/g,
+    /\b(?:L|pair|bi|copy|pick)\(\s*'([^']*)',\s*'([^']*)'/g, /\bth: '([^']*)', en: '([^']*)'/g];
+  for (const rel of [...readdirSync(join(PUBLIC, 'js')).map((f) => `js/${f}`), ...readdirSync(PUBLIC)]) {
+    if (!/\.(js|html)$/.test(rel) || BOOTH_FILE.test(rel) || rel === 'js/ui.js') continue;
+    const source = readFileSync(join(PUBLIC, rel), 'utf8');
+    for (const re of PAIRS) for (const m of source.matchAll(re)) {
+      if (m[1].includes(FULL) && !m[2].includes(FULL)) bad.push(`${rel}:${source.slice(0, m.index).split('\n').length}: the Thai line spells "${FULL}" out in English where its English says "${m[2].slice(0, 60)}"`);
+    }
+  }
   const end = /id="endBtn"[^>]*>(.*?)<\/button>/s.exec(readFileSync(join(PUBLIC, 'ple-chat.html'), 'utf8'));
   const halves = end && { th: (/data-lang="th">([^<]*)</.exec(end[1]) || [])[1], en: (/data-lang="en">([^<]*)</.exec(end[1]) || [])[1] };
   if (!halves || halves.th !== 'จบและส่ง' || halves.en !== 'End and submit') bad.push(`ple-chat.html: the end button reads ${JSON.stringify(halves)}, expected "จบและส่ง" and "End and submit"`);
@@ -710,7 +859,9 @@ const REFUSAL_SITES = [
     known: { status: 429, body: { error: 'Too many requests — slow down.' } },
     act: async (page) => { await page.click('#endBtn'); await page.locator('.modal-overlay [data-act="ok"]').click(); } },
   // Its 400 is about the answers sent: Submit stays off, Decline (which sends none) stays open. Each code of
-  // backend/src/lib/acceptability.js, and the answer with none, has its own line.
+  // backend/src/lib/acceptability.js, and the answer with none, has its own line. No edit on the form mends a
+  // 400 (an item the questionnaire no longer holds, a value the form cannot send), so Submit is still off after
+  // the reader picks an answer and types a comment (`edit`).
   { name: 'submit the questionnaire', file: 'acceptability.html', method: 'POST', path: '/ples/acceptability', line: '#formMsg',
     known: { status: 409, body: { error: 'Complete a learning episode first.', code: 'no_completed_ple' } },
     more: [
@@ -720,6 +871,7 @@ const REFUSAL_SITES = [
       ['invalid answers, with no code', { status: 400, body: { error: 'Invalid answers.' }, line: { th: 'คำตอบไม่ถูกต้อง', en: 'Invalid answers.' } }],
     ],
     sends: ['#saveBtn', '#skipBtn'], pressed: '#saveBtn', openAfter400: ['#skipBtn'],
+    edit: async (page) => { await page.locator('#content input[type=radio]').nth(1).check(); await page.fill('#comments', 'ขอแก้คำตอบ'); },
     act: async (page) => { await page.click('#saveBtn'); } },
   { name: 'save a reflection', file: 'ple-reflect.html', method: 'POST', path: '/ples/p-ended/reflection', line: '#formMsg',
     known: { status: 409, body: { error: 'This session is not awaiting a reflection.', code: 'not_awaiting_reflection', status: 'evaluated' }, leads: '#resultLink' },
@@ -728,7 +880,10 @@ const REFUSAL_SITES = [
   // The profile menu's "Request auditor role": every answer but the three the button has a state for shows a line.
   { name: 'ask for the auditor role', file: 'dashboard.html', method: 'POST', path: '/auth/request-auditor', line: '#shellAuditorMsg',
     known: { status: 403, body: { error: 'Only physicians can request auditor rights.' }, line: { th: 'เฉพาะแพทย์เท่านั้นที่ขอสิทธิ์ผู้ตรวจได้', en: 'Only physicians can request auditor rights.' } },
-    more: [['asked too often', { status: 429, body: { error: 'Too many requests — slow down.' }, line: { th: 'ส่งคำขอถี่เกินไป กรุณารอสักครู่แล้วลองใหม่', en: 'Too many requests. Please wait a moment and try again.' } }]],
+    more: [['asked too often', { status: 429, body: { error: 'Too many requests — slow down.' }, line: { th: 'ส่งคำขอถี่เกินไป กรุณารอสักครู่แล้วลองใหม่', en: 'Too many requests. Please wait a moment and try again.' } }],
+      // A refusal the Portal has no line for and that asking again cannot mend: the button's own line with no
+      // "try again" in it, which no other answer here reaches.
+      ['an unseen sentence with a 404', { status: 404, body: { error: UNSEEN.en }, line: { th: 'ส่งคำขอไม่สำเร็จ', en: 'Could not send the request.' }, final: true }]],
     sends: ['#shellAuditorRequest button'], pressed: '#shellAuditorRequest button',
     act: async (page) => { await page.click('#shellProfileBtn'); await page.locator('#shellAuditorRequest button').waitFor({ state: 'visible', timeout: 6000 }); await page.click('#shellAuditorRequest button'); } },
   { name: 'save payment details', file: 'payment.html', method: 'POST', path: '/auth/payment-info', line: '#formMsg',
@@ -778,6 +933,8 @@ function lineFaults(got, lang, answer) {
   if ((!ownWords && got.all.includes(sent)) || /zebra/i.test(got.all) || got.all.includes(UNSEEN.th)) faults.push(`shows what the server sent: "${got.text.slice(0, 60)}"`);
   if (lang === 'en' ? THAI_RE.test(got.text) : !THAI_RE.test(got.text) || !!DETECT.inText(got.text)) faults.push(`its line is not in the page's language (${lang}): "${got.text.slice(0, 60)}"`);
   if (answer.line && !got.text.includes(answer.line[lang])) faults.push(`its line reads "${got.text.slice(0, 60)}", expected "${answer.line[lang]}"`);
+  // `final`: asking again cannot mend this refusal, so its line does not ask for another try.
+  if (answer.final && /ลองใหม่|ลองอีกครั้ง|try again/i.test(got.text)) faults.push(`its line asks for another try ("${got.text.slice(0, 60)}") after a refusal that asking again cannot mend`);
   return faults;
 }
 // ---- no Retry where a retry cannot succeed ----
@@ -836,6 +993,12 @@ async function scanRefusals(portal) {
         await settle(150);
         for (const f of lineFaults(await readLine(page, site.line), lang, answer)) bad.push(`${where}: ${f}`);
         for (const f of await retryFaults(page, site, answer)) bad.push(`${where}: ${f}`);
+        if (site.edit && answer.status === 400) {
+          // What the reader does next on the form changes nothing about a 400: the controls are read again.
+          await site.edit(page);
+          await settle(150);
+          for (const f of await retryFaults(page, site, answer)) bad.push(`${where}, then an answer picked and a comment typed: ${f}`);
+        }
         if (answer.absent && await page.locator(answer.absent).isVisible()) bad.push(`${where}: ${answer.absent} is on screen, as if the request had gone through`);
         for (const o of await scanLanguage(page, lang)) bad.push(`${where}: ${o.selector}: ${o.why}: "${o.text}"`);
         if (!site.toast) {
@@ -956,9 +1119,13 @@ export default {
     const type = await thaiLabelTypeFaults(portal);
     for (const t of type) console.log(`    ${t}`);
     console.log(`  ${type.length ? 'FAIL' : 'ok  '} the Thai half of an eyebrow and of the artifact panel's kind: ${type.length} fault(s)`);
+    const reset = await resetCardTypeFaults(portal);
+    for (const r of reset) console.log(`    ${r}`);
+    console.log(`  ${reset.length ? 'FAIL' : 'ok  '} the /reset loading and dead-link cards at the Thai text floor: ${reset.length} fault(s)`);
     const faults = [...(bad.length ? [`${bad.length} page(s) show two languages or the wrong one: ${bad.join(', ')}`] : []),
       ...(controls.length ? [`the scan misses its controls: ${controls.join('; ')}`] : []),
       ...type,
+      ...reset,
       ...(glosses.length ? [`.bi-en is still used in ${glosses.join(', ')}`] : []),
       ...(said.length ? [`a response's own sentence is shown in ${said.join(', ')}`] : []),
       ...(terms.length ? [`English terms: ${terms.join('; ')}`] : []),

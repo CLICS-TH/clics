@@ -1,7 +1,8 @@
 // Controls for the stacked-label detector (portal-language-detect.mjs): node --test scripts/conventions/portal-language.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { stackedPair, stackedInText, latinOnly, SAME_IN_BOTH } from './portal-language-detect.mjs';
+import * as detect from './portal-language-detect.mjs';
+const { stackedPair, stackedInText, latinOnly, latinPart, SAME_IN_BOTH } = detect;
 
 // Thai that is one language: it holds Latin terms, slashes, key names or product names, and no translation.
 const LEGITIMATE = [
@@ -116,6 +117,27 @@ test('a label that holds Thai is never English only, whatever Latin words it hol
 
 test('a label with no Thai and a word outside the list is English only', () => {
   for (const [text, words] of ENGLISH_ONLY) assert.equal(latinOnly(text), words, text);
+});
+
+// ---- a label in English only beside a Thai one (latinPart) ----
+// [a line that holds Thai, the English-only label set off in it by "·" or "|"]. The first is the eyebrow
+// /ple-result showed in Thai mode at 54f6b665.
+const ENGLISH_PART = [
+  ['Professional Learning Episode · ผลการประเมิน', 'Professional Learning Episode'],
+  ['ผลการประเมิน · Evaluation summary', 'Evaluation summary'],
+  ['คะแนน | Score | 78', 'Score'],
+  ['LPDP · Progress · ความก้าวหน้า', 'Progress'],
+];
+
+test('an English-only label set off by "·" or "|" in a line that holds Thai is a label in English only', () => {
+  assert.equal(typeof latinPart, 'function', 'portal-language-detect.mjs has no latinPart');
+  for (const [text, words] of ENGLISH_PART) assert.equal(latinPart(text), words, text);
+});
+
+test('Thai that merely contains Latin terms, and a part that is a name written the same in both, has no English-only part', () => {
+  for (const text of [...LEGITIMATE, 'LPDP · ความก้าวหน้า', 'หน่วยการเรียนรู้เชิงวิชาชีพ · ผลการประเมิน', 'PLE · 78 / 100 · ผ่าน']) assert.equal(latinPart(text), null, text);
+  // A line with no Thai at all is latinOnly's to read.
+  for (const [text] of ENGLISH_ONLY) assert.equal(latinPart(text), null, text);
 });
 
 test('every term written the same in both languages says why, and is not a plain English word in lower case', () => {

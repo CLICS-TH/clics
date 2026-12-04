@@ -171,21 +171,44 @@
 
   // ---- data ----
   // A PLE with no stored title and no complaint is named by this file, with its date: interface text, a pair.
-  function untitled(p) {
+  function untitledParts(p) {
     var d = new Date(p.started_at);
-    return { th: 'หน่วยการเรียนรู้เชิงวิชาชีพ ' + d.toLocaleDateString('th-TH'), en: 'Professional Learning Episode ' + d.toLocaleDateString('en-GB') };
+    return { th: ['หน่วยการเรียนรู้เชิงวิชาชีพ', d.toLocaleDateString('th-TH')], en: ['Professional Learning Episode', d.toLocaleDateString('en-GB')] };
+  }
+  function untitled(p) {
+    var parts = untitledParts(p);
+    return { th: parts.th.join(' '), en: parts.en.join(' ') };
   }
   function title(p) {
     if (p.title || p.chief_complaint) return p.title || p.chief_complaint;
     var u = untitled(p);
     return lang.pick(u.th, u.en);
   }
+  // Is `value` the name this PLE already goes by? For an untitled one that is the name this file gives it, in
+  // either language: the rename field may still hold the name of the language the page was in when it opened.
+  function isNameOf(p, value) {
+    if (p.title || p.chief_complaint) return value === (p.title || p.chief_complaint);
+    var u = untitled(p);
+    return value === u.th || value === u.en;
+  }
   // The name of a PLE, written into `node`: what is stored is marked as content and shown as stored; the name
-  // this file gives an untitled one is not stored data, so it is not marked and follows the language.
+  // this file gives an untitled one is not stored data, so it is not marked and follows the language. Its date
+  // is a part of its own (.shell-untitled-date), which css/shell.css keeps whole where the name is cut short:
+  // the date is all that tells two untitled PLEs apart.
   function nameInto(node, p) {
     if (p.title || p.chief_complaint) return content(node, p.title || p.chief_complaint);
+    var parts = untitledParts(p);
     node.removeAttribute('data-content');
-    node.replaceChildren(window.serverCopy.pair(untitled(p)));
+    node.textContent = '';
+    ['th', 'en'].forEach(function (l) {
+      var half = el('span', { 'data-lang': l, class: 'shell-untitled' });
+      var term = el('span', { class: 'shell-untitled-term' });
+      var date = el('span', { class: 'shell-untitled-date' });
+      term.textContent = parts[l][0];
+      date.textContent = parts[l][1];
+      half.append(term, ' ', date);
+      node.append(half);
+    });
     return node;
   }
   function collapsedFolders() {
@@ -466,7 +489,7 @@
     if (commit && value) {
       if (ed.kind === 'ple') {
         var p = state.ples.find(function (x) { return x.id === ed.id; });
-        if (p && value !== title(p)) {
+        if (p && !isNameOf(p, value)) {
           var saved = await api.updatePle(ed.id, { title: value });
           if (saved && saved.title) p.title = saved.title;
           else state.notice = refusal(saved, 'เปลี่ยนชื่อไม่สำเร็จ', 'Could not rename the conversation');

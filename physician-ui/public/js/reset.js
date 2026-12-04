@@ -33,8 +33,11 @@ const GOTRUE_REFUSALS = {
 // The recovery session this link gave is gone (the link was used in another tab, or it ran out), so no save
 // from this page can succeed. supabase-js (auth-js) reports that as an AuthSessionMissingError whose `code`
 // is empty: for GoTrue's 403 `session_not_found`, and when it holds no session at all. The name is what tells.
+// A refresh token that is gone or was already used (auth-js renews the session before it saves) is the same
+// dead link, and those answers do carry their code.
+const DEAD_LINK_CODES = ['session_not_found', 'session_expired', 'refresh_token_not_found', 'refresh_token_already_used'];
 function linkIsDead(error) {
-  return !!error && (error.name === 'AuthSessionMissingError' || error.code === 'session_not_found' || error.code === 'session_expired');
+  return !!error && (error.name === 'AuthSessionMissingError' || DEAD_LINK_CODES.includes(error.code));
 }
 
 function showInvalid(th, en) {

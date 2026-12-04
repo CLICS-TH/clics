@@ -112,6 +112,11 @@ html[data-mobile] .shell-opener {
 .shell-folder.is-collapsed .shell-folder-body { display: none; }
 .shell-folder-name, .shell-entry-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .shell-folder-name { flex: 1 1 auto; }
+/* An untitled PLE is named by the sidebar, with its date (js/shell.js nameInto). Where the row is too narrow the
+   name is cut short and the date stays whole: the date is what tells two untitled PLEs apart. */
+.shell-entry-title .shell-untitled { display: flex; gap: .3em; min-width: 0; }
+.shell-entry-title .shell-untitled-term { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.shell-entry-title .shell-untitled-date { flex: none; }
 .shell-count { flex: none; font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
 .shell-folder-body { padding-left: 10px; }
 .shell-entry-link {
