@@ -40,10 +40,12 @@ const SERVER_CODES = {
   revoke_failed: { th: 'ปิดเซสชันบนเซิร์ฟเวอร์ไม่สำเร็จ', en: 'Could not end the session on the server.' },
   already_auditor: { th: 'คุณมีสิทธิ์ผู้ตรวจอยู่แล้ว', en: 'You already have auditor rights.' },
   invalid_input: { th: 'กรุณากรอกเลขประจำตัวประชาชนและเลขที่ใบอนุญาต', en: 'Enter your national ID number and your licence number.' },
+  // services/identity.js, sent by POST /auth/identity/national-id with a 500
+  submit_failed: { th: 'ส่งไม่สำเร็จ กรุณาลองใหม่', en: 'Could not submit. Please try again.' },
   // routes/ples.js: starting a PLE
   consent_required: { th: 'ต้องให้ความยินยอมเข้าร่วมโครงการก่อน', en: 'Informed consent is needed first.' },
   identity_verification_required: { th: 'ต้องได้รับการยืนยันตัวตนวิชาชีพก่อนจึงจะเริ่มบทเรียนได้', en: 'Your professional identity must be verified before you can start an episode.' },
-  identity_check_unavailable: { th: 'ตรวจสอบตัวตนไม่สำเร็จชั่วคราว กรุณาลองใหม่อีกครั้ง', en: 'We could not check your identity just now. Please try again.' },
+  identity_check_unavailable: { th: 'ขณะนี้ตรวจสอบตัวตนไม่ได้ กรุณาลองใหม่อีกครั้ง', en: 'We could not check your identity just now. Please try again.' },
   ple_limit_reached: { th: 'คุณทำครบทุกบทเรียนของโครงการแล้ว ขอบคุณที่เข้าร่วม', en: 'You have completed every episode for this study. Thank you for taking part.' },
   // routes/ples.js: a turn
   ple_not_active: { th: 'เซสชันนี้จบแล้ว', en: 'This session has already ended.' },
@@ -73,7 +75,6 @@ const SENTENCE_CODES = {
 };
 const EXPIRED = { th: 'เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง', en: 'Session expired. Please sign in again.' };
 const SLOW_DOWN = { th: 'ส่งคำขอถี่เกินไป กรุณารอสักครู่แล้วลองใหม่', en: 'Too many requests. Please wait a moment and try again.' };
-const NO_GOOGLE_SESSION = { th: 'ไม่พบเซสชันจาก Google ลิงก์อาจหมดอายุ กรุณาลองใหม่', en: 'No Google session was found. The link may have expired. Please try again.' };
 const GUEST_EXPIRED = { th: 'เซสชันผู้เยี่ยมชมหมดอายุแล้ว กรุณารีเฟรชเพื่อเริ่มใหม่', en: 'This guest session has expired. Refresh to start a new one.' };
 const SIGNUP_RETIRED = { th: 'ระบบไม่รับสมัครด้วยวิธีนี้แล้ว กรุณาเข้าสู่ระบบด้วย Google หรือใช้ลิงก์คำเชิญ', en: 'Self-service sign-up is retired. Sign in with Google or use an invitation link.' };
 // A sentence that carries a value (a role, a count, a limit, an upstream error): matched by its fixed start.
@@ -104,7 +105,8 @@ const SERVER_SENTENCES = {
   'Could not submit.': { th: 'ส่งไม่สำเร็จ', en: 'Could not submit.' },
   'Self-service requests are retired — sign in with Google or use an invite link.': SIGNUP_RETIRED,
   'Self-service signup is retired — sign in with Google or use an invite link.': SIGNUP_RETIRED,
-  'access_token is required.': NO_GOOGLE_SESSION,
+  // The request carried no Google token. The server gives no cause, so neither does the line.
+  'access_token is required.': { th: 'ไม่พบเซสชันจาก Google กรุณาลองใหม่', en: 'No Google session was found. Please try again.' },
   'Password is required.': { th: 'กรุณากรอกรหัสผ่าน', en: 'Please enter a password.' },
   'Could not start your sign-up. Please try again.': { th: 'เริ่มการสมัครไม่สำเร็จ กรุณาลองใหม่', en: 'Could not start your sign-up. Please try again.' },
   'Could not set your password. Please try again.': { th: 'ตั้งรหัสผ่านไม่สำเร็จ กรุณาลองใหม่', en: 'Could not set your password. Please try again.' },

@@ -140,7 +140,7 @@ const REFUSALS = {
     href: '/identity', cta: bi('ตรวจสอบสถานะการยืนยันตัวตน', 'Check your verification status'),
   },
   identity_check_unavailable: {
-    message: bi('ตรวจสอบตัวตนไม่สำเร็จชั่วคราว กรุณาลองใหม่อีกครั้ง', 'We could not check your identity just now. Please try again.'),
+    message: bi('ขณะนี้ตรวจสอบตัวตนไม่ได้ กรุณาลองใหม่อีกครั้ง', 'We could not check your identity just now. Please try again.'),
   },
   budget_exceeded: {
     message: bi(REFUSAL_COPY.budget_exceeded.th, REFUSAL_COPY.budget_exceeded.en),

@@ -170,8 +170,23 @@
   });
 
   // ---- data ----
+  // A PLE with no stored title and no complaint is named by this file, with its date: interface text, a pair.
+  function untitled(p) {
+    var d = new Date(p.started_at);
+    return { th: 'หน่วยการเรียนรู้เชิงวิชาชีพ ' + d.toLocaleDateString('th-TH'), en: 'Professional Learning Episode ' + d.toLocaleDateString('en-GB') };
+  }
   function title(p) {
-    return p.title || p.chief_complaint || 'Professional Learning Episode ' + new Date(p.started_at).toLocaleDateString(lang.pick('th-TH', 'en-GB'));
+    if (p.title || p.chief_complaint) return p.title || p.chief_complaint;
+    var u = untitled(p);
+    return lang.pick(u.th, u.en);
+  }
+  // The name of a PLE, written into `node`: what is stored is marked as content and shown as stored; the name
+  // this file gives an untitled one is not stored data, so it is not marked and follows the language.
+  function nameInto(node, p) {
+    if (p.title || p.chief_complaint) return content(node, p.title || p.chief_complaint);
+    node.removeAttribute('data-content');
+    node.replaceChildren(window.serverCopy.pair(untitled(p)));
+    return node;
   }
   function collapsedFolders() {
     try { return new Set(JSON.parse(stored(FOLDERS_KEY) || '[]')); } catch (e) { return new Set(); }
@@ -184,6 +199,9 @@
     try { got = await Promise.all([api.getFolders(), api.getPlEs()]); } catch (e) { got = []; }
     // An error envelope is not an empty list: saying "no episodes yet" to a physician with a history is wrong.
     state.loadFailed = !Array.isArray(got[0]) || !Array.isArray(got[1]);
+    // Retry is offered only where loading again can succeed: not after a refusal the server decided on
+    // (serverCopy.mayRetry, js/api.js), which the same request would meet again.
+    state.loadRetry = [got[0], got[1]].every(function (g) { return Array.isArray(g) || window.serverCopy.mayRetry(g); });
     if (!state.loadFailed) { state.folders = got[0]; state.ples = got[1]; }
     render();
   }
@@ -215,7 +233,7 @@
     }
     var a = el('a', { class: 'shell-entry-link', href: '/ple-chat?id=' + encodeURIComponent(p.id) });
     if (p.id === currentPle) a.setAttribute('aria-current', 'page');
-    a.append(content(el('span', { class: 'shell-entry-title', id: 'shellName-ple-' + p.id }), title(p)),
+    a.append(nameInto(el('span', { class: 'shell-entry-title', id: 'shellName-ple-' + p.id }), p),
       el('span', { class: 'shell-entry-state' }, p.status === 'active' ? bi('เปิดอยู่', 'Open') : bi('สิ้นสุดแล้ว', 'Ended')));
     row.append(a, menuButton('ple', p.id, 'shellName-ple-' + p.id));
     return row;
@@ -278,7 +296,8 @@
       var p = line(bi('โหลดประวัติไม่สำเร็จ', 'Could not load your history'), 'shellLoadError');
       p.classList.add('error-msg');
       p.setAttribute('role', 'alert');
-      historyHost.append(p, el('button', { type: 'button', class: 'shell-text-btn', id: 'shellRetry' }, ic('refresh', 18) + '<span>' + bi('ลองใหม่', 'Retry') + '</span>'));
+      historyHost.append(p);
+      if (state.loadRetry !== false) historyHost.append(el('button', { type: 'button', class: 'shell-text-btn', id: 'shellRetry' }, ic('refresh', 18) + '<span>' + bi('ลองใหม่', 'Retry') + '</span>'));
       return;
     }
     if (!state.ples) { historyHost.append(line(bi('กำลังโหลด…', 'Loading…'))); return; }
@@ -468,9 +487,12 @@
   }
   // The delete dialogs name what is deleted. The name goes in as text after the dialog is built, once in
   // each language's half.
-  function confirmDelete(opts, name) {
+  function confirmDelete(opts, name, ple) {
     var done = window.confirmModal(opts);
-    Array.prototype.forEach.call(document.querySelectorAll('.modal-overlay [data-shell-name]'), function (slot) { content(slot, '"' + name + '"'); });
+    Array.prototype.forEach.call(document.querySelectorAll('.modal-overlay [data-shell-name]'), function (slot) {
+      if (ple && !ple.title && !ple.chief_complaint) { nameInto(slot, ple); slot.prepend('"'); slot.append('"'); }
+      else content(slot, '"' + name + '"');
+    });
     return done;
   }
   async function deletePle(id) {
@@ -480,7 +502,7 @@
       title: bi('ลบการสนทนา?', 'Delete conversation?'),
       body: bi('ลบถาวร: <b data-shell-name></b>', 'Delete <b data-shell-name></b> for good? This cannot be undone.'),
       confirmLabel: bi('ลบ', 'Delete'), danger: true,
-    }, title(p));
+    }, title(p), p);
     if (!ok) return;
     var res = await api.deletePle(id);
     if (!res || !res.ok) { window.toast(lang.pick('ลบไม่สำเร็จ', 'Could not delete the conversation'), 'error'); return; }
@@ -723,20 +745,33 @@
     if (!res || !res.ok || !res.body) return;
     if (res.body.can_audit) { user.can_audit = true; render(); return; }
     var b = el('button', { type: 'button', class: 'btn btn-ghost' });
+    var msg = el('p', { class: 'shell-line error-msg', id: 'shellAuditorMsg', role: 'alert', hidden: '' });
     function pending() { b.disabled = true; b.innerHTML = bi('รออนุมัติ', 'Pending approval'); }
     if (res.body.request && res.body.request.status === 'pending') pending();
     else {
       b.innerHTML = bi('ขอสิทธิ์ผู้ตรวจ', 'Request auditor role');
       b.addEventListener('click', async function () {
         b.disabled = true;
-        var sent = await api.requestAuditor();
-        var code = sent && sent.body && sent.body.code;
+        msg.hidden = true;
+        var sent = null;
+        try { sent = await api.requestAuditor(); } catch (e) {}
+        var body = (sent && sent.body) || {};
+        var code = body.code;
         if (sent && (sent.status === 202 || (sent.status === 409 && code === 'pending'))) pending();
         else if (sent && sent.status === 409 && code === 'already_auditor') { user.can_audit = true; host.hidden = true; render(); }
-        else b.disabled = false;
+        else {
+          // Any other answer says why, in the line js/api.js holds for it (serverCopy). The button comes back
+          // only where asking again can succeed; after a refusal the server decided on, it stays off.
+          var again = window.serverCopy.mayRetry({ httpStatus: sent ? sent.status : 0 });
+          window.serverCopy.into(msg, body, again
+            ? { th: 'ส่งคำขอไม่สำเร็จ กรุณาลองใหม่', en: 'Could not send the request. Please try again.' }
+            : { th: 'ส่งคำขอไม่สำเร็จ', en: 'Could not send the request.' });
+          msg.hidden = false;
+          b.disabled = !again;
+        }
       });
     }
-    host.append(b);
+    host.append(b, msg);
     host.hidden = false;
   }
 

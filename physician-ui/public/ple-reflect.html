@@ -52,7 +52,7 @@
     const NOT_FOUND = `<p class="sub" style="margin:0">${L('ไม่พบ session', 'Session not found.')}</p>`;
     // The form's one error line, always a pair. What the server said is never shown as it came: js/api.js
     // (serverCopy) holds the line for each known answer, and anything else reads as this page's own line.
-    // The page adds no sentence of its own for a refusal: every line here is one master showed.
+    // The page's own line says what did not happen, and asks for another try only where one can succeed.
     function showMsg(th, en) { const m = $('formMsg'); m.removeAttribute('data-content'); m.innerHTML = L(th, en); m.style.display = ''; }
     function showRefusal(res, th, en) { const m = $('formMsg'); window.serverCopy.into(m, res, { th, en }); m.style.display = ''; }
 
@@ -92,8 +92,23 @@
       try {
         const res = await api.submitReflection(pleId, body);
         if (res && res.error) {
-          showRefusal(res, 'บันทึกไม่สำเร็จ กรุณาลองใหม่', 'Could not save. Please try again.');
-          $('saveBtn').disabled = $('skipBtn').disabled = false;
+          // The form comes back only where sending it again can succeed (serverCopy.mayRetry, js/api.js). After a
+          // refusal the server decided on, the same reflection would be refused again: both buttons stay off,
+          // and when the session has moved past this step the line leads to where it is now.
+          if (window.serverCopy.mayRetry(res)) {
+            showRefusal(res, 'บันทึกไม่สำเร็จ กรุณาลองใหม่', 'Could not save. Please try again.');
+            $('saveBtn').disabled = $('skipBtn').disabled = false;
+            return;
+          }
+          showRefusal(res, 'บันทึกไม่สำเร็จ', 'Could not save.');
+          if (window.serverCopy.codeOf(res) === 'not_awaiting_reflection') {
+            const a = document.createElement('a');
+            a.href = `/ple-result?id=${encodeURIComponent(pleId)}`;
+            a.id = 'resultLink';
+            a.style.marginLeft = '.5em';
+            a.innerHTML = L('ดูผลของเซสชันนี้', 'See the result of this session');
+            $('formMsg').appendChild(a);
+          }
           return;
         }
         goResult();

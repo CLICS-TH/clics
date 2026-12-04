@@ -80,7 +80,7 @@ test('a value or a term after a Thai label is not its English', () => {
 // Labels a Thai page may show with no Thai in them: names, acronyms, key names, values, addresses.
 const SAME_EITHER_WAY = [
   'CLICS', 'PIS-7', 'PLE', '2 PLE', 'AI 7%', 'AI', 'CPD / CME', 'TH', 'EN', 'Enter', 'Shift+Enter', 'Google',
-  'Professional Learning Episode', 'CLICS: Case-based Learning Intelligence Credit System', 'LPDP',
+  'CLICS: Case-based Learning Intelligence Credit System', 'LPDP',
   '78 / 100', '4/5', '12:30', '→', 'somsri@conventions.test', 'https://clics.ccme.or.th/privacy', 'PromptPay',
 ];
 // [a label in English only, the words that make it so]. The first seven are what the Portal showed in Thai
@@ -91,7 +91,12 @@ const ENGLISH_ONLY = [
   ['AI Literacy & Prompt Skill', 'Literacy Prompt Skill'],
   ['Care plan', 'Care plan'],
   ['Clinical artifact', 'Clinical artifact'],
-  ['Professional Learning Episode · Evaluation', 'Evaluation'],
+  ['Professional Learning Episode · Evaluation', 'Professional Learning Episode Evaluation'],
+  // What e00c4a29 showed in Thai mode: the chat page's tab title and its PLE tooltip, and the sidebar's name for
+  // an untitled PLE. The term has a Thai form (manual.html), so it is not a name written the same in both.
+  ['CLICS — Professional Learning Episode', 'Professional Learning Episode'],
+  ['Professional Learning Episode', 'Professional Learning Episode'],
+  ['Professional Learning Episode 4/11/2569', 'Professional Learning Episode'],
   ['LPDP · Progress', 'Progress'],
   ['Sign in with Google', 'Sign in with'],
   ['PLE score', 'score'],

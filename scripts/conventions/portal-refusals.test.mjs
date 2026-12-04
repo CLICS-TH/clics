@@ -13,18 +13,22 @@
 //   - the routers js/api.js calls (their mount in backend/src/index.js), whole: every `error:` whose value
 //     holds a string literal, with the `code:` of the same object. `${…}` in a template reads as "x".
 //   - backend/src/middleware/auth.js and backend/src/index.js (the 404, the error handler, the rate limiters)
-//   - sentences a route relays from a library (backend/src/lib/accounts.js through lib/provisioning.js), the
-//     table and the local constant a route reads its sentence from (IDENTITY_ERRORS; `msg` in routes/guest.js)
-//   - the codes of backend/src/lib/acceptability.js, which POST /ples/acceptability sends with "Invalid answers."
+//   - sentences a route relays from a library (`prov.error`: lib/provisioning.js provisionProfessional, and
+//     through it lib/accounts.js assertSlotAvailable), the table and the local constant a route reads its
+//     sentence from (IDENTITY_ERRORS; `msg` in routes/guest.js)
+//   - a `code:` a route relays (`check.code`: lib/acceptability.js validateAnswers; `out.code`:
+//     services/identity.js submitNationalIdLicense): every code of the function it comes from
 //   - GOTRUE below: what Supabase Auth can answer the pages that talk to it
-// What is not: a value that is no literal (`err.message`, a zod object), which keeps the page's generic line.
+// What sends no sentence: `err.message` and a zod object, which keep the page's generic or validation line.
+// Any other form of `error:` or `code:` is not skipped: it fails the run by file and line (answersIn, `unread`).
 // That no line is marked as stored data (data-content), and that each is shown in the page's language and
 // follows a live switch, is the browser check's (checks/portal-language.mjs scanRefusals).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import vm from 'node:vm';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -40,12 +44,20 @@ const SENTENCE_DECIDES = {
 
 // Supabase Auth (GoTrue) answers the Portal can receive, which no backend file holds.
 //   reset:  error_code values of PUT /auth/v1/user with a new password, the one call js/reset.js makes with
-//           what the reader typed (auth/internal/api/errorcodes.go). A failed setSession on the link is the
-//           page's "invalid or expired link" card, whatever the code.
-//   signIn: messages POST /auth/login relays (backend routes/auth.js sends GoTrue's `error.message` with 401).
+//           what the reader typed (auth/internal/api/errorcodes.go), that auth-js hands on as `error.code`.
+//           A failed setSession on the link is the page's "invalid or expired link" card, whatever the code.
+//   deadLink: the codes that mean the recovery session is gone. auth-js does not hand `session_not_found` on
+//           as a code: it raises AuthSessionMissingError, whose `code` is empty (lib/fetch.js handleError), so
+//           the page is driven below with the error auth-js really builds, never with a hand-built { code }.
+//   signIn: the two messages POST /auth/login relays that have a line of their own (backend routes/auth.js
+//           sends GoTrue's `error.message` with 401). GoTrue can send others there (a rate limit, a captcha
+//           refusal, a provider that is switched off): none is listed, each reads as the sign-in page's
+//           neutral "Could not sign you in" line (checks/portal-language.mjs, the sign-in site), never as a
+//           wrong password.
 //   forgot: none. POST /auth/forgot-password answers 200 { ok: true } whatever Supabase said.
 const GOTRUE = {
-  reset: ['same_password', 'weak_password', 'session_not_found', 'session_expired', 'over_request_rate_limit'],
+  reset: ['same_password', 'weak_password', 'over_request_rate_limit'],
+  deadLink: ['session_not_found', 'session_expired'],
   signIn: ['Invalid login credentials', 'Email not confirmed'],
 };
 
@@ -118,32 +130,133 @@ function sentencesIn(expr) {
   }
   return found;
 }
-// Every answer a file can send: { at, error, code }.
-function answersOf(rel) {
-  const raw = readFileSync(join(BACKEND, rel), 'utf8');
-  const src = withoutComments(raw);
-  const lineOf = (i) => src.slice(0, i).split('\n').length;
-  const out = [];
-  for (const m of src.matchAll(/(?<![\w.$])error:\s*/g)) {
-    const from = m.index + m[0].length;
-    let { text, end } = expressionAt(src, from);
-    let sentences = sentencesIn(text);
-    // A local constant that holds the sentence (`const msg = cond ? '…' : '…'`).
-    if (!sentences.length && /^[A-Za-z_$][\w$]*$/.test(text.trim())) {
-      const decl = src.lastIndexOf(`const ${text.trim()} =`, m.index);
-      if (decl >= 0) sentences = sentencesIn(expressionAt(src, src.indexOf('=', decl) + 1).text);
+// ---- every form an `error:` or a `code:` is written in ----
+// Nothing is skipped in silence. An `error:` or `code:` whose value is no string literal is one of the forms
+// below, each read to its end; any other form lands in `unread` with its file and line, and fails the run:
+//   error: null                      no answer
+//   error: x.error.flatten()         a validation object: the page's validation line
+//   error: x.message                 an upstream message (Supabase, a thrown Error): the page's generic line
+//   { …, error: name } = …           a destructuring pattern, which binds a name and sends nothing
+//   error: name                      a local constant: its literals (`const msg = cond ? '…' : '…'`)
+//   error: x.error                   relayed from a function this file requires or declares: the `error:`
+//                                    values of that function's body, read the same way (lib/provisioning.js
+//                                    provisionProfessional, and through it lib/accounts.js assertSlotAvailable)
+//   error: TABLE[x.code] ?? '…'      the literal, and the table through `tables` below
+//   code: x.code                     relayed the same way: every `code: '…'` of that function's body
+//                                    (services/identity.js submitNationalIdLicense, lib/acceptability.js
+//                                    validateAnswers)
+const TABLES_READ = new Set(['IDENTITY_ERRORS']);   // a table of sentences collect() reads line by line
+const backendFile = (rel) => withoutComments(readFileSync(join(BACKEND, rel), 'utf8'));
+const braceEnd = (src, open, a = '{', b = '}') => { let i = open; for (let depth = 0; i < src.length; i++) { if (src[i] === a) depth++; else if (src[i] === b && !--depth) break; } return i; };
+// The names a file gets from its own tree: { name: { file, fn } }; `fn` null when the name is the whole module.
+function requiresOf(rel, src) {
+  const names = {};
+  const fileOf = (spec) => posix.join(posix.dirname(rel), spec) + (spec.endsWith('.js') ? '' : '.js');
+  for (const m of src.matchAll(/(?:const|let|var)\s+(\{[^}]*\}|[\w$]+)\s*=\s*require\('(\.{1,2}\/[^']+)'\)/g)) {
+    if (m[1][0] !== '{') { names[m[1]] = { file: fileOf(m[2]), fn: null }; continue; }
+    for (const part of m[1].slice(1, -1).split(',')) {
+      const [from, to] = part.split(':').map((s) => s.trim());
+      if (from) names[to || from] = { file: fileOf(m[2]), fn: from };
     }
-    if (!sentences.length) continue;
-    // The `code:` of the same object: from its opening brace to its closing one.
+  }
+  return names;
+}
+// The body of `function name(…) { … }` in a source: { from, to }, or null.
+function functionBody(src, name) {
+  const m = new RegExp(`(?<![\\w$.])function\\s+${name.replace(/\$/g, '\\$')}\\s*\\(`).exec(src);
+  if (!m) return null;
+  const params = braceEnd(src, m.index + m[0].length - 1, '(', ')');
+  const open = src.indexOf('{', params);
+  return open < 0 ? null : { from: open, to: braceEnd(src, open) };
+}
+// Where the object `name` (as in `name.error`, `name.code`) comes from: the first call, in its declaration,
+// of a function this file requires or declares. Returns { rel, src, body } of that function, or null.
+function sourceOf(rel, src, name, before, read) {
+  const decl = [...src.slice(0, before).matchAll(new RegExp(`(?:const|let|var)\\s+${name.replace(/\$/g, '\\$')}\\s*=`, 'g'))].pop();
+  if (!decl) return null;
+  const expr = expressionAt(src, decl.index + decl[0].length).text;
+  const names = requiresOf(rel, src);
+  for (const call of expr.matchAll(/(?<![\w$.])([\w$]+)(?:\.([\w$]+))?\s*\(/g)) {
+    const [, head, member] = call;
+    const hit = names[head];
+    if (hit && (member ? hit.fn === null : hit.fn !== null)) {
+      let other;
+      try { other = read(hit.file); } catch { return null; }
+      const body = functionBody(other, member || hit.fn);
+      if (body) return { rel: hit.file, src: other, body };
+    } else if (!member && !hit) {
+      const body = functionBody(src, head);
+      if (body) return { rel, src, body };
+    }
+  }
+  return null;
+}
+// Every answer a region of a file can send: { at, error, code }. `unread` takes each form that cannot be read.
+function answersIn(rel, src, { from = 0, to = src.length, read = backendFile, unread, seen = new Set() } = {}) {
+  const lineOf = (i) => src.slice(0, i).split('\n').length;
+  const at = (i) => `backend/src/${rel}:${lineOf(i)}`;
+  const out = [];
+  // The sentences a relayed `x.error` can hold: the `error:` values of the function x came from.
+  const relayed = (name, index) => {
+    const origin = sourceOf(rel, src, name, index, read);
+    if (!origin) return null;
+    const key = `${origin.rel}#${origin.body.from}`;
+    if (seen.has(key)) return [];
+    return answersIn(origin.rel, origin.src, { from: origin.body.from, to: origin.body.to, read, unread, seen: new Set([...seen, key]) }).map((a) => a.error);
+  };
+  for (const m of src.slice(0, to).matchAll(/(?<![\w.$])error:\s*/g)) {
+    if (m.index < from) continue;
+    const start = m.index + m[0].length;
+    const { text, end } = expressionAt(src, start);
+    const value = text.trim();
+    // The object this `error:` sits in: from its opening brace to its closing one.
     let open = m.index;
     for (let depth = 0; open >= 0; open--) { if (src[open] === '}') depth++; else if (src[open] === '{') { if (!depth) break; depth--; } }
     let close = end;
     for (let depth = 0; close < src.length; close++) { if (src[close] === '{') depth++; else if (src[close] === '}') { if (!depth) break; depth--; } }
-    const code = (/(?<![\w.$])code:\s*'([a-z_0-9]+)'/.exec(src.slice(Math.max(open, 0), close)) || [])[1] || null;
-    for (const error of sentences) out.push({ at: `backend/src/${rel}:${lineOf(m.index)}`, error, code });
+    let sentences = sentencesIn(text);
+    const table = /^([A-Z][A-Z0-9_]*)\s*\[/.exec(value);
+    if (table && !TABLES_READ.has(table[1])) unread.push(`${at(m.index)}: error: ${value} (a table this test does not read)`);
+    if (!sentences.length) {
+      if (value === 'null' || /\.flatten\(\)$/.test(value) || /^[\w$]+\??\.message$/.test(value)) continue;
+      const relay = /^([\w$]+)\??\.error$/.exec(value);
+      if (/^[A-Za-z_$][\w$]*$/.test(value)) {
+        // A destructuring pattern ({ data, error: name } = …, also inside an array pattern) sends nothing.
+        if (/^[\s\w,[\]{}:$]*=(?![=>])/.test(src.slice(close + 1))) continue;
+        const decl = src.lastIndexOf(`const ${value} =`, m.index);
+        if (decl >= 0) sentences = sentencesIn(expressionAt(src, src.indexOf('=', decl) + 1).text);
+        if (!sentences.length) { unread.push(`${at(m.index)}: error: ${value} (a name with no literal behind it)`); continue; }
+      } else if (relay) {
+        const got = relayed(relay[1], m.index);
+        if (!got) { unread.push(`${at(m.index)}: error: ${value} (relayed from a function this test cannot find)`); continue; }
+        sentences = got;
+      } else { unread.push(`${at(m.index)}: error: ${value}`); continue; }
+    }
+    // The `code:` of the same object: a literal, or relayed from the function its object came from.
+    const object = src.slice(Math.max(open, 0), close + 1);
+    let codes = [null];
+    const coded = /(?<![\w.$])code:\s*/.exec(object);
+    if (coded) {
+      const expr = expressionAt(object, coded.index + coded[0].length).text.trim();
+      const literal = /^'([a-z_0-9]+)'$/.exec(expr);
+      const relay = /^([\w$]+)\??\.code$/.exec(expr);
+      const origin = relay && sourceOf(rel, src, relay[1], m.index, read);
+      if (literal) codes = [literal[1]];
+      else if (origin) {
+        codes = [...origin.src.slice(origin.body.from, origin.body.to).matchAll(/(?<![\w.$])code:\s*([^,}\s]+)/g)].map((c) => {
+          const lit = /^'([a-z_0-9]+)'$/.exec(c[1]);
+          if (!lit) unread.push(`backend/src/${origin.rel}: code: ${c[1]} (relayed to ${at(m.index)})`);
+          return lit && lit[1];
+        }).filter(Boolean);
+        if (!codes.length) { unread.push(`${at(m.index)}: code: ${expr} (the function it comes from holds no code)`); codes = [null]; }
+      } else unread.push(`${at(m.index)}: code: ${expr}`);
+    } else if (/[{,]\s*code\s*[,}]/.test(object)) unread.push(`${at(m.index)}: a shorthand \`code\` beside this error`);
+    for (const error of sentences) for (const code of codes) out.push({ at: at(m.index), error, code });
   }
   return out;
 }
+const unread = [];
+const answersOf = (rel) => answersIn(rel, backendFile(rel), { unread });
 
 // The routers the Portal calls: the first segments of the paths in js/api.js, through the mounts of index.js.
 function portalRouters() {
@@ -175,13 +288,8 @@ function collect() {
   const identity = [...table[1].matchAll(/^\s*([a-z_]+):\s*'([^']+)'/gm)];
   assert.ok(identity.length, 'IDENTITY_ERRORS reads as empty');
   for (const m of identity) answers.push({ at: 'backend/src/routes/auth.js IDENTITY_ERRORS', error: m[2], code: m[1] });
-  // POST /ples/acceptability: "Invalid answers." with a code of lib/acceptability.js.
-  const ples = withoutComments(readFileSync(join(BACKEND, 'routes', 'ples.js'), 'utf8'));
-  assert.match(ples, /error: 'Invalid answers\.', code: check\.code/, 'backend/src/routes/ples.js no longer sends "Invalid answers." with check.code: update this test');
-  const survey = withoutComments(readFileSync(join(BACKEND, 'lib', 'acceptability.js'), 'utf8'));
-  const codes = [...survey.matchAll(/(?<![\w.$])code:\s*'([a-z_0-9]+)'/g)].map((m) => m[1]);
-  assert.ok(codes.length, 'backend/src/lib/acceptability.js holds no code');
-  for (const code of codes) answers.push({ at: 'backend/src/lib/acceptability.js', error: 'Invalid answers.', code });
+  // (POST /ples/acceptability sends "Invalid answers." with `check.code`, and POST /auth/identity/national-id
+  // sends `out.code`: answersIn follows both to the function the code comes from.)
   return { routers, answers };
 }
 const { routers, answers } = collect();
@@ -202,10 +310,65 @@ test('the backend was read: the routers the Portal calls, and refusals of every 
   assert.ok(has('Role "x" is full for this council (x/x slots used). Increase capacity or deactivate a member first.'), 'a sentence a route relays from lib/accounts.js');
   assert.ok(has('Guest session ended (max x prompts). Request an account to continue.'), 'a sentence held in a local constant');
   assert.ok(has('Too many login attempts — wait a minute.'), 'a rate limiter\'s sentence');
-  assert.ok(has('Invalid answers.', 'out_of_scale'), 'a code of lib/acceptability.js');
+  assert.ok(has('Invalid answers.', 'out_of_scale'), 'a code relayed from lib/acceptability.js (code: check.code)');
+  assert.ok(has('Could not submit.', 'submit_failed'), 'a code relayed from services/identity.js (code: out.code)');
+  assert.ok(!answers.some((a) => a.code === 'decide_failed' || a.code === 'bad_decision'), 'a code of services/identity.js that only an admin route sends was read');
+  assert.ok(!answers.some((a) => a.code === 'slot_full'), 'a library\'s own code, which the route does not send, was read as an answer\'s');
   assert.ok(has('Internal server error'), 'a literal inside the error handler\'s ternary');
   assert.ok(!answers.some((a) => a.error === 'tokens' || a.error === ' or '), 'a compared value or a join separator was read as a sentence');
   assert.ok(answers.length >= 120, `only ${answers.length} answers were read`);
+});
+
+test('no `error:` or `code:` of the files read is in a form this test cannot read', () => {
+  assert.deepEqual(unread, [], `${unread.length} answer(s) are written in a form this test does not read, so their sentence or code went unchecked. Teach answersIn the form, or write a literal:\n  ${unread.join('\n  ')}\n`);
+});
+
+// The reader on sources of its own: what it reads through, and what it refuses to skip.
+test('a relayed sentence or code is followed to its function; an unreadable form is named, not skipped', () => {
+  const files = {
+    'routes/x.js': `
+      const { make } = require('../lib/maker');
+      const svc = require('../services/svc');
+      router.post('/a', async (req, res) => {
+        const made = await make(req.body);
+        if (!made.ok) return res.status(409).json({ error: made.error });
+        const out = await svc.submit(req.body);
+        if (!out.ok) return res.status(400).json({ error: 'Could not do it.', code: out.code });
+        const { data, error: dbErr } = await db.read();
+        const [{ data: a }, { data: b, error: bErr }, c] = await Promise.all([]);
+        if (dbErr) return res.status(500).json({ error: dbErr.message });
+        res.status(400).json({ error: buildMessage(req), code: 'built' });
+        res.status(400).json({ error: 'Plain.', code: pickCode(req) });
+        res.status(400).json({ error: OTHER_TABLE[x] ?? 'Fallback.' });
+        res.status(400).json({ error: gone.error });
+      });`,
+    'lib/maker.js': `
+      const { inner } = require('./inner');
+      async function make(body) {
+        const slot = await inner(body);
+        if (!slot.ok) return { ok: false, code: 'private_code', error: slot.error };
+        if (body.bad) return { ok: false, error: \`Made \${body.n} too many.\` };
+        return { ok: true };
+      }
+      async function unused() { return { ok: false, error: 'Never relayed.' }; }
+      module.exports = { make, unused };`,
+    'lib/inner.js': `
+      async function inner() { return { ok: false, error: 'Inner sentence.' }; }
+      module.exports = { inner };`,
+    'services/svc.js': `
+      async function submit() { if (a) return { ok: false, code: 'first_code' }; return { ok: false, code: 'second_code' }; }
+      async function other() { return { ok: false, code: 'not_this_one' }; }
+      module.exports = { submit, other };`,
+  };
+  const read = (rel) => { if (!(rel in files)) throw new Error(`no file ${rel}`); return withoutComments(files[rel]); };
+  const missed = [];
+  const got = answersIn('routes/x.js', read('routes/x.js'), { read, unread: missed }).map((a) => `${a.error}|${a.code || ''}`).sort();
+  assert.deepEqual(got, ['Could not do it.|first_code', 'Could not do it.|second_code', 'Fallback.|', 'Inner sentence.|', 'Made x too many.|', 'Plain.|'].sort());
+  assert.equal(missed.length, 4, missed.join('\n'));
+  assert.match(missed[0], /routes\/x\.js:\d+: error: buildMessage\(req\)/);
+  assert.match(missed[1], /routes\/x\.js:\d+: code: pickCode\(req\)/);
+  assert.match(missed[2], /routes\/x\.js:\d+: error: OTHER_TABLE\[x\] \?\? 'Fallback\.' \(a table this test does not read\)/);
+  assert.match(missed[3], /routes\/x\.js:\d+: error: gone\.error \(relayed from a function this test cannot find\)/);
 });
 
 test('every sentence and code a Portal-called route sends has a Thai and an English line in js/api.js', () => {
@@ -264,4 +427,117 @@ test('what Supabase Auth can answer the reset and sign-in pages has a line', () 
   assert.match(readFileSync(join(PUBLIC, 'reset.html'), 'utf8'), /<script src="\/js\/api\.js"><\/script>[\s\S]*<script src="\/js\/reset\.js"><\/script>/, 'reset.html does not load js/api.js before js/reset.js');
   const unsaid = GOTRUE.signIn.filter((error) => !wellFormed(lineFor({ error })));
   assert.deepEqual(unsaid, [], `GoTrue sign-in message(s) with no line in js/api.js: ${unsaid.join(', ')}`);
+});
+
+// ---- the reset page, run on the errors auth-js really raises ----
+// js/reset.js and js/api.js run here as the page runs them, on a stand-in document. The save is refused with
+// the error object supabase-js gives the page: built by auth-js's own handleError (the version the page pins,
+// from node_modules) out of the HTTP answer GoTrue sends. Nothing here is a hand-built { code }.
+const requireHere = createRequire(import.meta.url);
+const authFetch = requireHere('@supabase/auth-js/dist/main/lib/fetch.js');
+const authErrors = requireHere('@supabase/auth-js/dist/main/lib/errors.js');
+// What `sbClient.auth.updateUser()` resolves its `error` to for an HTTP answer of GoTrue (auth-js _request
+// passes a failed answer to handleError, and updateUser returns what that throws).
+async function authJsError(status, body) {
+  const response = new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'X-Supabase-Api-Version': '2024-01-01' } });
+  try { await authFetch.handleError(response); } catch (e) { return e; }
+  throw new Error('auth-js handleError did not raise');
+}
+// The page after the reader pressed Save and Supabase answered `error`: which card shows, and what it says.
+async function resetPageAfter(error) {
+  const elements = {};
+  const element = (id) => (elements[id] ||= {
+    id, style: {}, value: '', disabled: false, text: '', listeners: {},
+    addEventListener(type, fn) { this.listeners[type] = fn; },
+    removeAttribute() {}, setAttribute() {}, focus() {},
+    set innerHTML(html) { this.text = String(html); }, get innerHTML() { return this.text; },
+    replaceChildren(fragment) { this.text = fragment.children.map((c) => `[${c.lang}]${c.textContent}`).join(''); },
+  });
+  const sandbox = {
+    document: {
+      getElementById: element,
+      createDocumentFragment: () => ({ children: [], appendChild(c) { this.children.push(c); } }),
+      createElement: () => ({ lang: '', textContent: '', setAttribute(name, v) { if (name === 'data-lang') this.lang = v; } }),
+    },
+    localStorage: { removeItem() {}, getItem() { return null; } }, sessionStorage: {}, location: {},
+    fetch() {}, AbortSignal, TextDecoder, URLSearchParams, setTimeout, console,
+    clicsLang: { pair: (th, en) => `[th]${th}[en]${en}` },
+    CLICS_SUPABASE_CONFIGURED: true,
+    CLICS_RECOVERY_HASH: 'access_token=a&refresh_token=b&type=recovery',
+    sbClient: { auth: {
+      setSession: async () => ({ data: { session: { access_token: 'a' } }, error: null }),
+      updateUser: async () => ({ data: { user: null }, error }),
+      signOut: async () => ({ error: null }),
+    } },
+    addEventListener() {},
+  };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(readFileSync(join(PUBLIC, 'js', 'api.js'), 'utf8'), sandbox);
+  vm.runInContext(readFileSync(join(PUBLIC, 'js', 'reset.js'), 'utf8'), sandbox);
+  await new Promise((r) => setImmediate(r));   // the link's setSession, then the form
+  assert.equal(element('formCard').style.display, 'block', 'the stand-in page never reached its form');
+  element('password').value = element('confirm').value = 'Abcdefghij12';
+  await element('saveBtn').listeners.click();
+  const shown = (id) => element(id).style.display === 'block';
+  return { invalidCard: shown('invalidCard') ? element('invalidMsg').text : null, formErr: shown('formCard') && shown('formErr') ? element('formErr').text : null, successCard: shown('successCard') };
+}
+const LINK_EXPIRED_LINE = /\[th\]ลิงก์ตั้งรหัสผ่านหมดอายุแล้ว กรุณาขอลิงก์ใหม่\[en\]This reset link has expired\. Please request a new one\./;
+
+test('a dead recovery link at Save says the link has expired, on the error auth-js really raises', async () => {
+  // GoTrue's answer when the session behind the recovery token is gone (the link was used in another tab).
+  const gone = await authJsError(403, { code: 'session_not_found', msg: 'Session from session_id claim in JWT does not exist' });
+  assert.equal(gone.name, 'AuthSessionMissingError', 'auth-js no longer raises AuthSessionMissingError for a 403 session_not_found: read lib/fetch.js handleError again');
+  assert.ok(gone.code === undefined || gone.code === null, `auth-js now hands a code on (${gone.code}): the page can key on it`);
+  // auth-js raises the same error when it holds no session at all, before any request.
+  for (const [what, error] of [['a 403 session_not_found', gone], ['no local session', new authErrors.AuthSessionMissingError()]]) {
+    const page = await resetPageAfter(error);
+    assert.equal(page.formErr, null, `${what}: the form stays, with "${page.formErr}": a save from this page cannot succeed, so no line may ask for another try`);
+    assert.ok(page.invalidCard, `${what}: the "request a new link" card is not shown`);
+    assert.match(page.invalidCard, LINK_EXPIRED_LINE, what);
+    assert.equal(page.successCard, false);
+  }
+  // Should a later auth-js hand the code on instead, the page reads it the same way.
+  for (const code of GOTRUE.deadLink) assert.match((await resetPageAfter({ name: 'AuthApiError', code, status: 403, message: 'x' })).invalidCard || '', LINK_EXPIRED_LINE, code);
+});
+
+test('control: a refusal about the password keeps the form and shows its own line', async () => {
+  const same = await authJsError(422, { code: 'same_password', error_code: 'same_password', msg: 'New password should be different from the old password.' });
+  assert.equal(same.code, 'same_password');
+  const page = await resetPageAfter(same);
+  assert.equal(page.invalidCard, null);
+  assert.equal(page.formErr, '[th]รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสผ่านเดิม[en]The new password must be different from the old one.');
+  // A refusal with no line of its own keeps the form too, with the page's generic line.
+  const unknown = await resetPageAfter(await authJsError(500, { code: 'unexpected_failure', msg: 'Zebra.' }));
+  assert.equal(unknown.invalidCard, null);
+  assert.equal(unknown.formErr, '[th]ไม่สามารถบันทึกได้ กรุณาลองใหม่[en]Could not save. Please try again.');
+  assert.equal((await resetPageAfter(null)).successCard, true);
+});
+
+// ---- one wording for one thing ----
+test('a line gives no cause the server did not give, and one refusal has one Thai line', () => {
+  const read = (rel) => readFileSync(join(PUBLIC, rel), 'utf8');
+  const own = (code) => serverCopy.line({ code }, GENERIC);
+  const faults = [];
+  // GoTrue sends weak_password for a short password and a missing character class too, not only a guessable one.
+  const weak = /weak_password: \{ th: '([^']*)', en: '([^']*)' \}/.exec(read('js/reset.js'));
+  if (!weak) faults.push('js/reset.js has no weak_password line');
+  else if (/เดา/.test(weak[1]) || /guess/i.test(weak[2])) faults.push(`weak_password reads "${weak[1]}" / "${weak[2]}": it names one cause (easy to guess) of the several GoTrue sends the code for`);
+  // POST /auth/google with no token: the server says only that the token is missing.
+  const noToken = lineFor({ error: 'access_token is required.' });
+  if (!wellFormed(noToken)) faults.push('"access_token is required." has no line');
+  else if (/หมดอายุ|expired/i.test(`${noToken.th} ${noToken.en}`)) faults.push(`"access_token is required." reads "${noToken.en}": the server named no expiry`);
+  // A code the page also has a line for says the same thing in Thai there.
+  for (const [code, rel] of [['report_rate_limited', 'js/ple-chat.js'], ['identity_check_unavailable', 'js/dashboard.js']]) {
+    const line = own(code);
+    // (the first quoted string after the code's name in that file: its Thai line)
+    const theirs = new RegExp(`\\b${code}: [^']{0,80}'([^']*)'`).exec(read(rel));
+    if (!wellFormed(line)) faults.push(`${code} has no line in js/api.js`);
+    else if (!theirs || !THAI.test(theirs[1])) faults.push(`${rel} has no Thai line of its own for ${code} any more: drop it from this test`);
+    else if (theirs[1] !== line.th) faults.push(`${code} has two Thai lines: "${theirs[1]}" (${rel}) and "${line.th}" (js/api.js)`);
+  }
+  if (/ไม่สำเร็จชั่วคราว/.test(own('identity_check_unavailable').th || '')) faults.push('identity_check_unavailable, Thai: "ไม่สำเร็จชั่วคราว" is not how Thai says "unavailable right now"');
+  // The usage meter's label and its tooltip name one thing.
+  if (/Token Usage/.test(read('js/usage.js'))) faults.push('js/usage.js: the meter\'s English label is "Token Usage" while its Thai (โควตา AI) and its tooltip say "AI allowance"');
+  assert.deepEqual(faults, [], `${faults.length} wording fault(s):\n  ${faults.join('\n  ')}\n`);
 });

@@ -39,6 +39,9 @@ __pycache__/
 # Test-coverage output (regenerable; 50+ files that otherwise swamp `git status`)
 coverage/
 
+# What a failed convention check captured (scripts/conventions/lib/capture.mjs): screenshots and request lists
+test-results/
+
 # Unpublished manuscript + proposal materials, and generated evaluation reports.
 # `*.docx` above already covered the Word files, but NOT the PDF/HTML siblings —
 # these carry the unpublished JMIR submission and a real physician's name.

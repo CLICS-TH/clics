@@ -25,11 +25,17 @@ function setPair(el, th, en) { el.removeAttribute('data-content'); el.innerHTML 
 const LINK_EXPIRED = { th: 'ลิงก์ตั้งรหัสผ่านหมดอายุแล้ว กรุณาขอลิงก์ใหม่', en: 'This reset link has expired. Please request a new one.' };
 const GOTRUE_REFUSALS = {
   same_password: { th: 'รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสผ่านเดิม', en: 'The new password must be different from the old one.' },
-  weak_password: { th: 'รหัสผ่านนี้เดาง่ายเกินไป กรุณาตั้งรหัสผ่านอื่น', en: 'That password is too easy to guess. Please choose another.' },
-  session_not_found: LINK_EXPIRED,
-  session_expired: LINK_EXPIRED,
+  // GoTrue sends this code for every password rule (length, character classes, a leaked password), so the
+  // line names no one rule.
+  weak_password: { th: 'รหัสผ่านนี้ไม่ผ่านเกณฑ์ความปลอดภัย กรุณาตั้งรหัสผ่านอื่น', en: 'That password does not meet the security requirements. Please choose another.' },
   over_request_rate_limit: { th: 'ส่งคำขอถี่เกินไป กรุณารอสักครู่แล้วลองใหม่', en: 'Too many requests. Please wait a moment and try again.' },
 };
+// The recovery session this link gave is gone (the link was used in another tab, or it ran out), so no save
+// from this page can succeed. supabase-js (auth-js) reports that as an AuthSessionMissingError whose `code`
+// is empty: for GoTrue's 403 `session_not_found`, and when it holds no session at all. The name is what tells.
+function linkIsDead(error) {
+  return !!error && (error.name === 'AuthSessionMissingError' || error.code === 'session_not_found' || error.code === 'session_expired');
+}
 
 function showInvalid(th, en) {
   setPair(document.getElementById('invalidMsg'), th, en);
@@ -98,6 +104,12 @@ saveBtn.addEventListener('click', async () => {
   const { error } = await window.sbClient.auth.updateUser({ password });
   saveBtn.disabled = false; setPair(saveBtn, 'บันทึกรหัสผ่านใหม่', 'Save new password');
   if (error) {
+    if (linkIsDead(error)) {
+      // Nothing typed here can be saved: the page says so, and offers a new link in place of the form.
+      try { for (const k of Object.keys(localStorage)) if (k.indexOf('sb-') === 0) localStorage.removeItem(k); } catch {}
+      showInvalid(LINK_EXPIRED.th, LINK_EXPIRED.en);
+      return;
+    }
     window.serverCopy.into(formErr, { code: error.code }, { th: 'ไม่สามารถบันทึกได้ กรุณาลองใหม่', en: 'Could not save. Please try again.' }, { own: GOTRUE_REFUSALS });
     formErr.style.display = 'block';
     return;

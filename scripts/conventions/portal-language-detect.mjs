@@ -51,6 +51,8 @@ export function detector() {
   // On a Thai page a label reads in Thai. One that holds no Thai script is English only, unless nothing is
   // left of it once the terms below are taken out: names and key names that are written the same in both
   // languages. Each entry says why it has no Thai form; a word that is merely untranslated does not belong here.
+  // "Professional Learning Episode" is not one: it has a Thai form (manual.html: หน่วยการเรียนรู้เชิงวิชาชีพ), so
+  // alone on a Thai page it is a label in English only. Only its acronym is written the same in both.
   const SAME_IN_BOTH = [
     ['Case-based Learning Intelligence Credit System', 'what CLICS stands for: the product\'s full name, under the logo'],
     ['CLICS Calibration Workshop', 'the name of an event, as printed on its invitation (workshop.html)'],
@@ -59,7 +61,6 @@ export function detector() {
     ['CCME', 'acronym: the host organisation, the alt text of its logo'],
     ['Dr Somchai Jaidee', 'the example inside the "name in English" field: a sample of what to type there'],
     ['CLICS', 'the product name'],
-    ['Professional Learning Episode', 'what PLE stands for: the protocol\'s name for a session (GLOSSARY.md), kept in English in Thai copy'],
     ['PLEs', 'plural of the acronym PLE'],
     ['PLE', 'acronym: Professional Learning Episode'],
     ['PIS-7', 'the name of the scoring rubric'],

@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url';
 import { json, PORTAL_PAGES, PUBLIC } from '../lib/portal.mjs';
 import { PENDING } from '../lib/checklist.mjs';
 import { assertTextFloor, assertTouchTarget } from '../lib/floors.mjs';
+import { watchContext, saveCapture, captureLines } from '../lib/capture.mjs';
 import shellChecks, { USER, shellApi, openSignedIn, assertContrast } from './portal-shell.mjs';
 import startChecks from './start-screen.mjs';
 import chatChecks from './portal-chat.mjs';
@@ -72,6 +73,7 @@ function pages() {
 const TH_USER = { ...USER, full_name_th: 'แพทย์หญิง สมศรี ใจดี', full_name_en: 'Somsri Jaidee', email: 'somsri@conventions.test',
   specialty_name_th: 'อายุรศาสตร์', specialty_name_en: 'Internal Medicine', council_name_th: 'แพทยสภา', position: 'staff' };
 const at = (day) => `2026-11-${String(day).padStart(2, '0')}T03:00:00Z`;
+const UNTITLED = 'p-untitled';
 const storedData = () => ({
   folders: [{ id: 'f1', name: 'หัวใจและหลอดเลือด' }, { id: 'f2', name: 'โรคติดเชื้อ' }],
   ples: [
@@ -79,6 +81,8 @@ const storedData = () => ({
     { id: 'p-eval', title: 'เจ็บหน้าอกขณะออกแรง', chief_complaint: 'หญิงอายุ 58 ปี เจ็บแน่นหน้าอกเวลาเดินขึ้นบันได', folder_id: 'f1', status: 'evaluated', started_at: at(3), ended_at: at(3), composite_score: 78, turn_count: 9, token_count: 12000 },
     { id: 'p-ended', title: null, chief_complaint: 'เด็กชายอายุ 4 ปี ไอเรื้อรัง', folder_id: null, status: 'ended', started_at: at(4), ended_at: at(4), turn_count: 6, token_count: 8000 },
     { id: 'p-pass', title: 'ปวดท้องน้อยด้านขวา', chief_complaint: 'หญิงอายุ 24 ปี ปวดท้องน้อย', folder_id: null, status: 'ple_pass', started_at: at(5), ended_at: at(5), turn_count: 7, token_count: 11000 },
+    // Nothing stored to name it by: the sidebar names it itself (js/shell.js untitled), which is interface text.
+    { id: UNTITLED, title: null, chief_complaint: null, folder_id: null, status: 'ended', started_at: at(6), ended_at: at(6), turn_count: 3, token_count: 2000 },
   ],
 });
 const messages = () => [
@@ -183,8 +187,19 @@ function scanInPage({ lang, ids }, D) {
     return up(b).some((n) => mine.includes(n));
   };
 
-  // The block a piece of text is set in: its nearest ancestor that is not inline.
-  const block = (el) => { let n = el; while (n.parentElement && /^(inline|contents)/.test(getComputedStyle(n).display)) n = n.parentElement; return n; };
+  // The block a piece of text is set in: its nearest ancestor that is not inline. An inline-block, inline-flex
+  // or inline-grid element (a button or a chip inside a sentence) is a box of its own, so its text is its own
+  // label and is not joined to the sentence around it. One inline-block is not a box: a phrase span (span.ph,
+  // workshop.html), which only keeps a Thai phrase on one line. It is read as part of its sentence while it
+  // draws nothing of its own: no padding, no border, no background.
+  const phrase = (n) => {
+    if (n.tagName !== 'SPAN' || !n.classList.contains('ph')) return false;
+    const cs = getComputedStyle(n);
+    const none = (v) => parseFloat(v) === 0;
+    return ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth'].every((p) => none(cs[p]))
+      && /^(transparent|rgba\(0, 0, 0, 0\))$/.test(cs.backgroundColor) && cs.backgroundImage === 'none';
+  };
+  const block = (el) => { let n = el; while (n.parentElement && (/^(inline|contents)$/.test(getComputedStyle(n).display) || phrase(n))) n = n.parentElement; return n; };
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const pieces = [];   // each rendered piece of text, in order; null where skipped text breaks the run
   for (let node; (node = walker.nextNode());) {
@@ -250,6 +265,66 @@ export async function scanLanguage(page, lang) {
   const { found, seen } = await page.evaluate(`(${scanInPage.toString()})(${JSON.stringify({ lang, ids: [...LINES.keys()] })}, (${detector.toString()})())`);
   if (!seen) found.push({ selector: 'page', text: '', why: `no interface text in ${lang === 'en' ? 'English' : 'Thai'} is on screen: a blank page cannot pass` });
   return found;
+}
+
+// ---- the scan's own controls ----
+// The scan must name what it is there to catch, on a real page. Each control is put into the Thai sign-in page
+// and read back: an English-only button set inside a Thai sentence as a box of its own (inline-block,
+// inline-flex, inline-grid) is a label in English only, and Latin words that run inline in a Thai sentence
+// (<b>, <kbd>) are not.
+const SCAN_CONTROLS = [
+  ...['inline-block', 'inline-flex', 'inline-grid'].map((display) => ({
+    name: `an English-only ${display} button inside a Thai paragraph`, caught: true,
+    html: `<p>กรอกข้อมูลให้ครบแล้วกด <button type="button" style="display:${display}">Submit</button> เพื่อส่งคำตอบ</p>` })),
+  { name: 'Latin words running inline in a Thai sentence', caught: false,
+    html: '<p>เซสชันนี้เป็น <b>test session</b> ไม่นับคะแนน กด <kbd style="display:inline">Enter</kbd> เพื่อส่ง</p>' },
+  // A phrase span keeps a Thai phrase on one line and draws no box; the same class on a drawn chip is a box.
+  { name: 'a Latin term in a phrase span of a Thai sentence', caught: false,
+    html: '<p><span class="ph" style="display:inline-block">จัดควบคู่กับ</span> <span class="ph" style="display:inline-block">Specialty</span> <span class="ph" style="display:inline-block">ของสาขาท่าน</span></p>' },
+  { name: 'an English-only chip that borrows the phrase class', caught: true,
+    html: '<p>กรอกข้อมูลให้ครบแล้วกด <span class="ph" style="display:inline-block;padding:2px 8px;border:1px solid #888">Submit</span> เพื่อส่งคำตอบ</p>' },
+];
+export async function scanControlFaults(portal) {
+  const bad = [];
+  const login = pages().find((p) => p.file === 'login.html');
+  for (const c of SCAN_CONTROLS) {
+    const page = await openIn(portal, login, 'th');
+    const before = await scanLanguage(page, 'th');
+    await page.evaluate((html) => { const host = document.createElement('div'); host.id = '__scanControl'; host.innerHTML = html; document.body.appendChild(host); }, c.html);
+    const found = (await scanLanguage(page, 'th')).filter((o) => !before.some((b) => b.selector === o.selector && b.text === o.text));
+    await page.context().close();
+    if (c.caught && !found.some((o) => /in English only|its English next to it/.test(o.why))) bad.push(`the Thai scan passes ${c.name}`);
+    if (!c.caught && found.length) bad.push(`the Thai scan reports ${c.name}: ${found[0].why}: "${found[0].text}"`);
+  }
+  return bad;
+}
+
+// ---- the Thai half of two small labels ----
+// An eyebrow (/lpdp, /ple-result) and the artifact panel's kind are small tracked capitals in English. Their Thai
+// half is set at the Thai text floor (--fs-body-th) with no tracking, and the kind is not larger than the panel
+// title it sits above. Measured as the Portal's stylesheet sets them, on the Thai sign-in page.
+export async function thaiLabelTypeFaults(portal) {
+  const page = await openIn(portal, pages().find((p) => p.file === 'login.html'), 'th');
+  const got = await page.evaluate(() => {
+    const host = document.createElement('div');
+    host.innerHTML = '<p class="eyebrow"><span data-lang="th">ผลการประเมิน</span></p>'
+      + '<span class="artifact-kind"><span data-lang="th">เอกสารทางคลินิก</span></span><h2 class="artifact-title">สรุปเคส</h2>'
+      + '<span id="__floor" style="font-size:var(--fs-body-th)">ก</span>';
+    document.body.appendChild(host);
+    const cs = (sel) => getComputedStyle(host.querySelector(sel));
+    const px = (sel) => parseFloat(cs(sel).fontSize);
+    return { floor: px('#__floor'), eyebrow: px('.eyebrow [data-lang="th"]'), tracking: cs('.eyebrow [data-lang="th"]').letterSpacing,
+      kind: px('.artifact-kind [data-lang="th"]'), kindTracking: cs('.artifact-kind [data-lang="th"]').letterSpacing, title: px('.artifact-title') };
+  });
+  await page.context().close();
+  const tracked = (v) => v !== 'normal' && parseFloat(v) !== 0;
+  const bad = [];
+  if (!(got.floor > 0)) bad.push('the Thai text floor (--fs-body-th) could not be measured');
+  if (got.eyebrow < got.floor - 0.01) bad.push(`a Thai eyebrow is ${got.eyebrow}px, under the Thai text floor of ${got.floor}px`);
+  if (tracked(got.tracking)) bad.push(`a Thai eyebrow has ${got.tracking} of letter-spacing: Thai takes no tracking`);
+  if (tracked(got.kindTracking)) bad.push(`the artifact panel's Thai kind has ${got.kindTracking} of letter-spacing: Thai takes no tracking`);
+  if (got.kind > got.title + 0.01) bad.push(`the artifact panel's Thai kind (${got.kind}px) is larger than the panel title under it (${got.title}px)`);
+  return bad;
 }
 
 // The states of a page that hold copy of their own. Each returns after the state is on screen.
@@ -475,6 +550,19 @@ async function scanPage(portal, pg, lang) {
   }
   languageApi(portal);
   if (pg.file === 'dashboard.html') {
+    // The sidebar's own name for a PLE with nothing stored is interface text. Marked data-content it would be
+    // skipped by the scan above, so the mark itself is read here: it is for stored data only.
+    const named = await openIn(portal, pg, lang);
+    const name = await named.evaluate((id) => {
+      const el = document.getElementById('shellName-ple-' + id);
+      return el && { text: el.innerText.trim(), content: !!el.closest('[data-content]') || !!el.querySelector('[data-content]') };
+    }, UNTITLED);
+    if (!name || !name.text) found.push({ selector: `#shellName-ple-${UNTITLED}`, text: '', why: 'the untitled PLE has no name in the sidebar', state: 'an untitled PLE' });
+    else {
+      if (name.content) found.push({ selector: `#shellName-ple-${UNTITLED}`, text: name.text, why: 'the sidebar\'s own name for an untitled PLE is marked data-content (stored data only), so no scan reads it', state: 'an untitled PLE' });
+      if (lang === 'en' ? THAI_RE.test(name.text) : !!DETECT.latinOnly(name.text)) found.push({ selector: `#shellName-ple-${UNTITLED}`, text: name.text, why: lang === 'en' ? 'Thai text' : 'a label in English only', state: 'an untitled PLE' });
+    }
+    await named.context().close();
     languageApi(portal, { me: { consented_at: null } });
     const first = await openIn(portal, pg, lang, { user: NO_CONSENT });
     await first.locator('#consentBtn').waitFor();
@@ -621,12 +709,28 @@ const REFUSAL_SITES = [
   { name: 'end a PLE', file: 'ple-chat.html', method: 'POST', path: '/ples/p-th/end', line: '.toast', toast: true,
     known: { status: 429, body: { error: 'Too many requests — slow down.' } },
     act: async (page) => { await page.click('#endBtn'); await page.locator('.modal-overlay [data-act="ok"]').click(); } },
+  // Its 400 is about the answers sent: Submit stays off, Decline (which sends none) stays open. Each code of
+  // backend/src/lib/acceptability.js, and the answer with none, has its own line.
   { name: 'submit the questionnaire', file: 'acceptability.html', method: 'POST', path: '/ples/acceptability', line: '#formMsg',
     known: { status: 409, body: { error: 'Complete a learning episode first.', code: 'no_completed_ple' } },
+    more: [
+      ['invalid answers: an unknown item', { status: 400, body: { error: 'Invalid answers.', code: 'unknown_item', item: 'zz' }, line: { th: 'คำตอบไม่ถูกต้อง: มีข้อที่ไม่อยู่ในแบบสอบถาม', en: 'Invalid answers: one is for an item that is not in the questionnaire.' } }],
+      ['invalid answers: outside the scale', { status: 400, body: { error: 'Invalid answers.', code: 'out_of_scale', item: 'zz' }, line: { th: 'คำตอบไม่ถูกต้อง: มีคำตอบที่อยู่นอกช่วงคะแนน', en: 'Invalid answers: one is outside the scale.' } }],
+      ['invalid answers: not an object', { status: 400, body: { error: 'Invalid answers.', code: 'answers_not_an_object' }, line: { th: 'คำตอบไม่ถูกต้อง', en: 'Invalid answers.' } }],
+      ['invalid answers, with no code', { status: 400, body: { error: 'Invalid answers.' }, line: { th: 'คำตอบไม่ถูกต้อง', en: 'Invalid answers.' } }],
+    ],
+    sends: ['#saveBtn', '#skipBtn'], pressed: '#saveBtn', openAfter400: ['#skipBtn'],
     act: async (page) => { await page.click('#saveBtn'); } },
   { name: 'save a reflection', file: 'ple-reflect.html', method: 'POST', path: '/ples/p-ended/reflection', line: '#formMsg',
-    known: { status: 409, body: { error: 'This session is not awaiting a reflection.', code: 'not_awaiting_reflection', status: 'evaluated' } },
+    known: { status: 409, body: { error: 'This session is not awaiting a reflection.', code: 'not_awaiting_reflection', status: 'evaluated' }, leads: '#resultLink' },
+    sends: ['#saveBtn', '#skipBtn'], pressed: '#saveBtn',
     act: async (page) => { await page.click('#saveBtn'); } },
+  // The profile menu's "Request auditor role": every answer but the three the button has a state for shows a line.
+  { name: 'ask for the auditor role', file: 'dashboard.html', method: 'POST', path: '/auth/request-auditor', line: '#shellAuditorMsg',
+    known: { status: 403, body: { error: 'Only physicians can request auditor rights.' }, line: { th: 'เฉพาะแพทย์เท่านั้นที่ขอสิทธิ์ผู้ตรวจได้', en: 'Only physicians can request auditor rights.' } },
+    more: [['asked too often', { status: 429, body: { error: 'Too many requests — slow down.' }, line: { th: 'ส่งคำขอถี่เกินไป กรุณารอสักครู่แล้วลองใหม่', en: 'Too many requests. Please wait a moment and try again.' } }]],
+    sends: ['#shellAuditorRequest button'], pressed: '#shellAuditorRequest button',
+    act: async (page) => { await page.click('#shellProfileBtn'); await page.locator('#shellAuditorRequest button').waitFor({ state: 'visible', timeout: 6000 }); await page.click('#shellAuditorRequest button'); } },
   { name: 'save payment details', file: 'payment.html', method: 'POST', path: '/auth/payment-info', line: '#formMsg',
     known: { status: 429, body: { error: 'Too many requests — slow down.' } },
     act: async (page) => { await page.fill('#account_name', 'สมศรี ใจดี'); await page.fill('#promptpay', '0812345678'); await page.click('#saveBtn'); } },
@@ -668,11 +772,51 @@ function lineFaults(got, lang, answer) {
   if (got.content) faults.push('marks its line data-content (stored data only)');
   const sent = answer.body && typeof answer.body.error === 'string' ? answer.body.error : 'zebra_field';
   if (answer.not && got.text.includes(answer.not[lang])) faults.push(`its line reads "${got.text.slice(0, 60)}": a cause the server did not give`);
-  if (got.all.includes(sent) || /zebra/i.test(got.all) || got.all.includes(UNSEEN.th)) faults.push(`shows what the server sent: "${got.text.slice(0, 60)}"`);
+  // (where the Portal's own English line reads as the server's sentence does, the English page shows those
+  // words as its line; the Thai page must still not)
+  const ownWords = lang === 'en' && !!answer.line && answer.line.en === sent;
+  if ((!ownWords && got.all.includes(sent)) || /zebra/i.test(got.all) || got.all.includes(UNSEEN.th)) faults.push(`shows what the server sent: "${got.text.slice(0, 60)}"`);
   if (lang === 'en' ? THAI_RE.test(got.text) : !THAI_RE.test(got.text) || !!DETECT.inText(got.text)) faults.push(`its line is not in the page's language (${lang}): "${got.text.slice(0, 60)}"`);
   if (answer.line && !got.text.includes(answer.line[lang])) faults.push(`its line reads "${got.text.slice(0, 60)}", expected "${answer.line[lang]}"`);
   return faults;
 }
+// ---- no Retry where a retry cannot succeed ----
+// A refusal the server decided on (a 4xx other than 408 and 429) meets the same request again the same way. A
+// site that names the controls that send its request (`sends`) must then leave none of them on, and show no
+// control that reads Retry, in the page's own content (#main) or in the block the control sits in. The rule is
+// held here on its own, not read from js/api.js serverCopy.mayRetry. `openAfter400`: a control that sends a
+// different request (Decline sends no answers) stays on after a 400, which is about what was sent. After an
+// answer that may succeed if sent again (a 5xx, the maintenance window, a 429) the pressed control is on again:
+// the form is not left dead. `leads`: the link a refusal must give in place of the form. The sidebar's own Retry
+// (#shellRetry) belongs to another request, the history load, and is not read here.
+const cannotSucceedAgain = (status) => status >= 400 && status < 500 && status !== 408 && status !== 429;
+async function retryFaults(page, site, answer) {
+  if (!site.sends) return [];
+  const got = await page.evaluate(({ sends, pressed, leads }) => {
+    const shown = (n) => !!n && n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden';
+    const one = (sel) => document.querySelector(sel);
+    const scope = [document.getElementById('main'), one(pressed) && one(pressed).parentElement].filter(Boolean);
+    return {
+      off: Object.fromEntries(sends.map((sel) => [sel, one(sel) ? one(sel).disabled === true : null])),
+      retry: scope.flatMap((root) => [...root.querySelectorAll('button, a, input[type=button], input[type=submit]')]).filter(shown)
+        .map((n) => (n.innerText || n.value || '').trim()).filter((t) => /retry|ลองใหม่|ลองอีกครั้ง|try again/i.test(t)),
+      leads: leads ? shown(one(leads)) : null,
+    };
+  }, { sends: site.sends, pressed: site.pressed, leads: answer.leads || null });
+  const faults = [];
+  for (const [sel, off] of Object.entries(got.off)) if (off === null) faults.push(`${sel} is not on the page`);
+  if (cannotSucceedAgain(answer.status)) {
+    const open = answer.status === 400 ? site.openAfter400 || [] : [];
+    for (const sel of site.sends) {
+      if (open.includes(sel)) { if (got.off[sel] === true) faults.push(`after a ${answer.status}, ${sel} is off, though it sends a different request`); }
+      else if (got.off[sel] === false) faults.push(`after a ${answer.status}, which the same request would meet again, ${sel} is on again: a Retry where a retry cannot succeed`);
+    }
+    if (got.retry.length) faults.push(`after a ${answer.status} a control reads "${got.retry[0]}": a Retry where a retry cannot succeed`);
+  } else if (got.off[site.pressed] === true) faults.push(`after a ${answer.status}, which may succeed if sent again, ${site.pressed} stays off`);
+  if (answer.leads && !got.leads) faults.push(`shows no ${answer.leads}: the refusal leaves the reader nowhere to go`);
+  return faults;
+}
+
 async function scanRefusals(portal) {
   const bad = [];
   for (const site of REFUSAL_SITES) {
@@ -691,6 +835,7 @@ async function scanRefusals(portal) {
         await page.locator(site.line).last().waitFor({ state: 'visible', timeout: 6000 });
         await settle(150);
         for (const f of lineFaults(await readLine(page, site.line), lang, answer)) bad.push(`${where}: ${f}`);
+        for (const f of await retryFaults(page, site, answer)) bad.push(`${where}: ${f}`);
         if (answer.absent && await page.locator(answer.absent).isVisible()) bad.push(`${where}: ${answer.absent} is on screen, as if the request had gone through`);
         for (const o of await scanLanguage(page, lang)) bad.push(`${where}: ${o.selector}: ${o.why}: "${o.text}"`);
         if (!site.toast) {
@@ -804,7 +949,16 @@ export default {
     const refusals = await scanRefusals(portal);
     for (const r of refusals) console.log(`    ${r}`);
     console.log(`  ${refusals.length ? 'FAIL' : 'ok  '} refusals: ${REFUSAL_SITES.length} places x ${LANGS.length} languages x 4 answers and the maintenance window, ${refusals.length} fault(s)`);
+    // The scan itself, on what it is there to catch.
+    const controls = await scanControlFaults(portal);
+    for (const c of controls) console.log(`    ${c}`);
+    console.log(`  ${controls.length ? 'FAIL' : 'ok  '} the scan's controls: ${SCAN_CONTROLS.length} case(s), ${controls.length} fault(s)`);
+    const type = await thaiLabelTypeFaults(portal);
+    for (const t of type) console.log(`    ${t}`);
+    console.log(`  ${type.length ? 'FAIL' : 'ok  '} the Thai half of an eyebrow and of the artifact panel's kind: ${type.length} fault(s)`);
     const faults = [...(bad.length ? [`${bad.length} page(s) show two languages or the wrong one: ${bad.join(', ')}`] : []),
+      ...(controls.length ? [`the scan misses its controls: ${controls.join('; ')}`] : []),
+      ...type,
       ...(glosses.length ? [`.bi-en is still used in ${glosses.join(', ')}`] : []),
       ...(said.length ? [`a response's own sentence is shown in ${said.join(', ')}`] : []),
       ...(terms.length ? [`English terms: ${terms.join('; ')}`] : []),
@@ -1077,9 +1231,11 @@ export default {
   // Every row of the other Portal surfaces, on a device set to English.
   'portal-language/portal-rows-in-english': async ({ portal, dashboard }) => {
     const newContext = portal.browser.newContext;
+    const watched = [];   // every page the row under way has opened (lib/capture.mjs)
     portal.browser.newContext = async function (...args) {
       const ctx = await newContext.apply(this, args);
       await ctx.addInitScript(() => { try { localStorage.setItem('clics_lang', 'en'); } catch {} });
+      watchContext(ctx, watched);
       return ctx;
     };
     const failed = [];
@@ -1088,6 +1244,7 @@ export default {
       for (const [id, check] of Object.entries({ ...shellChecks, ...startChecks, ...chatChecks })) {
         if (check === PENDING) continue;
         ran++;
+        watched.length = 0;
         try { await check({ portal, dashboard }); } catch (e) {
           failed.push(id);
           // A timed-out wait says what it waited for on a later line of its message ("waiting for locator(...)"),
@@ -1096,6 +1253,10 @@ export default {
           const waited = lines.slice(1).map((l) => l.trim().replace(/^- /, '')).find((l) => /^waiting for /.test(l));
           const at = (String(e.stack).split('\n').find((l) => /checks\/[a-z-]+\.mjs:\d+/.test(l)) || '').trim();
           console.log(`    in English ${id}: ${lines[0]}${waited ? ` (${waited})` : ''}${at ? ` ${at}` : ''}`);
+          // Why it missed: what each page of the row was doing right then, saved before the pages are closed
+          // (its address, console errors, failed and unanswered requests, a screenshot) and printed here.
+          try { for (const l of captureLines(await saveCapture(`english-${id}`, e, watched))) console.log(`      ${l}`); }
+          catch (c) { console.log(`      the capture could not be saved: ${String(c.message).split('\n')[0]}`); }
         } finally {
           for (const ctx of portal.browser.contexts()) await ctx.close();
           portal.setApi(null);

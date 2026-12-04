@@ -315,7 +315,7 @@ html:has(.chat-page) { overflow:hidden; overscroll-behavior:none; }
    is clipped to fit: both clusters wrap, and the header is a size container so that it sheds what it can do
    without as its own width shrinks (the sidebar beside it takes 288px), whatever the screen is:
      <= 500px  the usage track goes (the figure stays) and Pause / End take a tighter padding
-     <= 420px  the "Token Usage" label goes too (the figure keeps its tooltip)
+     <= 420px  the "AI allowance" label goes too (the figure keeps its tooltip)
    A size container is a stacking context: z-index keeps the progress popover above the chat card below it. */
 .chat-head { position:relative; z-index:30; container:chat-head / inline-size; display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; padding:14px 0 12px; border-bottom:1px solid var(--hairline); }
 .ch-left { display:flex; align-items:center; gap:6px 12px; min-width:0; flex:1 1 auto; flex-wrap:wrap; }
@@ -601,9 +601,10 @@ html[data-kb-compact] .composer-wrap { padding-top:8px; padding-bottom:calc(6px 
 .artifact-head { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; padding:14px 16px; border-bottom:1px solid var(--hairline); flex:none; }
 .artifact-head-meta { min-width:0; }
 .artifact-kind { display:block; font-size:12px; font-weight:700; letter-spacing:.5px; text-transform:uppercase; color:var(--coral-text); }  /* --coral was 3.11:1 */
-/* The panel's own name for a kind, in Thai: the Thai floor, and no tracking. */
-.artifact-chip [data-lang="th"], .artifact-kind [data-lang="th"], .artifact-title [data-lang="th"] { font-size:var(--fs-body-th); letter-spacing:0; }
-.artifact-title { font-family:var(--font-body); font-size:15px; font-weight:600; color:var(--ink); line-height:1.3; margin:2px 0 0; overflow-wrap:anywhere; }
+/* The panel's own name for a kind, in Thai: the Thai floor, and no tracking. The title under it is a step
+   larger in both languages, so the kind never outranks the title it labels. */
+.artifact-chip [data-lang="th"], .artifact-kind [data-lang="th"] { font-size:var(--fs-body-th); letter-spacing:0; }
+.artifact-title { font-family:var(--font-body); font-size:1rem; font-weight:600; color:var(--ink); line-height:1.3; margin:2px 0 0; overflow-wrap:anywhere; }
 .artifact-head-actions { display:flex; gap:4px; flex:none; }
 .artifact-icon-btn { display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; border-radius:var(--r-md); border:1px solid transparent; background:none; color:var(--muted); cursor:pointer; transition:background .15s, color .15s, border-color .15s; }
 .artifact-icon-btn:hover { background:var(--canvas); color:var(--ink); border-color:var(--hairline); }
@@ -811,6 +812,8 @@ html[data-view="desktop"] body { min-width: 1040px; }
   font-size: 12px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase;
   color: var(--coral-text); margin-bottom: 8px;  /* --coral was 3.11:1 at 12px */
 }
+/* The Thai half of an eyebrow: the Thai text floor, and no tracking (it can push a tone mark off its consonant). */
+.eyebrow [data-lang="th"] { font-size: var(--fs-body-th); letter-spacing: 0; text-transform: none; }
 /* Fluid 27→37px across 320→1280px — one clamp replaces the two duplicated mobile `font-size:27px`
    overrides (real-mobile + forced-mobile), so the hero scales smoothly with no hierarchy jump. */
 .page-intro h1 { font-family: var(--font-display); font-size: clamp(1.6875rem, 1.3rem + 2.1vw, 2.3125rem); line-height: 1.06; font-weight: 600; letter-spacing: -0.022em; color: var(--ink); }

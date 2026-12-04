@@ -115,8 +115,17 @@
       try {
         const res = await api.submitAcceptability(body);
         if (res && res.error) {
-          showRefusal(res, 'ส่งไม่สำเร็จ กรุณาลองใหม่', 'Could not submit. Please try again.');
-          $('saveBtn').disabled = $('skipBtn').disabled = false;
+          // A button comes back only where pressing it again can succeed (serverCopy.mayRetry, js/api.js). After
+          // a refusal the server decided on, the same answers would be refused again. A 400 is about the answers
+          // sent: Submit stays off until an answer changes, and Decline, which sends none, stays open. Any other
+          // refusal is about the account or the study, not this form: both stay off.
+          const again = window.serverCopy.mayRetry(res);
+          if (again) showRefusal(res, 'ส่งไม่สำเร็จ กรุณาลองใหม่', 'Could not submit. Please try again.');
+          else showRefusal(res, 'ส่งไม่สำเร็จ', 'Could not submit.');
+          const aboutAnswers = !again && !skipped && res.httpStatus === 400;
+          $('saveBtn').disabled = !again;
+          $('skipBtn').disabled = !(again || aboutAnswers);
+          if (aboutAnswers) content.addEventListener('input', () => { $('saveBtn').disabled = false; }, { once: true });
           return;
         }
         content.innerHTML =
