@@ -75,11 +75,11 @@ export function detector() {
     ['Enter', 'key name, as printed on the keyboard'],
     ['Google', 'company name, on the sign-in button'],
     ['PromptPay', 'the payment service\'s own name'],
-    // The admin-only pilot test switch (dashboard.html:37-40): the switch and the study's two conversation arms
-    // go by these names in both halves; the Thai half says what each is after the dash.
-    ['Pilot Test Mode', 'the name of the pilot test switch, the same in both halves (dashboard.html)'],
-    ['Natural (CLE1/CLE3)', 'the study\'s name for its natural conversation arm, the same in both halves (dashboard.html)'],
-    ['Socratic examiner (CLE2)', 'the study\'s name for its Socratic arm, the same in both halves (dashboard.html)'],
+    // The study's two conversation arms, as the pilot test switch on /dashboard names them (dashboard.html:39-40).
+    // Any signed-in physician sees them while the superadmin has pilot test mode on. Whether the arm names get
+    // a Thai form is the owner's and the PI's call; until then the Thai half says what each is after the dash.
+    ['Natural (CLE1/CLE3)', 'the study\'s name for its natural conversation arm, shown to physicians while pilot test mode is on (dashboard.html)'],
+    ['Socratic examiner (CLE2)', 'the study\'s name for its Socratic arm, shown to physicians while pilot test mode is on (dashboard.html)'],
   ];
   const TERMS = SAME_IN_BOTH.map(([term]) => term).sort((a, b) => b.length - a.length);
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -102,7 +102,7 @@ export function detector() {
   // " | ", which lists labels side by side ("Professional Learning Episode · ผลการประเมิน"), or by a dash (—, –,
   // or a spaced -), which heads a line with a label ("PIS-7 Evaluation — สรุปผล…", /ple-result at 8739a6f1).
   // Each part is read as a label is (latinOnly), so a name written the same in both languages passes ("AI ·
-  // เต็ม", "LPDP · ความก้าวหน้า", "Pilot Test Mode — โหมดสนทนา": SAME_IN_BOTH says why). A slash does not set a
+  // เต็ม", "LPDP · ความก้าวหน้า", "Natural (CLE1/CLE3) — ปล่อยตามธรรมชาติ": SAME_IN_BOTH says why). A slash does not set a
   // label off: it joins two terms ("ใช้ได้บน Android / iPhone"); nor does a hyphen inside a word ("PIS-7").
   // Returns the English words of the first such part, or null; a line with no Thai is latinOnly's to read.
   const LABEL_SPLIT = /\s+[·|]\s+|\s*[—–]\s*|\s+-\s+/;

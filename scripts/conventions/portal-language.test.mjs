@@ -15,7 +15,7 @@ const LEGITIMATE = [
   'AI · เต็ม',
   'Natural (CLE1/CLE3) — ปล่อยตามธรรมชาติ',
   'Socratic examiner (CLE2) — ถามนำตั้งแต่ต้น',
-  'Pilot Test Mode — โหมดสนทนา',
+  'โหมดทดสอบ Pilot — โหมดสนทนา',
   'ถึงขีดจำกัดการใช้งาน AI แล้ว — ติดต่อผู้ดูแลระบบ',
   'CLICS — เริ่ม Professional Learning Episode',
   'สรุปผลการให้เหตุผลทางคลินิกและเครดิต CPD ของ Episode นี้',
@@ -131,8 +131,10 @@ const ENGLISH_PART = [
   ['LPDP · Progress · ความก้าวหน้า', 'Progress'],
 ];
 // [a line that holds Thai, the English-only label set off in it by a dash: —, – or a spaced -]. The first two
-// are the subtitles /ple-result and /lpdp showed in Thai mode at 8739a6f1.
+// are the subtitles /ple-result and /lpdp showed in Thai mode at 8739a6f1; the third is the pilot test switch's
+// Thai label at a719df30 (its Thai name is โหมดทดสอบ Pilot, as the audit-dashboard has it).
 const ENGLISH_DASH_PART = [
+  ['Pilot Test Mode — โหมดสนทนา', 'Pilot Test Mode'],
   ['PIS-7 Evaluation — สรุปผลการให้เหตุผลทางคลินิกและเครดิต CPD ของ Episode นี้', 'Evaluation'],
   ['Longitudinal Personal Development Profile — เส้นทางคะแนน PIS-7 ของคุณตลอดการเรียนรู้', 'Longitudinal Personal Development Profile'],
   ['ผลการประเมิน – Evaluation summary', 'Evaluation summary'],

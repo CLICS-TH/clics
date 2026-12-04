@@ -147,8 +147,8 @@ export async function openIn(portal, pg, lang, { phone = false, user = TH_USER, 
 // defines one, inside one string or as two pieces of text next to each other (their parents meet within two
 // levels); and a label in English only: a block of text, or one of the attributes above, that holds no Thai
 // and more than the names portal-language-detect.mjs lists as written the same in both languages
-// (SAME_IN_BOTH), or a part of one that is such a label, set off from the Thai beside it by "·" or "|"
-// (latinPart). The text of an SVG's <title> or <desc> is read too. Nothing is skipped but data-content and a
+// (SAME_IN_BOTH), or a part of one that is such a label, set off from the Thai beside it by "·", "|" or a dash
+// (—, –, or a spaced -) (latinPart). The text of an SVG's <title> or <desc> is read too. Nothing is skipped but data-content and a
 // data-protected line the list names, and data-content skips text only: an aria-label, title, placeholder or
 // alt on or inside a marked element is interface text and is read, unless it repeats the element's own stored
 // text (the tooltip of a title that is cut short). Returns { found, seen }: `seen` counts the pieces of
@@ -232,8 +232,8 @@ function scanInPage({ lang, ids }, D) {
       const here = block(piece.el);
       blocks.set(here, [...(blocks.get(here) || []), piece.text.trim()]);
     }
-    // The same holds for a part of a line that is a label of its own: one set off by "·" or "|" from the Thai
-    // beside it (D.latinPart). A stacked pair in the line is reported above, once.
+    // The same holds for a part of a line that is a label of its own: one set off by "·", "|" or a dash (—, –,
+    // or a spaced -) from the Thai beside it (D.latinPart). A stacked pair in the line is reported above, once.
     for (const [el, texts] of blocks) {
       const all = texts.join(' ');
       if (D.latinOnly(all)) add(el, all, `a label ${ONLY}`);
@@ -298,11 +298,14 @@ const SCAN_CONTROLS = [
     html: '<p><span>Evaluation summary</span> · <span>ผลการประเมิน</span></p>' },
   { name: 'a name written the same in both languages, set off by "·" from the Thai beside it', caught: false,
     html: '<p class="eyebrow">LPDP · ความก้าวหน้า</p><p>PLE · หน่วยการเรียนรู้เชิงวิชาชีพ · 78 / 100</p>' },
-  // Set off by a dash: the /ple-result subtitle at 8739a6f1. The pilot test switch's names are the same in both.
+  // Set off by a dash: the /ple-result subtitle at 8739a6f1, and the pilot test switch's Thai label at a719df30.
+  // A Thai line with a Latin term in its Thai part, and an arm name listed in SAME_IN_BOTH, are not.
   { name: 'an English-only label set off by "—" from the Thai after it', caught: true,
     html: '<p class="sub">PIS-7 Evaluation — สรุปผลการให้เหตุผลทางคลินิกและเครดิต CPD ของ Episode นี้</p>' },
-  { name: 'a name written the same in both languages, set off by "—" from the Thai after it', caught: false,
-    html: '<p>Pilot Test Mode — โหมดสนทนา</p><p>ถึงขีดจำกัดการใช้งาน AI แล้ว — ติดต่อผู้ดูแลระบบ</p>' },
+  { name: 'the pilot test switch\'s English name set off by "—" from the Thai after it', caught: true,
+    html: '<label>Pilot Test Mode — โหมดสนทนา</label>' },
+  { name: 'Thai set off by "—" from Thai, and a name written the same in both languages set off by "—"', caught: false,
+    html: '<label>โหมดทดสอบ Pilot — โหมดสนทนา</label><p>Natural (CLE1/CLE3) — ปล่อยตามธรรมชาติ</p><p>ถึงขีดจำกัดการใช้งาน AI แล้ว — ติดต่อผู้ดูแลระบบ</p>' },
 ];
 export async function scanControlFaults(portal) {
   const bad = [];
@@ -393,6 +396,7 @@ export async function thaiLabelTypeFaults(portal) {
   if (tracked(got.tracking)) bad.push(`a Thai eyebrow has ${got.tracking} of letter-spacing: Thai takes no tracking`);
   // The eyebrow that is itself the Thai half (manual.html: <p class="eyebrow" data-lang="th">), measured on /manual
   // itself, in Thai, at 320px, 375px and 1280px: css/guide.css styles it there, after main.css, and nowhere else.
+  // It is at the Thai text floor and not smaller than the English eyebrow at the same width (guide.css is em-based).
   const manual = pages().find((p) => p.file === 'manual.html');
   for (const [width, phone] of [[320, true], [375, true], [1280, false]]) {
     const page = await openIn(portal, manual, 'th', { phone });
@@ -407,7 +411,10 @@ export async function thaiLabelTypeFaults(portal) {
         floor.textContent = 'ก';
         document.body.appendChild(floor);
         const els = [...document.querySelectorAll('.eyebrow[data-lang="th"]')].filter((el) => el.getClientRects().length);
+        // The English twin is hidden in Thai, but its computed size is what the stylesheet gives it at this width.
+        const en = document.querySelector('.guide-cover .eyebrow[data-lang="en"]');
         const out = { floor: parseFloat(getComputedStyle(floor).fontSize), width: innerWidth,
+          en: en ? parseFloat(getComputedStyle(en).fontSize) : null,
           eyebrows: els.map((el) => ({ text: el.textContent.trim(), px: parseFloat(getComputedStyle(el).fontSize), tracking: getComputedStyle(el).letterSpacing })) };
         floor.remove();
         return out;
@@ -420,6 +427,9 @@ export async function thaiLabelTypeFaults(portal) {
       for (const e of m.eyebrows) {
         if (e.px < m.floor - 0.01) bad.push(`${at}: the Thai eyebrow "${e.text}" is ${e.px}px, under the Thai text floor of ${m.floor}px`);
         if (tracked(e.tracking)) bad.push(`${at}: the Thai eyebrow "${e.text}" has ${e.tracking} of letter-spacing: Thai takes no tracking`);
+        // Not smaller than its English twin: the floor lifts the Thai half, it never shrinks it below the English.
+        if (!(m.en > 0)) bad.push(`${at}: the English eyebrow (.guide-cover .eyebrow[data-lang="en"]) could not be measured`);
+        else if (e.px < m.en - 0.01) bad.push(`${at}: the Thai eyebrow "${e.text}" is ${e.px}px, smaller than its English twin (${m.en}px)`);
       }
     } finally { await page.context().close(); }
   }

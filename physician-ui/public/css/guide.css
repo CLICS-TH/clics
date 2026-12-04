@@ -32,9 +32,11 @@
 
 .guide-cover { text-align: center; padding-bottom: 26px; }
 .guide-cover .eyebrow { margin-bottom: 14px; font-size: 0.75em; }  /* = main.css's 12px at base */
-/* The Thai eyebrow is at the Thai text floor at every width (the 0.75em above is 12px on a phone), and takes
-   no tracking: letter-spacing can push a tone mark off its consonant (see .kind below). */
-.guide-cover .eyebrow[data-lang="th"] { font-size: var(--fs-body-th); letter-spacing: 0; text-transform: none; }
+/* The Thai eyebrow is never under the Thai text floor (the 0.75em above is 12px on a phone) and never smaller
+   than its English twin: max() keeps the em scaling of the UNIT RULE below (16.5px in a 22px body), with the
+   rem floor only as the lower bound. It takes no tracking: letter-spacing can push a tone mark off its
+   consonant (see .kind below). */
+.guide-cover .eyebrow[data-lang="th"] { font-size: max(var(--fs-body-th), 0.75em); letter-spacing: 0; text-transform: none; }
 .guide-cover h1 { margin: 0; font-size: clamp(1.8em, 1.55em + 1.2vw, 2.4em); }
 .guide-cover .sub { margin-left: auto; margin-right: auto; font-size: 0.9375em; }
 
