@@ -9,12 +9,29 @@
  * (sessionStorage), and that End is held while a turn is in flight. Exits non-zero on any failure.
  *
  * Run: node scripts/chat/turn-settle-smoke.mjs   (from repo root; ~30 s, the long waits use a fake clock)
+ *
+ * The page shows one language at a time (#550). One run covers both: with SMOKE_LANG unset the script runs
+ * every scenario in Thai, then again in English (itself, once per language), and fails if either does.
+ * SMOKE_LANG=th or SMOKE_LANG=en narrows the run to one. A control is found by its class or id, and where copy
+ * is read it is the wording of that language, with the other language's wording absent.
  */
+import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { join, extname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+
+if (!process.env.SMOKE_LANG) {
+  const failed = [];
+  for (const lang of ['th', 'en']) {
+    console.log(`\n===== interface language: ${lang} =====`);
+    const run = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], { stdio: 'inherit', env: { ...process.env, SMOKE_LANG: lang } });
+    if (run.status !== 0) failed.push(lang);
+  }
+  console.log(failed.length ? `\nFAILED in: ${failed.join(', ')}` : '\nALL PASS in th and en');
+  process.exit(failed.length ? 1 : 0);
+}
 
 const ROOT = fileURLToPath(new URL('../../physician-ui/public', import.meta.url));
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' };
@@ -33,6 +50,25 @@ function startServer() {
 
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const LANG = process.env.SMOKE_LANG === 'en' ? 'en' : 'th';
+const OTHER = LANG === 'en' ? 'th' : 'en';
+// A piece of each line the smoke reads, in both languages.
+const COPY = {
+  checking: { th: 'กำลังตรวจ', en: 'Checking whether' },
+  notReceived: { th: 'ยังไม่ได้ส่ง', en: 'was not sent' },
+  cannotConfirm: { th: 'ยังยืนยันไม่ได้', en: 'Could not confirm' },
+  endInFlight: { th: 'รอคำตอบ', en: 'still being answered' },
+  pressRetry: { th: 'กด "ลองใหม่"', en: 'Press Retry' },
+  sending: { th: 'กำลังส่ง…', en: 'Sending…' },
+  busy: { th: 'ระบบ AI กำลังทำงานหนัก', en: 'AI is busy' },
+  refining: { th: 'กำลังปรับคำตอบ', en: 'Refining' },
+  thinking: { th: 'กำลังคิด…', en: 'Thinking…' },
+  retry: { th: 'ลองใหม่', en: 'Retry' },
+};
+const T = (c) => c[LANG];
+// The line is on screen in the page's language and the other language's is not.
+const oneLanguage = (text, c) => text.includes(c[LANG]) && !text.includes(c[OTHER]);
+const RETRY = '#messages .msg-retry-btn';
 const fails = [];
 const check = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fails.push(msg); };
 const json = (route, status, body) => route.fulfill({ status, headers: CORS, contentType: 'application/json', body: JSON.stringify(body) });
@@ -42,7 +78,7 @@ async function scenario(browser, base, name, { onPost, onEnd, keyed = false, use
   // Below 768px the context is a phone (touch, mobile UA), so the page sets html[data-mobile] as it would on one.
   const ctx = await browser.newContext({ viewport: { width, height }, colorScheme, reducedMotion, ...(width < 768 ? { isMobile: true, hasTouch: true } : {}) });
   const page = await ctx.newPage();
-  await page.addInitScript(() => { try { localStorage.setItem('clics_token', 'x'); } catch {} });
+  await page.addInitScript((lang) => { try { localStorage.setItem('clics_token', 'x'); if (lang === 'en') localStorage.setItem('clics_lang', 'en'); } catch {} }, LANG);
   if (init) await page.addInitScript(init);
   const store = { messages: [], posts: [], gets: 0 };
   let n = 0;
@@ -77,6 +113,8 @@ async function scenario(browser, base, name, { onPost, onEnd, keyed = false, use
   await page.goto(base + '/ple-chat?id=ple1', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#input');
   await page.waitForTimeout(300);
+  const pageLang = await page.evaluate(() => document.documentElement.lang);
+  if (pageLang !== LANG) check(false, `${name}: the page is in "${pageLang}", the smoke reads ${LANG}`);
   // A step that times out is a failed scenario, not a crashed run: record it and go on to the next one.
   try { await drive({ page, store, addTurn, addReply }); }
   catch (e) { check(false, `${name}: ${String(e.message).split('\n')[0]}`); }
@@ -111,9 +149,9 @@ await scenario(browser, base, 'A: dropped connection, turn stored late (text-mat
   await sendText(page, text);
   await page.waitForSelector('#messages .msg-system', { timeout: 5000 });
   const note = await page.locator('#messages .msg-system').last().innerText();
-  check(/กำลังตรวจ/.test(note) && /Checking whether/.test(note), 'checking notice is a .msg-system bubble');
+  check(oneLanguage(note, COPY.checking), 'checking notice is a .msg-system bubble, in the page\'s language alone');
   check(await page.locator('#messages .msg-system[role=status]').count() === 0, 'no role=status on the bubble (#136 convention)');
-  const live = await page.waitForFunction(() => /Checking whether/.test(document.getElementById('chatLive').textContent), null, { timeout: 2000 }).then(() => true, () => false);
+  const live = await page.waitForFunction((said) => document.getElementById('chatLive').textContent.includes(said), T(COPY.checking), { timeout: 2000 }).then(() => true, () => false);
   check(live, 'announced through #chatLive (System speaker): ' + await page.evaluate(() => document.getElementById('chatLive').textContent.slice(0, 40)));
   check(await page.locator('#sendBtn').isDisabled(), 'Send disabled while settling');
   check(await page.locator('#endBtn').isDisabled(), 'End disabled while settling');
@@ -126,7 +164,7 @@ await scenario(browser, base, 'A: dropped connection, turn stored late (text-mat
   check(store.posts.length === 1, 'exactly one POST (no blind retry)');
   check(UUID.test(store.posts[0].client_turn_id || ''), 'the POST carried a v4 client_turn_id');
   check(await count(page, '.msg-physician') === 1, 'one physician bubble');
-  check(await page.locator('#messages .msg-act-btn:has-text("Retry")').count() === 0, 'no Retry offered');
+  check(await page.locator(RETRY).count() === 0, 'no Retry offered');
   check(await page.locator('#turns').innerText() === '1', 'turn counter = turns + 1');
   check(await page.locator('#messages .msg-system').count() === 0, 'checking notice removed');
   check(!(await page.locator('#endBtn').isDisabled()), 'End re-enabled');
@@ -145,17 +183,17 @@ await scenario(browser, base, 'B: nothing stored -> bounded window, then Retry w
   await page.waitForSelector('#messages .msg-system');
   const g0 = store.gets;
   await pump(page, 135000);
-  await page.waitForSelector('#messages .msg-act-btn:has-text("Retry")', { timeout: 5000 });
+  await page.waitForSelector(RETRY, { timeout: 5000 });
   const polls = store.gets - g0;
   // The property under test is that polling REPEATS and then STOPS — the upper bound is the real
   // guard. The exact count depends on how many fake-clock steps land while a fetch is in flight, so
   // the lower bound stays loose enough to survive a slow runner without hiding an unbounded poll.
   check(polls >= 20 && polls <= 50, `bounded polling window (${polls} reads at 3 s)`);
   const notice = await page.locator('#messages .msg-system').last().innerText();
-  check(/ยังไม่ได้ส่ง/.test(notice) && /was not sent/.test(notice), 'not-received copy');
+  check(oneLanguage(notice, COPY.notReceived), 'not-received copy, in the page\'s language alone');
   check(await page.inputValue('#input') === text, 'text restored to the empty box');
   check(store.posts.length === 1, 'still one POST before the physician acts');
-  await page.click('#messages .msg-act-btn:has-text("Retry")');
+  await page.click(RETRY);
   await bodyHas(page, 'RETRY REPLY', 5000);
   check(store.posts.length === 2 && store.posts[1].client_turn_id === store.posts[0].client_turn_id, 'Retry reused the SAME client_turn_id');
   check(await count(page, '.msg-physician') === 1, 'one physician bubble after Retry');
@@ -178,8 +216,12 @@ await scenario(browser, base, 'D: 502 rimpl_unavailable -> ordinary failure, no 
   onPost: ({ route }) => json(route, 502, { error: 'RIMPL unavailable: x', code: 'rimpl_unavailable' }),
 }, async ({ page, store }) => {
   await sendText(page, text);
-  await page.waitForSelector('#messages .msg-act-btn:has-text("Retry")', { timeout: 5000 });
+  await page.waitForSelector(RETRY, { timeout: 5000 });
   check(store.gets <= 1, `no settle polling (gets=${store.gets})`);
+  // Retry is found by its class; its name is the page's language alone, and what the server wrote is not shown.
+  const retryNames = await page.locator(RETRY).evaluateAll((bs) => bs.map((b) => b.innerText.trim()));
+  check(JSON.stringify(retryNames) === JSON.stringify([T(COPY.retry)]), `Retry is named ${JSON.stringify(retryNames)}, expected ["${T(COPY.retry)}"]`);
+  check(!(await page.locator('#messages').innerText()).includes('RIMPL unavailable'), 'the server\'s own sentence is not on screen');
   check(await page.inputValue('#input') === text, 'text restored');
 });
 
@@ -227,15 +269,15 @@ await scenario(browser, base, 'G: reload, never stored -> Retry offered with the
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#messages .msg-system', { timeout: 5000 });
   await pump(page, 135000);
-  await page.waitForSelector('#messages .msg-act-btn:has-text("Retry")', { timeout: 5000 });
+  await page.waitForSelector(RETRY, { timeout: 5000 });
   await page.fill('#input', '');
-  await page.click('#messages .msg-act-btn:has-text("Retry")');
+  await page.click(RETRY);
   await bodyHas(page, 'G REPLY', 5000);
   check(store.posts.length === 2 && store.posts[1].client_turn_id === key, 'Retry after reload reused the SAME key');
   check(await count(page, '.msg-physician') === 1, 'one physician bubble');
 });
 
-await scenario(browser, base, 'H: End answered 409 turn_in_flight -> bilingual toast, End usable again', {
+await scenario(browser, base, 'H: End answered 409 turn_in_flight -> toast in the page\'s language, End usable again', {
   onPost: ({ route }) => json(route, 200, {}),
   onEnd: ({ route }) => json(route, 409, { error: 'A message is still being answered.', code: 'turn_in_flight' }),
 }, async ({ page }) => {
@@ -243,7 +285,7 @@ await scenario(browser, base, 'H: End answered 409 turn_in_flight -> bilingual t
   await page.click('[data-act="ok"]');
   await page.waitForSelector('.toast', { timeout: 5000 });
   const t = await page.locator('.toast').last().innerText();
-  check(/รอคำตอบ/.test(t) && /still being answered/.test(t), 'turn_in_flight toast is the Thai/English copy');
+  check(oneLanguage(t, COPY.endInFlight), 'turn_in_flight toast is the page\'s copy, in its language alone');
   check(!(await page.locator('#endBtn').isDisabled()), 'End re-enabled');
 });
 
@@ -261,12 +303,12 @@ await scenario(browser, base, 'I: 409 turn_incomplete -> settles and retries und
   await sendText(page, text);
   await page.waitForSelector('#messages .msg-system');
   await pump(page, 135000);
-  await page.waitForSelector('#messages .msg-act-btn:has-text("Retry")', { timeout: 5000 });
+  await page.waitForSelector(RETRY, { timeout: 5000 });
   const notice = await page.locator('#messages .msg-system').last().innerText();
-  check(/Retry/.test(notice) && !/Refresh/.test(notice), 'cannotConfirm copy points at Retry, not Refresh');
+  check(oneLanguage(notice, COPY.pressRetry) && !/Refresh|รีเฟรช/.test(notice), 'cannotConfirm copy points at Retry, not Refresh');
   check(await page.evaluate(() => JSON.parse(sessionStorage.getItem('clics_turn_ple1') || 'null')?.key) === store.posts[0].client_turn_id, 'the key is still pending after turn_incomplete');
   await page.fill('#input', '');
-  await page.click('#messages .msg-act-btn:has-text("Retry")');
+  await page.click(RETRY);
   await bodyHas(page, 'REPAIRED REPLY', 5000);
   check(store.posts.length === 2 && store.posts[1].client_turn_id === store.posts[0].client_turn_id, 'turn_incomplete never re-keys: Retry used the SAME key');
 });
@@ -292,7 +334,7 @@ await scenario(browser, base, 'K: the settle window comes from the server (turn_
   await page.waitForSelector('#messages .msg-system');
   const g0 = store.gets;
   await pump(page, 30000);
-  await page.waitForSelector('#messages .msg-act-btn:has-text("Retry")', { timeout: 5000 });
+  await page.waitForSelector(RETRY, { timeout: 5000 });
   const polls = store.gets - g0;
   check(polls >= 3 && polls <= 7, `a 10 s server ceiling gives a ~15 s window (${polls} reads), not 125 s`);
 });
@@ -314,7 +356,7 @@ const lostThenAnswer = ({ route, store, addTurn, body }) => {
   addTurn(body.message, 'REPLY ' + store.posts.length, body.client_turn_id);
   return json(route, 200, { message_id: 'm' + store.posts.length, content: 'REPLY ' + store.posts.length, refs: [], socratic_question: null });
 };
-const ownText = (page) => page.locator('#messages .msg-physician').evaluateAll((els) => els.map((e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join('')));
+const ownText = (page) => page.locator('#messages .msg-physician').evaluateAll((els) => els.map((e) => [...e.querySelectorAll(':scope > [data-content]')].map((n) => n.textContent).join('')));
 
 await scenario(browser, base, 'M: not received, then an EDITED re-send -> one bubble (the new text), new key', {
   useClock: true, keyed: true, onPost: lostThenAnswer,
@@ -322,8 +364,8 @@ await scenario(browser, base, 'M: not received, then an EDITED re-send -> one bu
   await sendText(page, 'Q2');
   await page.waitForSelector('#messages .msg-system');
   await pump(page, 135000);
-  await page.waitForSelector('#messages .msg-act-btn:has-text("Retry")', { timeout: 5000 });
-  check(/was not sent/.test(await page.locator('#messages .msg-system').last().innerText()), 'settled as not received');
+  await page.waitForSelector(RETRY, { timeout: 5000 });
+  check(oneLanguage(await page.locator('#messages .msg-system').last().innerText(), COPY.notReceived), 'settled as not received');
   check(await count(page, '.msg-physician') === 0, 'not received: the unsent bubble is taken down');
   check(await page.inputValue('#input') === 'Q2', 'its text is back in the box');
   await page.fill('#input', 'Q2 edited');
@@ -341,7 +383,7 @@ await scenario(browser, base, 'N: not received, then the SAME text re-sent with 
   await sendText(page, text);
   await page.waitForSelector('#messages .msg-system');
   await pump(page, 135000);
-  await page.waitForSelector('#messages .msg-act-btn:has-text("Retry")', { timeout: 5000 });
+  await page.waitForSelector(RETRY, { timeout: 5000 });
   check(await count(page, '.msg-physician') === 0, 'not received: the unsent bubble is taken down');
   await page.click('#sendBtn');   // the restored text, unchanged
   await page.waitForTimeout(100);
@@ -351,8 +393,8 @@ await scenario(browser, base, 'N: not received, then the SAME text re-sent with 
   check(store.posts.length === 2 && store.posts[1].client_turn_id === store.posts[0].client_turn_id, 'the same text re-sent under the SAME key');
 });
 
-// ---- pending bubble: faded with "กำลังส่ง… / Sending…" until the turn is confirmed stored ----
-const PENDING = 'กำลังส่ง… / Sending…';
+// ---- pending bubble: faded with "กำลังส่ง…" or "Sending…" until the turn is confirmed stored ----
+const PENDING = T(COPY.sending);
 // WCAG contrast of an element's text against its real background (every fill on the way up, composited).
 const CONTRAST = (el) => {
   const rgba = (c) => { const m = c.match(/[\d.]+/g).map(Number); return { r: m[0], g: m[1], b: m[2], a: m.length > 3 ? m[3] : 1 }; };
@@ -408,11 +450,11 @@ await scenario(browser, base, 'P: cannot confirm -> stays faded without the Send
   await sendText(page, text);
   await page.waitForSelector('#messages .msg-system');
   await pump(page, 135000);
-  await page.waitForSelector('#messages .msg-act-btn:has-text("Retry")', { timeout: 5000 });
+  await page.waitForSelector(RETRY, { timeout: 5000 });
   check(await count(page, '.msg-physician') === 1 && await count(page, '.msg-physician.is-pending') === 1, 'cannot confirm: the bubble stays, faded (it may be stored)');
   check(await count(page, '.msg-physician .msg-pending') === 0, 'no Sending line while nothing is being sent');
   await page.fill('#input', '');
-  await page.click('#messages .msg-act-btn:has-text("Retry")');
+  await page.click(RETRY);
   await bodyHas(page, 'P REPLY', 5000);
   check(await count(page, '.msg-physician') === 1, 'Retry does not draw a second bubble');
   check(await count(page, '.msg-physician.is-pending, .msg-physician .msg-pending') === 0, 'answered: plain bubble');
@@ -426,10 +468,10 @@ await scenario(browser, base, 'P2: Retry on a cannot-confirm turn shows the Send
   },
 }, async ({ page }) => {
   await sendText(page, text);
-  await page.waitForSelector('#messages .msg-act-btn:has-text("Retry")', { timeout: 5000 });
+  await page.waitForSelector(RETRY, { timeout: 5000 });
   check(await count(page, '.msg-physician.is-pending') === 1 && await count(page, '.msg-physician .msg-pending') === 0, 'failed: faded, no Sending line');
   await page.fill('#input', '');
-  await page.click('#messages .msg-act-btn:has-text("Retry")');
+  await page.click(RETRY);
   await page.waitForSelector('#messages .msg-physician .msg-pending', { timeout: 2000 });
   check(await count(page, '.msg-physician') === 1, 'Retry in flight: one bubble, with the Sending line');
 });
@@ -451,7 +493,7 @@ await scenario(browser, base, 'R: unkeyed backend, 500 after the question was st
   onPost: ({ route, addTurn, body }) => { addTurn(body.message, null); return json(route, 500, { error: 'Failed to save the message. Please try again.' }); },
 }, async ({ page, store }) => {
   await sendText(page, text);
-  await page.waitForSelector('#messages .msg-act-btn:has-text("Retry")', { timeout: 5000 });
+  await page.waitForSelector(RETRY, { timeout: 5000 });
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(500);
   check(await count(page, '.msg-physician') === 1, 'one physician bubble after reload (history row adopted)');
@@ -460,7 +502,7 @@ await scenario(browser, base, 'R: unkeyed backend, 500 after the question was st
   check(store.messages.filter((m) => m.role === 'physician').length === 1, 'one stored physician row');
   check(await count(page, '.msg-physician') === 1, 'the stored question stays on screen after the settle');
   const notice = (await page.locator('#messages .msg-system').allInnerTexts()).join(' | ');
-  check(/Could not confirm/.test(notice) && !/was not sent/.test(notice), 'cannot-confirm copy, never "was not sent", for a stored question');
+  check(oneLanguage(notice, COPY.cannotConfirm) && !notice.includes(COPY.notReceived.th) && !notice.includes(COPY.notReceived.en), 'cannot-confirm copy, never "was not sent", for a stored question');
 });
 
 // ---- Streamed replies (backend setting chat_streaming; js/api.js readEventStream, ple-chat.js liveReply) ----
@@ -517,7 +559,7 @@ await scenario(browser, base, 'V: a streamed error (done 503 ai_busy) -> the usu
   onPost: ({ route }) => sse(route, [['delta', { text: 'Amox' }], ['done', { status: 503, body: { error: 'busy', code: 'ai_busy', retry_after_s: 20 } }]]),
 }, async ({ page }) => {
   await sendText(page, text);
-  await bodyHas(page, 'AI is busy');
+  await bodyHas(page, T(COPY.busy));
   check(/20/.test(await page.locator('#messages .msg-system').last().innerText()), 'wait taken from the body');
   check(await page.inputValue('#input') === text, 'text restored');
   check(await count(page, '.msg-streaming') === 0, 'no live bubble left behind');
@@ -548,7 +590,7 @@ await scenario(browser, base, 'W: the live bubble itself (liveReply): text grows
   check(r.a.trim() === (r.md ? 'First part' : 'First **part**'), `text drawn as it arrives (${JSON.stringify(r.a)}, markdown ${r.md ? 'on' : 'off'})`);
   check(r.strong === r.md, 'markdown when the libs are there, plain text when not');
   check(!/artifact|\| a \|/.test(r.fence), 'the :::artifact block is held back');
-  check(r.afterReplace.trim() === '' && r.noteShown && /Refining/.test(r.noteText), 'replace clears the text under the refining note');
+  check(r.afterReplace.trim() === '' && r.noteShown && oneLanguage(r.noteText, COPY.refining), 'replace clears the text under the refining note');
   check(r.hidden === 'true', 'live text is aria-hidden (the finished reply is announced once)');
   check(!r.dots, 'typing dots replaced');
 });
@@ -581,7 +623,7 @@ const STREAM_HOOK = () => {
   });
 };
 const STREAMED = { init: STREAM_HOOK, onPost: ({ route }) => json(route, 500, { error: 'the message POST should have been answered in the page' }) };
-const THINK_TH = 'กำลังคิด…', THINK_EN = 'Thinking…';
+const THINK = T(COPY.thinking);
 // Send with the button: on a phone, Enter is a new line.
 const streamSend = async (page, t = text) => {
   await page.waitForFunction(() => !document.getElementById('sendBtn').disabled);
@@ -590,7 +632,7 @@ const streamSend = async (page, t = text) => {
   await page.waitForFunction(() => !!window.__sse);
 };
 const push = (page, name, data) => page.evaluate(([n, d]) => window.__sse.push(n, d), [name, data]);
-const announcedThinking = (page) => page.evaluate((en) => window.__live.filter((t) => t.includes(en)).length, THINK_EN);
+const announcedThinking = (page) => page.evaluate((line) => window.__live.filter((t) => t.includes(line)).length, THINK);
 const doneOk = (content) => ({ status: 200, body: { message_id: 'a1', content, refs: [], socratic_question: null, input_tokens: 1, output_tokens: 1 } });
 
 for (const colorScheme of ['light', 'dark']) for (const width of [320, 375, 768, 1280]) {
@@ -602,30 +644,33 @@ for (const colorScheme of ['light', 'dark']) for (const width of [320, 375, 768,
     await push(page, 'status', { phase: 'thinking' });
     await page.waitForSelector('#messages .typing-thinking', { timeout: 3000 });
     await page.waitForTimeout(300);
-    const r = await page.evaluate(() => {
+    const r = await page.evaluate((lang) => {
       const n = document.querySelector('#messages .typing-thinking');
       const b = n.closest('.msg-assistant');
-      const en = n.querySelector('.bi-en');
+      // The line is a pair: the half of the page's language shows, the other is in the document, not on screen.
+      const half = n.querySelector(`[data-lang="${lang}"]`);
+      const others = [...n.querySelectorAll('[data-lang]')].filter((h) => h !== half);
       const br = b.getBoundingClientRect(), bs = getComputedStyle(b);
-      const range = document.createRange(); range.selectNodeContents(n.firstChild);
       return {
-        th: n.firstChild.nodeValue, en: en.textContent, inPending: !!b.querySelector('.typing-dots'),
-        thPx: parseFloat(getComputedStyle(n).fontSize), enPx: parseFloat(getComputedStyle(en).fontSize),
-        fg: getComputedStyle(n).color, bg: bs.backgroundColor,
-        anim: getComputedStyle(n).animationName + '/' + getComputedStyle(en).animationName,
+        shown: n.innerText.trim(), otherShown: others.some((h) => h.getClientRects().length > 0), gloss: n.querySelectorAll('.bi-en').length,
+        inPending: !!b.querySelector('.typing-dots'),
+        px: parseFloat(getComputedStyle(half).fontSize),
+        fg: getComputedStyle(half).color, bg: bs.backgroundColor,
+        anim: getComputedStyle(n).animationName + '/' + getComputedStyle(half).animationName,
         spill: document.documentElement.scrollWidth - window.innerWidth,
-        textRight: Math.max(range.getBoundingClientRect().right, en.getBoundingClientRect().right),
+        textRight: half.getBoundingClientRect().right,
         innerRight: br.right - parseFloat(bs.paddingRight) - parseFloat(bs.borderRightWidth),
         bubbleRight: br.right, vw: window.innerWidth, clipped: n.scrollWidth > n.clientWidth + 0.5,
       };
-    });
-    check(r.th === THINK_TH && r.en === THINK_EN, `copy: "${r.th}" / "${r.en}"`);
+    }, LANG);
+    check(r.shown === THINK && !r.otherShown && !r.gloss, `copy: "${r.shown}", one language on screen`);
     check(r.inPending, 'inside the pending bubble, typing dots still there');
-    check(r.thPx >= 15.33, `Thai ${r.thPx}px >= 15.33px (the 11.5pt body floor, --fs-body-th)`);
-    check(r.enPx >= 12, `English ${r.enPx}px >= 12px (the 9pt micro floor)`);
-    const cTh = await page.locator('#messages .typing-thinking').evaluate(CONTRAST);
-    const cEn = await page.locator('#messages .typing-thinking .bi-en').evaluate(CONTRAST);
-    check(cTh >= 4.5 && cEn >= 4.5, `contrast ${r.fg} on ${r.bg}: Thai ${cTh}:1, English ${cEn}:1 >= 4.5 (${colorScheme})`);
+    // Thai running text: the 11.5pt body floor (--fs-body-th). English: the 9pt micro floor.
+    const floor = LANG === 'th' ? 15.33 : 12;
+    check(r.px >= floor, `the line is ${r.px}px >= ${floor}px (the ${LANG} floor)`);
+    const cLine = await page.locator('#messages .typing-thinking').evaluate(CONTRAST);
+    const cHalf = await page.locator(`#messages .typing-thinking [data-lang="${LANG}"]`).evaluate(CONTRAST);
+    check(cLine >= 4.5 && cHalf >= 4.5, `contrast ${r.fg} on ${r.bg}: ${cHalf}:1 (line ${cLine}:1) >= 4.5 (${colorScheme})`);
     check(r.spill <= 0, `no horizontal page overflow (${r.spill}px)`);
     check(r.textRight <= r.innerRight + 0.5 && r.bubbleRight <= r.vw && !r.clipped, `fits: text right ${r.textRight.toFixed(1)} <= ${r.innerRight.toFixed(1)}, bubble inside the viewport, not clipped`);
     check(r.anim === 'none/none', `the line itself never animates (${r.anim}); the dots carry the motion`);
@@ -672,21 +717,22 @@ await scenario(browser, base, 'Z: unknown phase / event ignored; a status neithe
   await bodyHas(page, 'R1');
   await page.evaluate(() => { AI_SLOW.afterMs = 400; });
   await streamSend(page, 'second question');
-  await page.waitForFunction(() => document.querySelector('#messages .typing-note:not(.typing-thinking)')?.innerText.includes(AI_SLOW.en));
+  const STILL = await page.evaluate((l) => AI_SLOW[l], LANG);   // "Still working…", in the page's language (js/ui.js)
+  await page.waitForFunction((still) => document.querySelector('#messages .typing-note:not(.typing-thinking)')?.innerText.includes(still), STILL);
   const slow = await page.locator('#messages .typing-note').allInnerTexts();
-  check(slow.some((n) => n.includes('Still working')), `"Still working…" is up before the unknown events (${JSON.stringify(slow)})`);
+  check(slow.some((n) => n.includes(STILL)), `"Still working…" is up before the unknown events (${JSON.stringify(slow)})`);
   await push(page, 'status', { phase: 'searching' });
   await push(page, 'ping', { x: 1 });
   await push(page, 'status', {});
   await push(page, 'status', null);
   await page.waitForTimeout(300);
   const kept = await page.locator('#messages .typing-note').allInnerTexts();
-  check(JSON.stringify(kept) === JSON.stringify(slow) && kept.some((n) => n.includes('Still working')), `an unknown phase leaves "Still working…" up (${JSON.stringify(kept)})`);
+  check(JSON.stringify(kept) === JSON.stringify(slow) && kept.some((n) => n.includes(STILL)), `an unknown phase leaves "Still working…" up (${JSON.stringify(kept)})`);
   check(await announcedThinking(page) === 2, `and announces nothing (${await announcedThinking(page)} thinking announcements over two turns)`);
   await push(page, 'status', { phase: 'thinking' });
   await page.waitForTimeout(200);
   const after = await page.locator('#messages .typing-note').allInnerTexts();
-  check(after.length === 1 && after[0].includes(THINK_EN), `the known phase is what takes "Still working…" down (${JSON.stringify(after)})`);
+  check(after.length === 1 && after[0].includes(THINK), `the known phase is what takes "Still working…" down (${JSON.stringify(after)})`);
 });
 
 await scenario(browser, base, 'AA: a whitespace-only first delta keeps the line (never a blank bubble); real text replaces it', STREAMED, async ({ page }) => {
@@ -730,7 +776,7 @@ await scenario(browser, base, 'AC: status, then done 503 ai_busy before any text
   await push(page, 'status', { phase: 'thinking' });
   await page.waitForSelector('#messages .typing-thinking');
   await push(page, 'done', { status: 503, body: { error: 'busy', code: 'ai_busy', retry_after_s: 20 } });
-  await bodyHas(page, 'AI is busy');
+  await bodyHas(page, T(COPY.busy));
   check(await count(page, '.typing-thinking') === 0, 'no thinking line left');
   check(await page.inputValue('#input') === text, 'text restored');
 });
@@ -754,18 +800,18 @@ for (const how of ['fail', 'close']) {
 await scenario(browser, base, 'AE: the thinking line replaces "Still working…", and keeps it from appearing once up', STREAMED, async ({ page }) => {
   await page.evaluate(() => { AI_SLOW.afterMs = 400; });
   await streamSend(page);
-  await page.waitForFunction(() => document.body.innerText.includes(AI_SLOW.en));
+  await page.waitForFunction((l) => document.body.innerText.includes(AI_SLOW[l]), LANG);
   await push(page, 'status', { phase: 'thinking' });
   await page.waitForTimeout(200);
   const notes = await page.locator('#messages .typing-note').allInnerTexts();
-  check(notes.length === 1 && notes[0].includes(THINK_EN), `one status line, the specific one (${JSON.stringify(notes)})`);
+  check(notes.length === 1 && notes[0].includes(THINK), `one status line, the specific one (${JSON.stringify(notes)})`);
   await push(page, 'done', doneOk('R1'));
   await bodyHas(page, 'R1');
   await streamSend(page, 'second question');
   await push(page, 'status', { phase: 'thinking' });
   await page.waitForTimeout(800);
   const notes2 = await page.locator('#messages .typing-note').allInnerTexts();
-  check(notes2.length === 1 && notes2[0].includes(THINK_EN), `"Still working…" never added under it (${JSON.stringify(notes2)})`);
+  check(notes2.length === 1 && notes2[0].includes(THINK), `"Still working…" never added under it (${JSON.stringify(notes2)})`);
 });
 
 await browser.close(); server.close();

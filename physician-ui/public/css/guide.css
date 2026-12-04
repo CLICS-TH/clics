@@ -21,21 +21,9 @@
  */
 
 /* ===== Language ===================================================================
- * Both languages are in the document and one is hidden. The alternative — fetching the other
- * language — needs an endpoint the no-build portal does not have. Hiding with `display:none`
- * (not visibility/opacity) also takes the hidden copy out of the accessibility tree and out of
- * in-page find, which is what a reader expects from a language switch. */
-/* NB the switch's own buttons carry `data-set-lang`, not `data-lang` — a button labelled English
- * marked data-lang="en" is matched by the rule below and hides itself, leaving a one-language
- * language switch. */
-.guide [data-lang="en"] { display: none; }
-html[data-manual-lang="en"] .guide [data-lang="th"] { display: none; }
-html[data-manual-lang="en"] .guide [data-lang="en"] { display: revert; }
-
-.lang-switch { display: inline-flex; gap: 6px; margin-top: 16px; }
-.lang-switch .toggle-btn.is-on {
-  background: var(--coral-ring); border-color: var(--coral); color: var(--coral-text);
-}
+ * Both languages are in the document and one is hidden: the rule, and the switch's look, are in main.css
+ * ("Language"). Here only the switch's place under the manual's title. */
+.guide .lang-switch { margin-top: 16px; }
 
 /* ===== Shell ====================================================================== */
 /* Wider than the app's 860px: running prose with a section index beside it needs the room, and the
@@ -44,6 +32,11 @@ html[data-manual-lang="en"] .guide [data-lang="en"] { display: revert; }
 
 .guide-cover { text-align: center; padding-bottom: 26px; }
 .guide-cover .eyebrow { margin-bottom: 14px; font-size: 0.75em; }  /* = main.css's 12px at base */
+/* The Thai eyebrow is never under the Thai text floor (the 0.75em above is 12px on a phone) and never smaller
+   than its English twin: max() keeps the em scaling of the UNIT RULE below (16.5px in a 22px body), with the
+   rem floor only as the lower bound. It takes no tracking: letter-spacing can push a tone mark off its
+   consonant (see .kind below). */
+.guide-cover .eyebrow[data-lang="th"] { font-size: max(var(--fs-body-th), 0.75em); letter-spacing: 0; text-transform: none; }
 .guide-cover h1 { margin: 0; font-size: clamp(1.8em, 1.55em + 1.2vw, 2.4em); }
 .guide-cover .sub { margin-left: auto; margin-right: auto; font-size: 0.9375em; }
 

@@ -1,6 +1,25 @@
 // Portal sidebar shell (every signed-in Portal page). Rows: docs/convention-checklist.md, ids portal-shell/*.
-import { json, PORTAL_PAGES } from '../lib/portal.mjs';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { json, PORTAL_PAGES, PUBLIC } from '../lib/portal.mjs';
 import { assertControlFloors, assertTextFloor, assertTouchTarget } from '../lib/floors.mjs';
+
+// The stacked-label detector portal-language uses too (its unit controls: scripts/conventions/portal-language.test.mjs).
+const { stackedInText } = await import(pathToFileURL(join(PUBLIC, '..', '..', 'scripts', 'conventions', 'portal-language-detect.mjs')).href);
+
+// The ids of the protected lines (physician-ui/protected-text.json): a data-protected mark counts only with one.
+const PROTECTED_IDS = JSON.parse(readFileSync(join(PUBLIC, '..', 'protected-text.json'), 'utf8')).texts.flatMap((t) => t.lines.map((l) => l.id));
+
+// A refused rename: #shellNotice says the page's own line, exactly, and nothing of the server's sentence.
+const RENAME_REFUSED = { th: 'เปลี่ยนชื่อไม่สำเร็จ', en: 'Could not rename the conversation' };
+async function refusedLine(page) {
+  const notice = page.locator('#shellNotice');
+  await notice.waitFor();
+  const lang = await page.evaluate(() => (document.documentElement.lang === 'en' ? 'en' : 'th'));
+  const said = (await notice.innerText()).replace(/\s+/g, ' ').trim();
+  if (said !== RENAME_REFUSED[lang]) throw new Error(`a refused rename reads "${said}", expected "${RENAME_REFUSED[lang]}" alone`);
+}
 
 export const USER = { id: 'u-conv', role: 'physician', full_name_th: 'แพทย์ ทดสอบ', full_name_en: 'Test Physician', consented_at: '2026-11-01T00:00:00Z', can_audit: false };
 
@@ -89,30 +108,66 @@ export async function assertContrast(page, selector, what, { deep = false } = {}
   if (low.length) fail(`contrast: ${what} "${low[0].text}" is ${low[0].ratio}:1 in the ${theme} theme, floor 4.5:1`);
 }
 
-// A bilingual label is Thai followed by its English gloss (.bi-en). Where the two share a line, the gloss
-// starts clear of the Thai: "ดูความก้าวหน้าของคุณSee your progress" is one word to a reader. A locator that
-// holds no gloss throws.
-export async function assertGlossGap(locator, what) {
-  const got = await locator.evaluateAll((roots) => {
+// The page's language: js/lang.js keeps it on <html lang>. Every row here runs in Thai and, under
+// portal-language/portal-rows-in-english, in English, so a check that reads copy reads it for this language.
+export const langOf = (page) => page.evaluate(() => (document.documentElement.lang === 'en' ? 'en' : 'th'));
+// The shell's own words a row reads, as js/shell.js writes them.
+const COPY = {
+  open: { th: 'เปิดอยู่', en: 'Open' },
+  ended: { th: 'สิ้นสุดแล้ว', en: 'Ended' },
+  searchEmpty: { th: 'ไม่พบรายการที่ตรงกับคำค้น', en: 'No episodes match your search' },
+  expand: { th: 'ขยายแถบข้าง', en: 'Expand sidebar' },
+  rename: { th: 'เปลี่ยนชื่อ', en: 'Rename' },
+  move: { th: 'ย้ายโฟลเดอร์', en: 'Move to folder' },
+  delete: { th: 'ลบ', en: 'Delete' },
+  deleteFolder: { th: 'ลบโฟลเดอร์', en: 'Delete folder' },
+  uncategorized: { th: 'ไม่จัดหมวด', en: 'Uncategorized' },
+};
+
+// One language at a time. Copy is a pair, <span data-lang="th"> and <span data-lang="en">: inside `locator`
+// every pair that is on screen shows the half in the page's language and not the other, the shown half is at
+// the text floors (Thai 15.36px, any text 12px), no stacked gloss (.bi-en) is rendered, and no string outside
+// stored data (data-content) and protected lines (data-protected with an id the list names) is in the other language: Thai script on an
+// English page, or a Thai label with its English after it on a Thai one (portal-language-detect.mjs). A locator
+// that shows no pair throws.
+export async function assertOneLanguage(locator, what) {
+  const got = await locator.evaluateAll((roots, ids) => {
+    const lang = document.documentElement.lang === 'en' ? 'en' : 'th';
+    const named = new Set(ids);
+    const protectedLine = (el) => { const p = el.closest('[data-protected]'); return !!p && named.has(p.getAttribute('data-protected')); };
+    const THAI = /[\u0E00-\u0E7F]/;
+    const shown = (n) => n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden';
+    const say = (n) => `"${n.textContent.trim().replace(/\s+/g, ' ').slice(0, 40)}"`;
     const bad = [];
+    const thai = [];   // each string shown on a Thai page, for the stacked-label detector
     let seen = 0;
-    for (const root of roots) for (const g of root.querySelectorAll('.bi-en')) {
-      const gr = g.getClientRects()[0];
-      let prev = g.previousSibling;
-      while (prev && !(prev.textContent || '').trim()) prev = prev.previousSibling;
-      if (!gr || gr.width < 1 || !prev) continue;
-      const range = document.createRange();
-      range.selectNodeContents(prev);
-      const pr = [...range.getClientRects()].filter((r) => r.width > 0).pop();
-      if (!pr) continue;
-      seen++;
-      const sameLine = pr.top < gr.bottom - 2 && gr.top < pr.bottom - 2;
-      if (sameLine && gr.left - pr.right < 3) bad.push(`"${prev.textContent.trim().slice(-20)}${g.textContent.slice(0, 20)}" (${(gr.left - pr.right).toFixed(1)}px apart)`);
+    for (const root of roots) {
+      if (!shown(root)) continue;
+      for (const half of root.querySelectorAll('[data-lang]')) {
+        const mine = half.getAttribute('data-lang') === lang;
+        if (!mine) { if (shown(half)) bad.push(`the ${half.getAttribute('data-lang')} half ${say(half)} shows on a ${lang} page`); continue; }
+        // A pair inside a part that is closed (a menu, a collapsed folder) is not on screen in either language.
+        if (!shown(half.parentElement)) continue;
+        if (!shown(half) || !half.textContent.trim()) { bad.push(`the ${lang} half ${say(half)} of a pair is not shown`); continue; }
+        seen++;
+        const size = parseFloat(getComputedStyle(half).fontSize);
+        const floor = THAI.test(half.textContent) ? 15.36 : 12;
+        if (size < floor) bad.push(`${say(half)} is ${size}px, floor ${floor}px`);
+      }
+      for (const g of root.querySelectorAll('.bi-en')) if (shown(g)) bad.push(`a stacked gloss ${say(g)} is rendered`);
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let node; (node = walker.nextNode());) {
+        const el = node.parentElement;
+        if (!el || !node.textContent.trim() || !shown(el) || el.closest('[data-content], script, style') || protectedLine(el)) continue;
+        if (lang === 'th') thai.push(node.textContent);
+        else if (THAI.test(node.textContent)) bad.push(`${say(el)} is not in the page's language (${lang})`);
+      }
     }
-    return { bad, seen };
-  });
-  if (!got.seen) fail(`gloss gap: ${what} holds no bilingual label to measure`);
-  if (got.bad.length) fail(`gloss gap: in ${what} the English runs into the Thai: ${got.bad.join('; ')}`);
+    return { bad, seen, lang, thai };
+  }, PROTECTED_IDS);
+  for (const text of got.thai) if (stackedInText(text)) got.bad.push(`"${text.trim().replace(/\s+/g, ' ').slice(0, 40)}" is not in the page's language (th)`);
+  if (!got.seen) fail(`one language: ${what} shows no line of copy to measure`);
+  if (got.bad.length) fail(`one language: in ${what}, ${got.bad.join('; ')}`);
 }
 
 const SIGNED_IN = Object.entries(PORTAL_PAGES).filter(([, who]) => who === 'signed-in')
@@ -141,7 +196,18 @@ async function openEntryMenu(page, id) {
   await entry(page, id).locator('[data-menu]').click();
   await page.locator('#shellMenu [role^="menuitem"]').first().waitFor();
 }
-const menuItem = (page, name) => page.locator('#shellMenu [role^="menuitem"]').filter({ hasText: name });
+// An item of the open entry or folder menu: by its action (COPY names its words), or by a folder's stored name.
+const ACTIONS = { rename: '[data-act="rename"]', move: '[data-act="move"]', delete: '[data-act="delete"]', deleteFolder: '[data-act="delete"]', uncategorized: '[data-act="move-to"][data-folder=""]' };
+const menuItem = (page, name) => (ACTIONS[name]
+  ? page.locator('#shellMenu [role^="menuitem"]' + ACTIONS[name])
+  : page.locator('#shellMenu [role^="menuitem"]').filter({ hasText: name }));
+// The open menu's items read their words in the page's language, in this order.
+async function assertMenuWords(page, names, what) {
+  const lang = await langOf(page);
+  const got = (await page.locator('#shellMenu [role^="menuitem"]').allInnerTexts()).map((t) => t.trim());
+  const want = names.map((n) => (COPY[n] ? COPY[n][lang] : n));
+  if (got.join(' | ') !== want.join(' | ')) fail(`${what} reads [${got.join(' | ')}] in ${lang}, expected [${want.join(' | ')}]`);
+}
 
 export default {
   // One sidebar on every signed-in page, the same on each, and no page keeps a top bar of its own.
@@ -181,12 +247,15 @@ export default {
       if (/evaluated|ประเมินแล้ว|คะแนน|score|token|socratic|ผ่าน|pass/i.test(got.text)) fail(`${where}: the sidebar shows a status, score, count or arm: ${got.text.replace(/\s+/g, ' ')}`);
       for (const leak of ['4321', '87.5', 'c1_pass', 'evaluated', 'socratic', '>17<']) if (got.html.includes(leak)) fail(`${where}: the sidebar markup carries ${leak}`);
       if (got.xss) fail(`${where}: a title or folder name was parsed as HTML`);
+      // Each entry's state is read exactly, in the page's language and in no other.
+      const lang = await langOf(page);
       const ended = (await entry(page, 'p-eval').innerText()).replace(/\s+/g, ' ');
       const open = (await entry(page, 'p-open').innerText()).replace(/\s+/g, ' ');
-      if (!/ไข้สูงเฉียบพลัน/.test(ended) || !/สิ้นสุดแล้ว/.test(ended) || /เปิดอยู่/.test(ended)) fail(`${where}: an evaluated PLE reads "${ended}", expected its title and "ended"`);
-      if (!/Chest pain on exertion/.test(open) || !/เปิดอยู่/.test(open)) fail(`${where}: an active PLE reads "${open}", expected its complaint and "open"`);
+      const state = (id) => entry(page, id).locator('.shell-entry-state').innerText().then((t) => t.trim());
+      if (!/ไข้สูงเฉียบพลัน/.test(ended) || await state('p-eval') !== COPY.ended[lang]) fail(`${where}: an evaluated PLE reads "${ended}", expected its title and "${COPY.ended[lang]}"`);
+      if (!/Chest pain on exertion/.test(open) || await state('p-open') !== COPY.open[lang]) fail(`${where}: an active PLE reads "${open}", expected its complaint and "${COPY.open[lang]}"`);
       if (await entry(page, 'p-eval').locator('a').getAttribute('href') !== '/ple-chat?id=p-eval') fail(`${where}: the entry does not link to its chat`);
-      if (!(await entry(page, 'p-html').locator('[data-content]').innerText()).includes('<img src=x')) fail(`${where}: a title is not shown as the text it is`);
+      if (!(await entry(page, 'p-html').locator('.shell-entry-title[data-content]').innerText()).includes('<img src=x')) fail(`${where}: a title is not shown as the text it is`);
       if (await page.locator('#shellHistory .shell-entry-title:not([data-content]), #shellHistory .shell-folder[data-key^="f"] .shell-folder-name:not([data-content])').count()) fail(`${where}: a title or folder name lacks data-content`);
       await page.context().close();
     }
@@ -210,7 +279,7 @@ export default {
     for (const sel of ['.shell-logo', '#shellNewPle', '#shellSearch', '#shellNewFolder', '.shell-folder-toggle', '.shell-entry-link', '#shellHistory [data-menu]', '#shellLinks a:not([hidden])', '#shellProfileBtn']) {
       await assertControlFloors(phone.locator('#shellSidebar ' + sel));
     }
-    await assertGlossGap(phone.locator('#shellSidebar'), 'the sidebar');
+    await assertOneLanguage(phone.locator('#shellSidebar'), 'the sidebar');
     // The failed-load line's Retry, at phone width.
     portal.setApi((req, res) => json(res, 200, {}));
     const downPhone = await openSignedIn(portal, '/identity', { phone: true });
@@ -278,7 +347,8 @@ export default {
     }
     await page.fill('#shellSearch', 'zzz-no-such-case');
     await page.locator('#shellSearchEmpty').waitFor();
-    if (await shown() !== '' || !/ไม่พบ/.test(await page.locator('#shellSearchEmpty').innerText())) fail('a search with no match shows no empty-result line');
+    const emptyLine = (await page.locator('#shellSearchEmpty').innerText()).trim();
+    if (await shown() !== '' || emptyLine !== COPY.searchEmpty[await langOf(page)]) fail(`a search with no match reads "${emptyLine}", expected the empty-result line in the page's language`);
     await page.fill('#shellSearch', '');
     if (await shown() !== 'p-eval,p-html,p-open') fail(`clearing the search lists [${await shown()}]`);
     if (seen.length !== asked) fail(`searching sent ${seen.length - asked} request(s); it filters the loaded history`);
@@ -308,6 +378,7 @@ export default {
     const trigger = entry(page, 'p-open').locator('[data-menu]');
     if (await trigger.getAttribute('aria-haspopup') !== 'menu' || await trigger.getAttribute('aria-expanded') !== 'false') fail('the entry menu button lacks aria-haspopup / aria-expanded');
     await openEntryMenu(page, 'p-open');
+    await assertMenuWords(page, ['rename', 'move', 'delete'], 'the entry menu');
     if (await entry(page, 'p-open').locator('[data-menu]').getAttribute('aria-expanded') !== 'true') fail('an open entry menu is not aria-expanded');
     if (await page.locator('#shellMenu').getAttribute('role') !== 'menu') fail('the entry menu is not role=menu');
     await page.keyboard.press('ArrowDown');
@@ -319,7 +390,7 @@ export default {
     if (await page.locator('#shellMenu').isVisible()) fail('a click outside left the entry menu open');
     // Rename.
     await openEntryMenu(page, 'p-open');
-    await menuItem(page, 'เปลี่ยนชื่อ').click();
+    await menuItem(page, 'rename').click();
     const field = page.locator('#shellHistory input[data-edit="ple"]');
     if (await field.inputValue() !== 'Chest pain on exertion' || !(await field.evaluate((n) => n === document.activeElement))) fail('rename did not open the title in a focused field');
     await field.fill('เจ็บหน้าอกขณะออกแรง');
@@ -330,7 +401,7 @@ export default {
     await reloaded('the new title', async () => (await entry(page, 'p-open').innerText()).includes('เจ็บหน้าอกขณะออกแรง'));
     // Escape leaves the name as it was.
     await openEntryMenu(page, 'p-open');
-    await menuItem(page, 'เปลี่ยนชื่อ').click();
+    await menuItem(page, 'rename').click();
     await field.fill('ไม่บันทึก');
     await field.press('Escape');
     await entry(page, 'p-open').getByText('เจ็บหน้าอกขณะออกแรง').waitFor();
@@ -338,7 +409,7 @@ export default {
     // A rename in progress outlives a redraw of the history: the list loading again, and a switch to the phone
     // layout and back. What was typed, the caret and the focus stay, and nothing is saved.
     await openEntryMenu(page, 'p-open');
-    await menuItem(page, 'เปลี่ยนชื่อ').click();
+    await menuItem(page, 'rename').click();
     await field.fill('ร่างชื่อใหม่');
     await field.evaluate((n) => n.setSelectionRange(3, 5));
     const draft = () => page.evaluate(() => { const n = document.querySelector('#shellHistory input[data-edit="ple"]'); return n ? `${n.value}|${n === document.activeElement}|${n.selectionStart}-${n.selectionEnd}` : 'no field'; });
@@ -356,30 +427,32 @@ export default {
     await field.press('Escape');
     // Move into a folder, and back out.
     await openEntryMenu(page, 'p-open');
-    await menuItem(page, 'ย้ายโฟลเดอร์').click();
+    await menuItem(page, 'move').click();
     await menuItem(page, 'หัวใจและหลอดเลือด').click();
     await page.locator('.shell-folder[data-key="f1"] .shell-entry[data-id="p-open"]').waitFor();
     if (requests(seen, 'PATCH', /^\/ples\/p-open$/).pop().body.folder_id !== 'f1') fail('move did not send the folder');
     if (!(await page.evaluate(() => document.activeElement.matches('.shell-entry[data-id="p-open"] [data-menu]')))) fail(`after a move focus is on ${await focusId(page)}, expected the moved entry's menu button`);
     await reloaded('the PLE in its new folder', () => inFolder('f1', 'p-open'));
     await openEntryMenu(page, 'p-open');
-    await menuItem(page, 'ย้ายโฟลเดอร์').click();
+    await menuItem(page, 'move').click();
     if (await menuItem(page, 'หัวใจและหลอดเลือด').getAttribute('aria-checked') !== 'true') fail('the move menu does not mark the folder the PLE is in');
+    await assertMenuWords(page, ['uncategorized', 'หัวใจและหลอดเลือด', INJECT], 'the move menu');
     // A menu holds menu items only: its heading is not handed to assistive technology as a stray child.
     const stray = await page.locator('#shellMenu > *').evaluateAll((kids) => kids.filter((k) => !/^menuitem/.test(k.getAttribute('role') || '') && k.getAttribute('aria-hidden') !== 'true' && k.getAttribute('role') !== 'separator').map((k) => k.tagName + '.' + k.className));
     if (stray.length) fail(`role=menu holds children that are not menu items: ${stray.join(', ')}`);
     if (!(await page.locator('#shellMenu').getAttribute('aria-label'))) fail('the move menu has no accessible name');
-    await menuItem(page, 'ไม่จัดหมวด').click();
+    await menuItem(page, 'uncategorized').click();
     await page.locator('.shell-folder[data-key="__uncat__"] .shell-entry[data-id="p-open"]').waitFor();
     if (requests(seen, 'PATCH', /^\/ples\/p-open$/).pop().body.folder_id !== null) fail('moving out of a folder did not send folder_id null');
     await reloaded('the PLE back outside its folder', () => inFolder('__uncat__', 'p-open'));
     // A refused change is said on the page.
     refuse = true;
     await openEntryMenu(page, 'p-open');
-    await menuItem(page, 'เปลี่ยนชื่อ').click();
+    await menuItem(page, 'rename').click();
     await field.fill('จะถูกปฏิเสธ');
     await field.press('Enter');
-    await page.locator('#shellNotice').getByText('ทดสอบ: บันทึกไม่ได้').waitFor();
+    // The page's own line for it, in the page's language alone: what the server wrote is never shown.
+    await refusedLine(page);
     for (const theme of ['light', 'dark']) {
       await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
       await assertContrast(page, '#shellNotice', 'refused change');
@@ -389,14 +462,14 @@ export default {
     await reloaded('the title the server kept', async () => (await entry(page, 'p-open').innerText()).includes('เจ็บหน้าอกขณะออกแรง'));
     // Delete: named in a dialog, nothing sent on Cancel.
     await openEntryMenu(page, 'p-html');
-    await menuItem(page, 'ลบ').click();
+    await menuItem(page, 'delete').click();
     const dialog = page.locator('.modal-overlay');
     await dialog.waitFor();
     if (!(await dialog.innerText()).includes('<img src=x') || await dialog.locator('img').count()) fail('the delete dialog does not name the PLE as text');
     await dialog.locator('[data-act="cancel"]').click();
     if (requests(seen, 'DELETE', /./).length) fail('Cancel deleted the PLE');
     await openEntryMenu(page, 'p-html');
-    await menuItem(page, 'ลบ').click();
+    await menuItem(page, 'delete').click();
     await dialog.locator('[data-act="ok"]').click();
     await entry(page, 'p-html').waitFor({ state: 'detached' });
     if (requests(seen, 'DELETE', /^\/ples\/p-html$/).length !== 1) fail('delete was not sent once');
@@ -411,14 +484,15 @@ export default {
     if (requests(seen, 'POST', /^\/ples\/folders$/)[0].body.name !== 'ระบบประสาท') fail('create folder did not send the name');
     await reloaded('the new folder', async () => await folderName('f-new') === 'ระบบประสาท');
     await page.locator('.shell-folder[data-key="f-new"] [data-menu="folder"]').click();
-    await menuItem(page, 'เปลี่ยนชื่อ').click();
+    await menuItem(page, 'rename').click();
     await page.locator('#shellHistory input[data-edit="folder"]').fill('ประสาทวิทยา');
     await page.keyboard.press('Enter');
     await page.locator('.shell-folder[data-key="f-new"]').getByText('ประสาทวิทยา').waitFor();
     if (requests(seen, 'PATCH', /^\/ples\/folders\/f-new$/)[0].body.name !== 'ประสาทวิทยา') fail('rename folder did not send the name');
     await reloaded("the folder's new name", async () => await folderName('f-new') === 'ประสาทวิทยา');
     await page.locator('.shell-folder[data-key="f1"] [data-menu="folder"]').click();
-    await menuItem(page, 'ลบโฟลเดอร์').click();
+    await assertMenuWords(page, ['rename', 'deleteFolder'], 'the folder menu');
+    await menuItem(page, 'deleteFolder').click();
     await dialog.locator('[data-act="ok"]').click();
     await page.locator('.shell-folder[data-key="f1"]').waitFor({ state: 'detached' });
     await page.locator('.shell-folder[data-key="__uncat__"] .shell-entry[data-id="p-eval"]').waitFor();
@@ -434,31 +508,31 @@ export default {
     await assertControlFloors(phone.locator('#shellHistory [data-menu]'));
     await openEntryMenu(phone, 'p-open');
     await assertControlFloors(phone.locator('#shellMenu [role^="menuitem"]'));
-    await menuItem(phone, 'ย้ายโฟลเดอร์').click();
+    await menuItem(phone, 'move').click();
     await assertControlFloors(phone.locator('#shellMenu [role^="menuitem"]'));
     await phone.keyboard.press('Escape');
     await openEntryMenu(phone, 'p-open');
-    await menuItem(phone, 'เปลี่ยนชื่อ').click();
+    await menuItem(phone, 'rename').click();
     await assertControlFloors(phone.locator('#shellHistory input[data-edit]'));
     await phone.keyboard.press('Escape');
     await phone.click('#shellNewFolder');
     await assertControlFloors(phone.locator('#shellFolderForm input, #shellFolderForm button'));
     await phone.locator('.shell-folder[data-key="f1"] [data-menu="folder"]').click();
     await assertControlFloors(phone.locator('#shellMenu [role^="menuitem"]'));
-    await assertGlossGap(phone.locator('#shellMenu'), 'the folder menu');
+    await assertOneLanguage(phone.locator('#shellMenu'), 'the folder menu');
     await phone.keyboard.press('Escape');
     // A refused change: its line, at phone width.
     refuse = true;
     shellApi(portal, { over: (req, res) => { if (refuse && req.method === 'PATCH') { json(res, 500, { error: 'ทดสอบ: บันทึกไม่ได้' }); return true; } } });
     await openEntryMenu(phone, 'p-open');
-    await menuItem(phone, 'เปลี่ยนชื่อ').click();
+    await menuItem(phone, 'rename').click();
     await phone.locator('#shellHistory input[data-edit]').fill('จะถูกปฏิเสธ');
     await phone.keyboard.press('Enter');
-    await phone.locator('#shellNotice').getByText('ทดสอบ: บันทึกไม่ได้').waitFor();
+    await refusedLine(phone);
     await assertTextFloor(phone.locator('#shellNotice'));
     refuse = false;
     await openEntryMenu(phone, 'p-open');
-    await menuItem(phone, 'ลบ').click();
+    await menuItem(phone, 'delete').click();
     await assertControlFloors(phone.locator('.modal-overlay button'));
     await assertTextFloor(phone.locator('.modal-overlay .modal-card'));
     // Contrast, light and dark: both menus, the move list, the rename field, the folder form, the delete dialog.
@@ -470,17 +544,17 @@ export default {
       await p.keyboard.press('Escape');
       await openEntryMenu(p, 'p-open');
       await assertContrast(p, '#shellMenu [role^="menuitem"]', 'entry menu', { deep: true });
-      await menuItem(p, 'ย้ายโฟลเดอร์').click();
+      await menuItem(p, 'move').click();
       await assertContrast(p, '#shellMenu > *', 'move menu', { deep: true });
       await p.keyboard.press('Escape');
       await openEntryMenu(p, 'p-open');
-      await menuItem(p, 'เปลี่ยนชื่อ').click();
+      await menuItem(p, 'rename').click();
       await assertContrast(p, '#shellHistory input[data-edit]', 'rename field');
       await p.keyboard.press('Escape');
       await p.click('#shellNewFolder');
       await assertContrast(p, '#shellFolderForm :is(input, button)', 'folder form', { deep: true });
       await openEntryMenu(p, 'p-open');
-      await menuItem(p, 'ลบ').click();
+      await menuItem(p, 'delete').click();
       await assertContrast(p, '.modal-overlay .modal-card :is(h2, h3, p, div, button)', 'delete dialog', { deep: true });
     }
   },
@@ -541,7 +615,7 @@ export default {
     await assertControlFloors(phone.locator('#logoutBtn'));
     await assertTextFloor(phone.locator('#shellProfileMenu .shell-profile-id'));
     await assertTextFloor(phone.locator('#shellProfileMenu .usage-compact'));
-    await assertGlossGap(phone.locator('#shellProfileMenu'), 'the profile menu');
+    await assertOneLanguage(phone.locator('#shellProfileMenu'), 'the profile menu');
     // The account actions a physician may see there: the Auditor console link (an auditor), the request for
     // the auditor role (anyone else), and Link Google (an account that has not linked it).
     const account = async (me, opts) => {
@@ -596,7 +670,7 @@ export default {
     await page.click('#shellCollapse');
     const shut = await measure();
     if (shut.attr !== 'collapsed' || shut.width !== 60 || shut.mainLeft !== 60 || shut.expanded !== 'false' || shut.stored !== '1' || shut.historyShown) fail(`collapsed sidebar: ${JSON.stringify(shut)}`);
-    if (!/Expand|ขยาย/.test(shut.name) || shut.logout !== 1) fail('the rail lost its expand button name, or Sign out left the page');
+    if (shut.name !== COPY.expand[await langOf(page)] || shut.logout !== 1) fail(`the rail's expand button is named "${shut.name}", or Sign out left the page`);
     // Reload with the shell script withheld: the <head> alone must reserve the rail, so nothing shifts on load.
     await page.route('**/js/shell.js', (r) => r.abort());
     await page.reload({ waitUntil: 'load' });

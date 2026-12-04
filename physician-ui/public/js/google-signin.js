@@ -57,7 +57,10 @@
   }
 
   // opts: { flow: 'login'|'invite'|'link', marker: object stored for the Callback page,
-  //         onError(message) shows a message on the page }
+  //         onError(copy) shows a line on the page; copy is { th, en }, which the page renders as a pair }
+  // What Google or Supabase said is never shown: each failure has its own line here.
+  function pick(th, en) { return { th: th, en: en }; }
+
   window.clicsGoogleSignIn = function (button, opts) {
     var slot = null;
     var width = 320;
@@ -74,20 +77,20 @@
       localStorage.setItem('clics_oauth_flow', raw);
       var redirectTo = location.origin + '/auth/callback';
       window.sbClient.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: redirectTo } }).then(function (r) {
-        if (r.error) opts.onError(r.error.message || 'ไม่สามารถเริ่ม Google ได้ / Could not start Google sign-in.');
+        if (r.error) opts.onError(pick('ไม่สามารถเริ่ม Google ได้', 'Could not start Google sign-in.'));
       });
     }
 
     function onCredential(nonce, response) {
       if (!response || !response.credential) {
-        fail('Google ไม่ได้ส่งบัญชีกลับมา กรุณากดปุ่ม Google อีกครั้ง / Google did not return an account. Please press the Google button again.');
+        fail(pick('Google ไม่ได้ส่งบัญชีกลับมา กรุณากดปุ่ม Google อีกครั้ง', 'Google did not return an account. Please press the Google button again.'));
         return renderGoogleButton();
       }
       window.sbClient.auth.signInWithIdToken({ provider: 'google', token: response.credential, nonce: nonce.raw }).then(function (r) {
         var session = r.data && r.data.session;
         if (r.error || !session) {
-          fail(linking ? 'เชื่อมบัญชี Google ไม่สำเร็จ กรุณาลองใหม่ / Could not link your Google account. Please try again.'
-            : 'เข้าสู่ระบบด้วย Google ไม่สำเร็จ กรุณาลองใหม่ / Google sign-in failed. Please try again.');
+          fail(linking ? pick('เชื่อมบัญชี Google ไม่สำเร็จ กรุณาลองใหม่', 'Could not link your Google account. Please try again.')
+            : pick('เข้าสู่ระบบด้วย Google ไม่สำเร็จ กรุณาลองใหม่', 'Google sign-in failed. Please try again.'));
           return renderGoogleButton();
         }
         var flowId = newFlowId();
@@ -95,8 +98,8 @@
           sessionStorage.setItem('clics_oauth_flow', JSON.stringify(Object.assign({}, opts.marker, { id: flowId })));
         } catch (e) {
           // No marker the Callback page can trust means no hand-off: it would otherwise run the wrong flow.
-          fail(linking ? 'เชื่อมบัญชี Google ไม่สำเร็จ กรุณาลองใหม่ / Could not link your Google account. Please try again.'
-            : 'เข้าสู่ระบบด้วย Google ไม่สำเร็จ กรุณาลองใหม่ / Google sign-in failed. Please try again.');
+          fail(linking ? pick('เชื่อมบัญชี Google ไม่สำเร็จ กรุณาลองใหม่', 'Could not link your Google account. Please try again.')
+            : pick('เข้าสู่ระบบด้วย Google ไม่สำเร็จ กรุณาลองใหม่', 'Google sign-in failed. Please try again.'));
           return renderGoogleButton();
         }
         var hash = new URLSearchParams({
@@ -138,15 +141,16 @@
         slot.style.display = 'flex'; slot.style.justifyContent = 'center';
         slot.tabIndex = -1;
         slot.setAttribute('role', 'group');
-        slot.setAttribute('aria-label', 'กดปุ่ม Google เพื่อดำเนินการต่อ / Press the Google button to continue');
+        slot.setAttribute('data-label-th', 'กดปุ่ม Google เพื่อดำเนินการต่อ');
+        slot.setAttribute('data-label-en', 'Press the Google button to continue');
         button.parentNode.insertBefore(slot, button);
         button.style.display = 'none';
         return renderGoogleButton().then(function () { slot.focus(); });
       }).catch(function () {
         if (slot) { slot.remove(); slot = null; }
         button.style.display = ''; button.disabled = false;
-        fail(linking ? 'โหลดปุ่ม Google ไม่สำเร็จ กรุณาลองใหม่ / Could not load the Google button. Please try again.'
-          : 'โหลดปุ่ม Google ไม่สำเร็จ ลองใหม่หรือใช้อีเมลและรหัสผ่าน / Could not load the Google button. Try again or use email and password.');
+        fail(linking ? pick('โหลดปุ่ม Google ไม่สำเร็จ กรุณาลองใหม่', 'Could not load the Google button. Please try again.')
+          : pick('โหลดปุ่ม Google ไม่สำเร็จ ลองใหม่หรือใช้อีเมลและรหัสผ่าน', 'Could not load the Google button. Try again or use email and password.'));
       });
     }
 

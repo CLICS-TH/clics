@@ -55,8 +55,8 @@ const b = await chromium.launch();
   const visible = await pg.locator('section.guide-section:visible').count();
   ok('only one language visible at a time', visible === 9, `${visible} visible`);
   const navText = await pg.locator('#navLinks').innerText();
-  ok('signed-out nav offers Sign in (no Logout)', /Sign in/.test(navText) && !/Logout/.test(navText),
-    navText.replace(/\n/g, ' '));
+  ok('signed-out nav offers sign-in, in Thai only (no sign-out)',
+    /เข้าสู่ระบบ/.test(navText) && !/Sign in|ออกจากระบบ/.test(navText), navText.replace(/\n/g, ' '));
   // toggle
   await pg.locator('.lang-switch [data-set-lang="en"]').click();
   await pg.waitForTimeout(150);
@@ -64,10 +64,12 @@ const b = await chromium.launch();
   const thHidden = await pg.locator('section.guide-section[data-lang="th"]:visible').count();
   ok('toggle switches to English', enVisible === 9 && thHidden === 0, `en ${enVisible} / th still ${thHidden}`);
   ok('html lang follows the toggle', await pg.evaluate(() => document.documentElement.lang) === 'en');
+  const navEn = await pg.locator('#navLinks').innerText();
+  ok('the nav follows the toggle', /Sign in/.test(navEn) && !/[\u0E00-\u0E7F]/.test(navEn), navEn.replace(/\n/g, ' '));
   // persistence
   await pg.reload({ waitUntil: 'networkidle' });
   ok('choice persists across reload',
-    await pg.evaluate(() => document.documentElement.getAttribute('data-manual-lang')) === 'en');
+    await pg.evaluate(() => document.documentElement.lang) === 'en');
   // Images are loading="lazy", so a below-the-fold one is legitimately unloaded until scrolled to.
   // Scroll the page first, otherwise this reports every figure as broken.
   // Only VISIBLE images are asserted on. The hidden language copy sits in a display:none block, and

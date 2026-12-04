@@ -64,8 +64,10 @@ rimpl → Claude via the Anthropic SDK.
   The per-page `<head>` (no-FOUC theme snippet + font links) is **intentionally duplicated** across the
   HTML files — without a build there's no way to share it, and the boot snippet must be inline to run
   before first paint. Shared modules: `public/js/icons.js` (inline-SVG line icons via `icon(name,size)`),
-  `public/js/ui.js` (`toast()` / `confirmModal()`), `public/js/labels.js` (`cssVar`, bilingual labels).
-  Use the `.bi` / `.bi-en` classes for bilingual labels (Thai primary, English dimmed).
+  `public/js/ui.js` (`toast()` / `confirmModal()`), `public/js/labels.js` (`cssVar`, shared status labels),
+  `public/js/lang.js` (`window.clicsLang`, the language module). Every page but Booth shows one language at a
+  time, Thai by default (DESIGN.md "Single-language display"): write each line of copy as a pair,
+  `<span data-lang="th">…</span><span data-lang="en">…</span>`, or `clicsLang.pair(th, en)` in a script.
 - **audit-dashboard** — Next.js 16 App Router + React 19 + Tailwind **v4** (`@theme` block in
   `app/globals.css`, config-less) + shadcn-on-Base-UI. Design tokens (`--coral-active`, `--chart-*`) are
   CSS vars in `globals.css`; **recharts needs hex constants** (CSS `var()` doesn't resolve in SVG
@@ -82,8 +84,14 @@ rimpl → Claude via the Anthropic SDK.
   `GET,POST,PUT,PATCH,DELETE,OPTIONS`) — a missing method blocks the browser preflight, and **curl will
   not catch it** (curl skips preflight). Add a `supertest` test under `backend/tests/`.
 - **A physician-ui page** — copy the `<head>` boot snippet from an existing page, include the JS modules
-  you need (`config.js`, `api.js`, and `icons.js`/`ui.js` for icons/dialogs), and use `.bi`/`.bi-en`
-  for bilingual text. No build — just add the `.html` under `public/` and the `.js` under `public/js/`.
+  you need (`config.js`, `api.js`, and `icons.js`/`ui.js` for icons/dialogs), and load `js/lang.js`
+  synchronously in `<head>`. Write every label as a `data-lang` pair (in a script, `clicsLang.pair(th, en)`;
+  `clicsLang.pick(th, en)` only for a toast or `confirm()`), give an attribute both values
+  (`data-label-th/-en`, `data-placeholder-th/-en`, `data-alt-th/-en`, `data-title-th/-en`), and mark stored
+  data `data-content`. A line of protected text carries `data-protected="<line id>"` and must be named in
+  `physician-ui/protected-text.json` (`node scripts/conventions/protected-text.mjs --check`). Then run
+  `node scripts/conventions/run.mjs --only portal-language/one-language`. No build — just add the `.html`
+  under `public/` and the `.js` under `public/js/`.
 - **An audit-dashboard page/component** — add an App Router page under `app/`, put its wording in `lib/i18n/messages/`, reuse `BiLabel`,
   `Overlays`, `Markdown`, and the design tokens; the page consumes the backend via `lib/api.ts`.
 - **A DB migration** — write `db/migration-*.sql`, then apply it in the **Supabase SQL editor**. The

@@ -1,13 +1,14 @@
 <!DOCTYPE html>
-<html lang="th">
+<html lang="th" data-title-th="CLICS — ยืนยันตัวตน" data-title-en="CLICS — Identity verification">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <!-- Browser chrome follows the OS; js/boot.js and the snippet below pin both to the chosen theme when the reader overrides it. -->
   <meta name="theme-color" content="#faf9f5" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#181715" media="(prefers-color-scheme: dark)" />
-  <title>CLICS — ยืนยันตัวตน / Identity verification</title>
+  <title>CLICS — ยืนยันตัวตน</title>
   <script>(function(){var d=document.documentElement,p,dk;try{p=localStorage.getItem('clics_theme')}catch(e){}if(p!=='light'&&p!=='dark')p='system';d.setAttribute('data-theme-pref',p);try{dk=p==='dark'||(p==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);if(dk)d.setAttribute('data-theme','dark');if(p!=='system'){var m=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<m.length;i++)m[i].setAttribute('content',dk?'#181715':'#faf9f5');}var v=localStorage.getItem('clics_view');if(v==='mobile'||v==='desktop')d.setAttribute('data-view',v);if(v==='mobile'||(v!=='desktop'&&matchMedia('(max-width:767px)').matches))d.setAttribute('data-mobile','');if(!d.hasAttribute('data-public')&&!localStorage.getItem('clics_token'))location.replace('/login');}catch(e){}})();</script>
+  <script src="/js/lang.js"></script>
   <link rel="stylesheet" href="/css/fonts.css" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/css/main.css" />
@@ -19,26 +20,26 @@
   <main id="main" tabindex="-1">
   <div class="container" style="max-width:560px">
     <header class="page-intro">
-      <p class="eyebrow">ยืนยันตัวตน · Identity</p>
-      <h1>ยืนยันตัวตนวิชาชีพ <span style="font-family:var(--font-body)">/ Verify your identity</span></h1>
-      <p class="sub">ตามโปรโตคอลการวิจัย ต้องยืนยันตัวตนก่อนเริ่ม Learning Episode แรก โดยใช้เลขประจำตัวประชาชนร่วมกับเลขที่ใบอนุญาตประกอบวิชาชีพเวชกรรม / The research protocol requires identity verification before your first learning episode, using your national ID together with your medical licence number.</p>
+      <p class="eyebrow"><span data-lang="th">ยืนยันตัวตน</span><span data-lang="en">Identity</span></p>
+      <h1><span data-lang="th">ยืนยันตัวตนวิชาชีพ</span><span data-lang="en">Verify your identity</span></h1>
+      <p class="sub"><span data-lang="th">ตามโปรโตคอลการวิจัย ต้องยืนยันตัวตนก่อนเริ่ม Learning Episode แรก โดยใช้เลขประจำตัวประชาชนร่วมกับเลขที่ใบอนุญาตประกอบวิชาชีพเวชกรรม</span><span data-lang="en">The research protocol requires identity verification before your first PLE, using your national ID together with your medical licence number.</span></p>
     </header>
 
     <div class="card" id="statusCard" style="display:none"></div>
 
     <div class="card" id="formCard">
       <form id="idForm" novalidate>
-        <label for="national_id">เลขประจำตัวประชาชน<span class="bi-en">National ID (13 digits)</span></label>
+        <label for="national_id"><span data-lang="th">เลขประจำตัวประชาชน</span><span data-lang="en">National ID (13 digits)</span></label>
         <input type="text" id="national_id" inputmode="numeric" autocomplete="off" maxlength="20"
                placeholder="1-2345-67890-12-3" required />
 
-        <label for="license_number">เลขที่ใบอนุญาตประกอบวิชาชีพเวชกรรม<span class="bi-en">Medical licence number</span></label>
-        <input type="text" id="license_number" autocomplete="off" maxlength="40" placeholder="ว.12345" required />
+        <label for="license_number"><span data-lang="th">เลขที่ใบอนุญาตประกอบวิชาชีพเวชกรรม</span><span data-lang="en">Medical licence number</span></label>
+        <input type="text" id="license_number" autocomplete="off" maxlength="40" placeholder="ว.12345" data-placeholder-th="ว.12345" data-placeholder-en="12345" required />
 
-        <p id="formMsg" class="error-msg" style="display:none"></p>
-        <button type="submit" class="btn btn-primary" id="saveBtn" style="margin-top:.5rem">ส่งเพื่อตรวจสอบ<span class="bi-en">Submit for review</span></button>
+        <p id="formMsg" class="error-msg" role="alert" style="display:none"></p>
+        <button type="submit" class="btn btn-primary" id="saveBtn" style="margin-top:.5rem"><span data-lang="th">ส่งเพื่อตรวจสอบ</span><span data-lang="en">Submit for review</span></button>
       </form>
-      <p class="note" style="margin-top:1rem">🔒 เลขประจำตัวประชาชนถูกเข้ารหัสและเก็บแยกจากข้อมูลวิจัย ไม่ถูกส่งไปยัง AI และไม่แสดงกลับมาอีก / Your national ID is encrypted, stored separately from the research data, never sent to AI, and never shown again.</p>
+      <p class="note" style="margin-top:1rem">🔒 <span data-lang="th">เลขประจำตัวประชาชนถูกเข้ารหัสและเก็บแยกจากข้อมูลวิจัย ไม่ถูกส่งไปยัง AI และไม่แสดงกลับมาอีก</span><span data-lang="en">Your national ID is encrypted, stored separately from the research data, never sent to AI, and never shown again.</span></p>
     </div>
   </div>
   </main>
@@ -56,6 +57,11 @@
     const $ = (id) => document.getElementById(id);
     const msg = $('formMsg');
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    const L = clicsLang.pair;
+    // The form's one error line, always a pair. What the server said is never shown as it came: js/api.js
+    // (serverCopy) holds the line for each known answer, and anything else reads as this page's own line.
+    function showMsg(th, en) { msg.removeAttribute('data-content'); msg.innerHTML = L(th, en); msg.style.display = ''; }
+    function showRefusal(res, th, en) { window.serverCopy.into(msg, res, { th, en }, { own: { invalid_input: { th: 'กรุณากรอกเลขประจำตัวประชาชนและเลขที่ใบอนุญาต', en: 'Enter your national ID number and your licence number.' } } }); msg.style.display = ''; }
 
     // Identity verification is physician-only; the backend enforces it too.
     api.me().then(r => { const role = r && r.user && r.user.role; if (role && role !== 'physician') location.replace('/dashboard'); }).catch(() => {});
@@ -73,7 +79,7 @@
 
     const STATUS_VIEW = {
       pending: { cls: 'is-review', icon: 'hourglass',
-        th: 'ส่งแล้ว รอผู้ดูแลตรวจสอบ', en: 'Submitted — awaiting review by an administrator.' },
+        th: 'ส่งแล้ว รอผู้ดูแลตรวจสอบ', en: 'Submitted. An administrator will review it.' },
       verified: { cls: 'is-pass', icon: 'checkCircle',
         th: 'ยืนยันตัวตนเรียบร้อยแล้ว', en: 'Your identity has been verified.' },
       rejected: { cls: 'is-fail', icon: 'xCircle',
@@ -88,9 +94,9 @@
       if (!v) return;
       $('statusCard').style.display = '';
       $('statusCard').innerHTML =
-        `<div class="status-band ${v.cls}" style="margin-bottom:12px">${icon(v.icon, 24)}<span>${v.th}<span class="bi-en">${v.en}</span></span></div>` +
-        (s.reject_reason ? `<p style="margin:.5rem 0 0">เหตุผล / Reason: ${esc(s.reject_reason)}</p>` : '') +
-        (s.license_number ? `<p class="note" style="margin:.4rem 0 0">ใบอนุญาต / Licence: ${esc(s.license_number)}</p>` : '');
+        `<div class="status-band ${v.cls}" style="margin-bottom:12px">${icon(v.icon, 24)}<span>${L(v.th, v.en)}</span></div>` +
+        (s.reject_reason ? `<p style="margin:.5rem 0 0">${L('เหตุผล', 'Reason')}: <span data-content>${esc(s.reject_reason)}</span></p>` : '') +
+        (s.license_number ? `<p class="note" style="margin:.4rem 0 0">${L('ใบอนุญาต', 'Licence')}: <span data-content>${esc(s.license_number)}</span></p>` : '');
       // A verified physician has nothing left to do here; a rejected one resubmits, so the form stays.
       if (s.status === 'verified' || s.status === 'pending') $('formCard').style.display = 'none';
     }
@@ -102,18 +108,18 @@
       const national_id = $('national_id').value.trim();
       const license_number = $('license_number').value.trim();
       if (!validNationalId(national_id)) {
-        msg.textContent = 'เลขประจำตัวประชาชนไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง / That national ID number is not valid — please check it.';
-        msg.style.display = ''; $('national_id').focus(); return;
+        showMsg('เลขประจำตัวประชาชนไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง', 'That national ID number is not valid. Please check it.');
+        $('national_id').focus(); return;
       }
       if (!license_number) {
-        msg.textContent = 'กรุณากรอกเลขที่ใบอนุญาต / A licence number is required.';
-        msg.style.display = ''; $('license_number').focus(); return;
+        showMsg('กรุณากรอกเลขที่ใบอนุญาต', 'Enter your licence number.');
+        $('license_number').focus(); return;
       }
       $('saveBtn').disabled = true;
       try {
         const res = await api.submitIdentity({ national_id, license_number });
         if (res && res.error) {
-          msg.textContent = res.error; msg.style.display = '';
+          showRefusal(res, 'ส่งไม่สำเร็จ กรุณาลองใหม่', 'Could not submit. Please try again.');
           return;
         }
         // Clear the field the moment it has been accepted — there is no reason for a national ID to
@@ -121,8 +127,7 @@
         $('national_id').value = '';
         await render();
       } catch {
-        msg.textContent = 'ส่งไม่สำเร็จ กรุณาลองใหม่ / Could not submit. Please try again.';
-        msg.style.display = '';
+        showMsg('ส่งไม่สำเร็จ กรุณาลองใหม่', 'Could not submit. Please try again.');
       } finally { $('saveBtn').disabled = false; }
     });
   </script>

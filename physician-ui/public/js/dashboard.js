@@ -12,10 +12,21 @@ const errEl = document.getElementById('startError');
 const pilotBlock = document.getElementById('pilotBlock');
 
 const { bi, REFUSAL_COPY, readRefusal } = window.portalCopy;   // js/portal-copy.js
-document.getElementById('greeting').textContent = `สวัสดี, ${user.full_name_th || user.full_name_en}`;
+const lang = window.clicsLang;                                   // js/lang.js
+
+// The greeting: the page's word, then the name as the account holds it.
+const greeting = document.getElementById('greeting');
+greeting.innerHTML = bi('สวัสดี, ', 'Hello, ');
+const greetingName = document.createElement('span');
+greetingName.setAttribute('data-content', '');
+greetingName.textContent = user.full_name_th || user.full_name_en || '';
+greeting.append(greetingName);
 
 // ---- Informed consent (human-subjects study): no PLE can be created until it is saved ----
-// The wording below is the approved text. Its sizes live in css/shell.css (.consent-card).
+// The wording below is the approved text, each line marked with its id in physician-ui/protected-text.json
+// (the list `portal-language/protected-text` reads the dialog against). Its sizes live in css/shell.css
+// (.consent-card).
+const consentLine = (id, th, en) => `<span data-lang="th" data-protected="consent/${id}">${th}</span><span data-lang="en" data-protected="consent/${id}">${en}</span>`;
 let consentOverlay = null;
 function openConsent() {
   if (consentOverlay) return;
@@ -24,21 +35,21 @@ function openConsent() {
   ov.className = 'modal-overlay';
   ov.innerHTML = `
     <div class="modal-card consent-card" role="dialog" aria-modal="true" aria-labelledby="consentTitle">
-      <p class="eyebrow">ยินดีต้อนรับสู่โครงการนำร่อง · Welcome</p>
-      <h2 id="consentTitle">ก่อนเริ่ม มีสามเรื่องที่อยากให้มั่นใจ<span class="bi-en">Three things, before you begin</span></h2>
+      <p class="eyebrow">${consentLine('eyebrow', 'ยินดีต้อนรับสู่โครงการนำร่อง', 'Welcome')}</p>
+      <h2 id="consentTitle">${consentLine('title', 'ก่อนเริ่ม มีสามเรื่องที่อยากให้มั่นใจ', 'Three things, before you begin')}</h2>
       <div class="consent-points">
-        <div class="consent-point">${icon('shield', 22)}<div><b>ใช้เฉพาะเคสที่ไม่ระบุตัวตน<span class="bi-en">Use de-identified cases only</span></b><p>ไม่ต้องใส่ชื่อหรือรหัสผู้ป่วย — ระบบเก็บเฉพาะการให้เหตุผลของคุณ / No patient names or IDs — we keep only your reasoning.</p></div></div>
-        <div class="consent-point">${icon('hourglass', 22)}<div><b>คะแนนระยะนี้เป็นการทดลอง<span class="bi-en">Scores are provisional for now</span></b><p>ยังไม่นับเป็นหน่วยกิต CME — ระยะนี้คือการปรับเทียบเครื่องมือ / Not yet CME credit — this phase calibrates the instrument.</p></div></div>
-        <div class="consent-point">${icon('checkCircle', 22)}<div><b>บันทึกและตรวจโดย AI และผู้ตรวจประเมิน<span class="bi-en">Recorded & reviewed by AI + auditors</span></b><p>เพื่อตรวจสอบความเที่ยงตรงและเป็นธรรมของการให้คะแนน / To validate that scoring is accurate and fair.</p></div></div>
+        <div class="consent-point">${icon('shield', 22)}<div><b>${consentLine('point-1-head', 'ใช้เฉพาะเคสที่ไม่ระบุตัวตน', 'Use de-identified cases only')}</b><p>${consentLine('point-1-body', 'ไม่ต้องใส่ชื่อหรือรหัสผู้ป่วย — ระบบเก็บเฉพาะการให้เหตุผลของคุณ', 'No patient names or IDs — we keep only your reasoning.')}</p></div></div>
+        <div class="consent-point">${icon('hourglass', 22)}<div><b>${consentLine('point-2-head', 'คะแนนระยะนี้เป็นการทดลอง', 'Scores are provisional for now')}</b><p>${consentLine('point-2-body', 'ยังไม่นับเป็นหน่วยกิต CME — ระยะนี้คือการปรับเทียบเครื่องมือ', 'Not yet CME credit — this phase calibrates the instrument.')}</p></div></div>
+        <div class="consent-point">${icon('checkCircle', 22)}<div><b>${consentLine('point-3-head', 'บันทึกและตรวจโดย AI และผู้ตรวจประเมิน', 'Recorded &amp; reviewed by AI + auditors')}</b><p>${consentLine('point-3-body', 'เพื่อตรวจสอบความเที่ยงตรงและเป็นธรรมของการให้คะแนน', 'To validate that scoring is accurate and fair.')}</p></div></div>
       </div>
       <div id="consentChecks" class="consent-checks">
-        <label class="consent-chk"><input type="checkbox" data-k="voluntary"> เข้าร่วมโดยสมัครใจ ถอนตัวได้ทุกเมื่อ / I take part voluntarily and may withdraw anytime.</label>
-        <label class="consent-chk"><input type="checkbox" data-k="no_patient_data"> จะไม่กรอกข้อมูลที่ระบุตัวผู้ป่วย / I will not enter patient-identifiable data.</label>
-        <label class="consent-chk"><input type="checkbox" data-k="research_only"> เข้าใจว่าคะแนนเป็นข้อมูลวิจัย ไม่ใช้ตัดสินใบอนุญาต / Scores are research data, not used for licensure.</label>
-        <label class="consent-chk"><input type="checkbox" data-k="ai_expert_review"> ยินยอมให้ AI และผู้เชี่ยวชาญประเมินแบบไม่ระบุตัวตน / I consent to de-identified AI + expert evaluation.</label>
+        <label class="consent-chk"><input type="checkbox" data-k="voluntary">${consentLine('check-voluntary', 'เข้าร่วมโดยสมัครใจ ถอนตัวได้ทุกเมื่อ', 'I take part voluntarily and may withdraw anytime.')}</label>
+        <label class="consent-chk"><input type="checkbox" data-k="no_patient_data">${consentLine('check-no_patient_data', 'จะไม่กรอกข้อมูลที่ระบุตัวผู้ป่วย', 'I will not enter patient-identifiable data.')}</label>
+        <label class="consent-chk"><input type="checkbox" data-k="research_only">${consentLine('check-research_only', 'เข้าใจว่าคะแนนเป็นข้อมูลวิจัย ไม่ใช้ตัดสินใบอนุญาต', 'Scores are research data, not used for licensure.')}</label>
+        <label class="consent-chk"><input type="checkbox" data-k="ai_expert_review">${consentLine('check-ai_expert_review', 'ยินยอมให้ AI และผู้เชี่ยวชาญประเมินแบบไม่ระบุตัวตน', 'I consent to de-identified AI + expert evaluation.')}</label>
       </div>
       <p id="consentErr" class="error-msg" style="display:none;"></p>
-      <button id="consentBtn" class="btn btn-primary" disabled>ยอมรับและเริ่มใช้งาน<span class="bi-en">I consent — let's begin</span></button>
+      <button id="consentBtn" class="btn btn-primary" disabled>${consentLine('button', 'ยอมรับและเริ่มใช้งาน', "I consent — let's begin")}</button>
     </div>`;
   document.body.appendChild(ov);
   const btn = ov.querySelector('#consentBtn');
@@ -62,7 +73,7 @@ function openConsent() {
   };
   btn.addEventListener('click', async () => {
     if (!allChecked()) return;
-    btn.disabled = true; btn.textContent = 'กำลังบันทึก… / Saving…';
+    btn.disabled = true; btn.innerHTML = bi('กำลังบันทึก…', 'Saving…');
     const checkboxes = Object.fromEntries(checks.map(c => [c.dataset.k, c.checked]));
     const r = await api.consent({ context: 'physician', version: 'physician-v1', checkboxes });
     if (r?.ok) {
@@ -71,8 +82,9 @@ function openConsent() {
       showError(null);
       ov.close();
     } else {
+      // A pair: the line js/api.js holds for the answer, else this page's own.
       const e = ov.querySelector('#consentErr');
-      e.textContent = (typeof r?.error === 'string' && r.error) || 'บันทึกไม่สำเร็จ ลองใหม่ / Could not save — please try again.';
+      window.serverCopy.into(e, r, { th: 'บันทึกไม่สำเร็จ ลองใหม่', en: 'Could not save. Please try again.' });
       e.style.display = 'block';
       btn.disabled = false; btn.innerHTML = consentLabel;
     }
@@ -101,10 +113,11 @@ function syncCount() {
 }
 box.addEventListener('input', () => { autoGrow(); syncCount(); });
 
-// Sentence frames: a click fills the box and puts the caret on the first blank. It never sends.
+// Sentence frames: a click fills the box with the frame in the language shown and puts the caret on the first
+// blank. It never sends.
 document.querySelectorAll('.start-chip').forEach((chip) => {
   chip.addEventListener('click', () => {
-    box.value = chip.textContent;
+    box.value = chip.querySelector(`[data-lang="${lang.get()}"]`).textContent;
     autoGrow(); syncCount(); showError(null);
     box.focus();
     const blank = box.value.indexOf(BLANK);
@@ -113,8 +126,9 @@ document.querySelectorAll('.start-chip').forEach((chip) => {
 });
 
 // ---- Refusals: one entry per code POST /ples can answer with (backend routes/ples.js, middleware/auth.js).
-// The server's sentences are English and written for an API client, so each code has its own bilingual line
-// here, and the ones a physician can act on carry the way to act. The codes the chat page can also get share
+// The server's sentences are written for an API client and are never shown: each code has its own line here, in
+// both languages, and the ones a physician can act on carry the way to act. Any other answer reads as
+// serverCopy's line (js/api.js). The codes the chat page can also get share
 // their wording with it (REFUSAL_COPY, js/portal-copy.js); what follows is what each means on this page.
 const REFUSALS = {
   consent_required: {
@@ -126,7 +140,7 @@ const REFUSALS = {
     href: '/identity', cta: bi('ตรวจสอบสถานะการยืนยันตัวตน', 'Check your verification status'),
   },
   identity_check_unavailable: {
-    message: bi('ตรวจสอบตัวตนไม่สำเร็จชั่วคราว กรุณาลองใหม่อีกครั้ง', 'Could not verify your identity right now. Please try again.'),
+    message: bi('ขณะนี้ตรวจสอบตัวตนไม่ได้ กรุณาลองใหม่อีกครั้ง', 'We could not check your identity just now. Please try again.'),
   },
   budget_exceeded: {
     message: bi(REFUSAL_COPY.budget_exceeded.th, REFUSAL_COPY.budget_exceeded.en),
@@ -137,34 +151,27 @@ const REFUSALS = {
     href: '/lpdp', cta: bi('ดูความก้าวหน้าของคุณ', 'See your progress'),
   },
   pending: {
-    message: bi(REFUSAL_COPY.pending.th, REFUSAL_COPY.pending.en + '.'),
+    message: bi(REFUSAL_COPY.pending.th, REFUSAL_COPY.pending.en),
   },
   deactivated: {
     message: bi(REFUSAL_COPY.deactivated.th, REFUSAL_COPY.deactivated.en),
   },
 };
-const GENERIC = bi('เริ่มบทเรียนไม่สำเร็จ กรุณาลองใหม่', 'Could not start the episode. Please try again.');
+const GENERIC = { th: 'เริ่มบทเรียนไม่สำเร็จ กรุณาลองใหม่', en: 'Could not start the episode. Please try again.' };
+const NOT_ACCEPTED = { th: 'ข้อมูลที่ส่งไม่ผ่านการตรวจสอบ', en: 'The request was not accepted.' };
 
 function showError(html) {
-  errEl.innerHTML = html || '';   // static copy from this file only; a server string goes in through showServerError
+  errEl.innerHTML = html || '';   // static copy only: this file's, or a line of js/api.js's table
 }
-function showServerError(prefixHtml, text) {
-  showError(prefixHtml);
-  errEl.append(' ', text);
-}
-// The code's own line; else the server's sentence; else a validation object's fields as text; else the generic line.
+// The code's own line; else serverCopy's line for the answer; else, for a validation object or a sentence
+// with no line, this page's.
 function refuse(res) {
-  const { entry, sentence, fields } = readRefusal(REFUSALS, res);
+  const { entry } = readRefusal(REFUSALS, res);
   if (entry) {
     showError(entry.message + (entry.href ? ` <a href="${entry.href}">${entry.cta} →</a>` : ''));
     if (entry.action) entry.action();
-  } else if (sentence) {
-    showError('');
-    errEl.textContent = sentence;
-  } else if (fields) {
-    showServerError(bi('ข้อมูลที่ส่งไม่ผ่านการตรวจสอบ', 'The request was not accepted:'), fields);
   } else {
-    showError(GENERIC);
+    window.serverCopy.into(errEl, res, GENERIC, { validation: NOT_ACCEPTED });
   }
 }
 
@@ -203,6 +210,12 @@ document.getElementById('startForm').addEventListener('submit', (e) => { e.preve
 box.addEventListener('keydown', (e) => { if (enterSends(e)) { e.preventDefault(); start(); } });
 
 api.pilotMode().then((pm) => { if (pm && pm.pilot_test_mode) pilotBlock.hidden = false; }).catch(() => {});
+// An <option> holds text only, so it cannot carry a pair: its text is written from its two data attributes.
+function labelPilotOptions() {
+  for (const o of document.querySelectorAll('#pilotMode option')) o.textContent = o.getAttribute('data-text-' + lang.get());
+}
+labelPilotOptions();
+window.addEventListener('clics:langchange', labelPilotOptions);
 
 // CREC082 ICF §3 step 4: one brief questionnaire at the end of participation. A named SECONDARY
 // OUTCOME in the SAP, so an unanswered one is a missing result — but it is also entirely voluntary,
@@ -219,10 +232,10 @@ api.pilotMode().then((pm) => { if (pm && pm.pilot_test_mode) pilotBlock.hidden =
   document.getElementById('acceptabilityPrompt').innerHTML =
     `<div class="card">
        <div style="min-width:0">
-         <p style="font-weight:600">${done ? bi('ท่านทำครบแล้ว — ขอความเห็นสักเล็กน้อย', "You've completed the study — a few questions before you go") : bi('ขอความเห็นเกี่ยวกับระบบ', 'Tell us how the system is working for you')}</p>
+         <p style="font-weight:600">${done ? bi('ท่านทำครบแล้ว — ขอความเห็นสักเล็กน้อย', "You've completed the study. A few questions before you go") : bi('ขอความเห็นเกี่ยวกับระบบ', 'Tell us how the system is working for you')}</p>
          <p class="sub" style="margin-top:.25rem">${bi('แบบสอบถามสั้น ๆ ครั้งเดียว ประมาณ 10 นาที · ตอบหรือไม่ตอบก็ได้', 'One short questionnaire, about 10 minutes. Entirely voluntary.')}</p>
        </div>
-       <a href="/acceptability" class="btn ${done ? 'btn-primary' : 'btn-ghost'}">${bi('ตอบแบบสอบถาม', 'Answer')}</a>
+       <a href="/acceptability" class="btn ${done ? 'btn-primary' : 'btn-ghost'}">${bi('ตอบแบบสอบถาม', 'Start the questionnaire')}</a>
      </div>`;
 })();
 

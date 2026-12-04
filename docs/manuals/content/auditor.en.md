@@ -28,7 +28,7 @@ The target for agreement (ICC) between AI and expert auditors is ≥ 0.75 — an
 
 ### Signing in
 
-1. Open the physician portal — it is the **single front door** for every role. Enter [[Email]] and [[Password]], then press [[Login]]
+1. Open the physician portal — it is the **single front door** for every role. Enter [[Email]] and [[Password]], then press [[Sign in]]
 2. You are taken to the auditor dashboard automatically, where you will see your home page and a summary of your work
 3. Press [[~ Queue]] in the sidebar on the left to see the episodes assigned to you (on a phone, press the menu button at the top left first and the sidebar slides out). The account menu at the bottom left holds the theme switch, the [[~ Language: English]] row and [[~ Sign out]]. The dashboard shows one language at a time: press the language row to switch to Thai. The labels this manual quotes are the English ones you see on screen
 

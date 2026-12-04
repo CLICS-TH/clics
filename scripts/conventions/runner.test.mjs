@@ -11,7 +11,7 @@ import { EventEmitter } from 'node:events';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { CHECKLIST, CHECKS_DIR, parseChecklist, loadRegistry, validate } from './lib/checklist.mjs';
+import { CHECKLIST, CHECKS_DIR, PENDING, parseChecklist, loadRegistry, validate } from './lib/checklist.mjs';
 import { assertTextFloor, assertTouchTarget } from './lib/floors.mjs';
 
 const RUN = fileURLToPath(new URL('./run.mjs', import.meta.url));
@@ -51,13 +51,14 @@ test('a check with no row fails the run', async () => {
   assert.match(r.stdout, /check portal-chat\/no-stop has no checklist row/);
 });
 
+// No row of the committed checklist is pending now, so these two make their own example from an active row.
 test('a pending row that names no ticket fails the run', async () => {
-  const line = original.split('\n').find((l) => l.includes('`portal-language/one-language`'));
-  const broken = original.replace(line, line.replace(/pending #\d+/, 'pending'));
+  const line = original.split('\n').find((l) => l.includes('`portal-chat/no-stop`'));
+  const broken = original.replace(line, line.replace('| active |', '| pending |'));
   assert.notEqual(broken, original);
   const r = await runOn(broken);
   assert.equal(r.code, 1);
-  assert.match(r.stdout, /portal-language\/one-language\): pending row names no ticket/);
+  assert.match(r.stdout, /portal-chat\/no-stop\): pending row names no ticket/);
 });
 
 test('a row whose state disagrees with its check fails the run', () => {
@@ -66,8 +67,7 @@ test('a row whose state disagrees with its check fails the run', () => {
 });
 
 test('an active row whose check is still PENDING fails the run', () => {
-  const rows = parseChecklist(original).map((r) => (r.check === 'portal-language/switch-in-profile' ? { ...r, state: 'active' } : r));
-  assert.match(validate(rows, registry).join('\n'), /switch-in-profile\): row is active but its check is PENDING/);
+  assert.match(validate(parseChecklist(original), { ...registry, 'portal-chat/no-stop': PENDING }).join('\n'), /no-stop\): row is active but its check is PENDING/);
 });
 
 test('a row with a stray "|" in a cell fails to parse', () => {
@@ -366,6 +366,63 @@ test('#559: a dashboard route handler that fails for another reason still ends t
   assert.notEqual(r.code, 0, r.stdout);
   assert.match(r.stdout, /route\.fetch: .*(socket hang up|ECONNRESET)/, r.stdout);
   assert.doesNotMatch(r.stdout, /PASS dashboard-shell\/sidebar/, r.stdout);
+});
+
+// ---- #550: a Portal row that fails in English leaves what its page was doing ----
+// `portal-language/portal-rows-in-english` once timed out on a wait and left nothing that said why. The real
+// runner runs that row here on a copy of the check files in which every Portal row passes at once but one, which
+// logs a console error, sends a request the stub never answers and one that is refused, then waits for an
+// element the page lacks. The row must fail AND leave the capture: the page's address, the console error, the
+// failed and the unanswered request, and a screenshot, under the run's output folder (CONVENTIONS_OUT).
+test('#550: a Portal row that fails in English saves the page URL, console errors, failed and pending requests and a screenshot', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'conventions-capture-checks-'));
+  const out = await mkdtemp(join(tmpdir(), 'conventions-capture-out-'));
+  const lib = new URL('./lib/', import.meta.url).href;
+  const fixtures = new URL('./fixtures/', import.meta.url).href;
+  for (const f of (await readdir(CHECKS_DIR)).filter((n) => n.endsWith('.mjs'))) {
+    await writeFile(join(dir, f), (await readFile(join(CHECKS_DIR, f), 'utf8')).replaceAll("'../lib/", `'${lib}`).replaceAll("'../fixtures/", `'${fixtures}`));
+  }
+  const probe = `async ({ portal }) => {
+    portal.setApi((req, res, path) => { if (path === '/held') return; res.writeHead(200, { 'content-type': 'application/json' }); res.end('{}'); });
+    const page = await portal.open('/login', { signedIn: false });
+    await page.evaluate(() => { console.error('capture-selftest: zebra on the console'); fetch('/api/held').catch(() => {}); fetch('https://refused.invalid/capture-selftest').catch(() => {}); });
+    await page.locator('#capture-selftest-absent').waitFor({ timeout: 1500 });
+  }`;
+  for (const [i, f] of ['portal-shell.mjs', 'start-screen.mjs', 'portal-chat.mjs'].entries()) {
+    const src = await readFile(join(dir, f), 'utf8');
+    const quiet = src.replace('export default {', 'const fileChecks = {') + `
+const passAtOnce = Object.fromEntries(Object.keys(fileChecks).map((id) => [id, async () => {}]));
+export default { ...passAtOnce${i === 0 ? `, [Object.keys(fileChecks)[0]]: ${probe}` : ''} };
+`;
+    assert.notEqual(quiet, src);
+    await writeFile(join(dir, f), quiet);
+  }
+  let r;
+  try {
+    const { stdout } = await promisify(execFile)(process.execPath, [RUN, '--checks', dir, '--only', 'portal-language/portal-rows-in-english'], { env: { ...process.env, CONVENTIONS_OUT: out }, timeout: 120000 });
+    r = { code: 0, stdout };
+  } catch (e) {
+    r = { code: e.code, stdout: `${e.stdout}${e.stderr}` };
+  }
+  assert.equal(r.code, 1, r.stdout);
+  assert.match(r.stdout, /FAIL portal-language\/portal-rows-in-english: 1 of \d+ Portal rows fail in English: portal-shell\//, r.stdout);
+  const saved = (await readdir(out)).filter((f) => f.endsWith('.json'));
+  assert.equal(saved.length, 1, `the failed row left ${saved.length} capture file(s) in ${out}; the run printed:\n${r.stdout}`);
+  const capture = JSON.parse(await readFile(join(out, saved[0]), 'utf8'));
+  assert.match(capture.check, /^english-portal-shell\//);
+  assert.match(capture.error, /capture-selftest-absent|Timeout/);
+  const page = capture.pages.find((p) => /\/login$/.test(p.url));
+  assert.ok(page, `no page at /login in ${JSON.stringify(capture.pages.map((p) => p.url))}`);
+  assert.ok(page.consoleErrors.some((t) => t.includes('capture-selftest: zebra on the console')), JSON.stringify(page.consoleErrors));
+  assert.ok(page.failedRequests.some((t) => t.includes('refused.invalid/capture-selftest')), JSON.stringify(page.failedRequests));
+  assert.ok(page.pendingRequests.some((t) => t.endsWith('/api/held')), JSON.stringify(page.pendingRequests));
+  assert.ok(typeof page.screenshot === 'string' && page.screenshot.endsWith('.png'), String(page.screenshot));
+  assert.ok((await readFile(page.screenshot)).length > 1000, 'the screenshot is empty');
+  // The same is in the run's log, so the cause is readable where the folder is not kept.
+  assert.match(r.stdout, /captured: .*english-portal-shell-.*\.json/, r.stdout);
+  assert.match(r.stdout, /page 1: http:\/\/clics\.localhost:\d+\/login/, r.stdout);
+  assert.match(r.stdout, /console error: capture-selftest: zebra on the console/, r.stdout);
+  assert.match(r.stdout, /pending request: GET .*\/api\/held/, r.stdout);
 });
 
 // ---- #559: the dashboard language scan fails on what it is there to catch ----

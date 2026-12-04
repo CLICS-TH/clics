@@ -1,7 +1,7 @@
 # CLICS user manuals
 
 Two manuals — one for physicians, one for expert auditors — written for clinicians with no technical
-background, in **Thai and English at equal weight**. Each ships **inside its own console** and also
+background, in **Thai and English at equal weight**: two full copies, of which a reader sees one. Each ships **inside its own console** and also
 prints to A4.
 
 | Manual | Where a reader finds it | Handout |
@@ -26,7 +26,7 @@ docs/manuals/content/{physician,auditor}.{th,en}.md      ← edit these
 
 ```bash
 npm run manuals            # rebuild the two in-console targets
-npm run test:manuals       # parser tests + generated-file freshness + label drift + TH/EN parity
+npm run test:manuals       # parser tests + generated-file freshness + label drift + Thai/English parity
 npm run test:manuals-scale # type hierarchy at 11 widths, both consoles  (needs Chromium)
 npm run test:manuals-embed # the manual is reachable and renders in both consoles
 node scripts/manuals/pdf.mjs             # the four A4 handouts (needs Chromium)
@@ -45,8 +45,8 @@ rather than rendering it as nothing.
 | Syntax | Renders as |
 |---|---|
 | `## section-id \| Section title` | A section. **Ids must match across languages, in the same order** — the build fails otherwise, because the language toggle keys on them |
-| `[[จบและส่ง / End]]` | A UI label quoted **verbatim** from the product. The Portal stacks both languages, so the physician manual quotes the pair; the audit-dashboard shows one language at a time, so `auditor.th.md` quotes the Thai label (`[[ส่งคะแนน]]`) and `auditor.en.md` the English one (`[[Submit score]]`) |
-| `[[~ ยกเลิก / Cancel]]` | The same, marked as a *secondary* control |
+| `[[จบและส่ง]]` | A UI label quoted **verbatim** from the product. The Portal shows one language at a time, so `physician.th.md` quotes the Thai label (`[[จบและส่ง]]`) and `physician.en.md` the English one (`[[End and submit]]`). The audit-dashboard does the same, so `auditor.th.md` quotes the Thai label (`[[ส่งคะแนน]]`) and `auditor.en.md` the English one (`[[Submit score]]`) |
+| `[[~ ยกเลิก]]` | The same, marked as a *secondary* control |
 | `::: note` / `::: tip` / `::: warn` … `:::` | A callout. The kind is shown as a word, not only a colour |
 | `> text` | A lead paragraph |
 | `1.` / `-` | A numbered **step sequence** / a plain bullet list — deliberately different things |
@@ -56,9 +56,10 @@ rather than rendering it as nothing.
 ## The two rules that keep it from going stale
 
 **1. Quoted labels are verbatim, and checked.** `scripts/manuals/verify-labels.mjs` greps every
-`[[label]]` — in both languages — against the real front-end source; for the auditor manual, each copy
-against its own side (`th` or `en`) of the dashboard dictionary, `audit-dashboard/lib/i18n/messages/`.
-Rename a button and the manual goes red. This is the check the previous manuals did not have, which is how they ended up two months
+`[[label]]` — in both languages — against the real front-end source; for the physician manual, each copy
+against its own half (Thai or English) of the Portal's copy, so a Thai label that exists only as an English
+half fails, and the reverse; for the auditor manual, each copy against its own side (`th` or `en`) of the
+dashboard dictionary, `audit-dashboard/lib/i18n/messages/`. Rename a button and the manual goes red. This is the check the previous manuals did not have, which is how they ended up two months
 behind the product with no signal at all.
 
 **2. Generated files are checked for freshness.** `build.mjs --check` fails if any target, or any

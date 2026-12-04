@@ -58,7 +58,7 @@ const SUBS = {
  */
 function printPage(name, lang, sections) {
   return `<!DOCTYPE html>
-<html lang="${lang}" data-manual-lang="${lang}">
+<html lang="${lang}">
 <head>
   <meta charset="UTF-8" />
   <title>CLICS — ${esc(TITLES[name][lang])}</title>
@@ -177,7 +177,7 @@ try {
       if (seen.sections !== want.sections) {
         throw new Error(
           `${file}: ${seen.sections} of ${want.sections} sections visible. If 0, check that <html> `
-          + 'carries data-manual-lang — that is what guide.css keys the language switch on.',
+          + 'carries lang — that is what the language rule in css/main.css keys on.',
         );
       }
       if (seen.toc !== want.sections) {

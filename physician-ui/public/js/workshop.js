@@ -1,6 +1,6 @@
 /* The Calibration Workshop page (workshop.html): mounts the scroll engine (js/scrollcraft.js, loaded before this
    file), then adds what the engine does not draw.
-   - The language switch: one language at a time, Thai by default, held for this visit only (nothing is stored).
+   - The language switch is js/lang.js's (the Portal's stored choice): this file lays the chapters out again after it.
    - The calibration figure, the page's peak: as the reader scrolls the pinned chapter, three physicians' scattered
      PIS-7 shapes and the grey band between them close in on one shared shape, and the cohort's four steps light in
      turn. They end close, not identical: calibration narrows the spread, it does not erase it. It reads the engine's
@@ -17,15 +17,9 @@
   var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // ---- language -----------------------------------------------------------------------------------------------
-  var langButtons = document.querySelectorAll('[data-set-lang]');
   var engine = null;
-  function setLang(lang) {
-    root.lang = lang;
-    langButtons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.setLang === lang)); });
-    // The other language sets different line counts, so every chapter's top and height move: measure them again.
-    if (engine) engine.layout();
-  }
-  langButtons.forEach(function (b) { b.addEventListener('click', function () { setLang(b.dataset.setLang); }); });
+  // The other language sets different line counts, so every chapter's top and height move: measure them again.
+  addEventListener('clics:langchange', function () { if (engine) engine.layout(); });
 
   if (window.ScrollCraft) engine = window.ScrollCraft.mount(document.body);
 
@@ -169,7 +163,7 @@
     addEventListener('resize', queue);
     // The engine's flow-ins move the closing button after the last scroll event: read again when they settle.
     document.addEventListener('transitionend', queue);
-    langButtons.forEach(function (b) { b.addEventListener('click', queue); });
+    addEventListener('clics:langchange', queue);
     // A tap on the radar opens another card, which may sit under the dock.
     document.querySelectorAll('.ax').forEach(function (b) { b.addEventListener('click', queue); });
     place();

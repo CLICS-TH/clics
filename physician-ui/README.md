@@ -2,7 +2,7 @@
 
 The patient-facing portal and the **single login point for everyone** (physicians use it directly;
 admins/auditors/superadmins sign in here and are handed to the dashboard via `/login?token=`). Static
-HTML/CSS/JS, **phone-first**, bilingual Thai/English, **no build step**. Served on **Vercel**
+HTML/CSS/JS, **phone-first**, Thai or English one language at a time, **no build step**. Served on **Vercel**
 (`vercel.json`: `outputDirectory: public`, `cleanUrls: true`); locally via `serve` on port **3000**.
 
 ## Run
@@ -27,7 +27,7 @@ server's refusals) · `ple-new.html` (a redirect to `/dashboard`, kept for old l
 ## JS modules (`public/js/`)
 
 - **Shared infra:** `config.js` (runtime URLs), `api.js` (fetch wrapper), `auth.js` (token/role guard),
-  `boot.js` (theme + viewport toggles), `labels.js` (`cssVar` + bilingual label helpers),
+  `boot.js` (theme + viewport toggles), `labels.js` (`cssVar` + shared status labels), `lang.js` (`window.clicsLang`: the interface language),
   `supabase-client.js`. **`icons.js`** (`icon(name, size)` → inline-SVG line icons) and **`ui.js`**
   (`toast()` / `confirmModal()`) are the shared design-system primitives — added in the 2026-06 design
   audit; prefer them over native `alert`/`confirm` and emoji.
@@ -36,7 +36,7 @@ server's refusals) · `ple-new.html` (a redirect to `/dashboard`, kept for old l
   the auditor-role request and sign out).
   A page opts in with the head snippet that sets `html[data-shell]`, the `shell.css` link and one
   `<main id="main">`; no signed-in page has its own `<nav>`.
-- **Shared Portal copy:** `portal-copy.js` (`window.portalCopy`: `bi()`, the refusal lines the start screen
+- **Shared Portal copy:** `portal-copy.js` (`window.portalCopy`: `bi()`, which is `clicsLang.pair()`, the refusal lines the start screen
   and the chat share, `readRefusal()`), loaded after `ui.js` on every signed-in page. Portal only: Booth
   does not load it, and `ui.js` stays free of Portal copy.
 - **Per-page logic:** `dashboard.js`, `ple-chat.js`, `guest-chat.js`, `invite.js`, `reset.js`,
@@ -49,7 +49,20 @@ server's refusals) · `ple-new.html` (a redirect to `/dashboard`, kept for old l
   paint. When you add a page, copy the `<head>` from an existing one.
 - **Design tokens** live in `public/css/main.css` as CSS custom properties (cream canvas, coral
   `--coral-active` for CTAs, etc.). Full system: [../DESIGN.md](../DESIGN.md).
-- **Bilingual labels:** Thai primary, English dimmed — use the `.bi` / `.bi-en` classes.
+- **One language at a time** (every page but Booth; Thai by default, the choice stored under `clics_lang`,
+  which the audit-dashboard also reads). `js/lang.js` loads synchronously in `<head>` and sets `<html lang>`;
+  one rule in `css/main.css` hides the other language. To add a label:
+  - in markup, write the pair `<span data-lang="th">…</span><span data-lang="en">…</span>`;
+  - in a script, `clicsLang.pair(th, en)` (HTML, for static copy only); `clicsLang.pick(th, en)` only for text
+    that cannot be a pair and is set again each time (a toast, `confirm()`);
+  - for an attribute, give both values and `lang.js` writes the current one: `data-label-th/-en` (aria-label),
+    `data-placeholder-th/-en`, `data-alt-th/-en`, `data-title-th/-en` (on `<html>`: the tab title);
+  - stored data (a PLE title, a message, a name) is shown as stored inside `data-content`, never translated;
+  - a line of protected text (consent, Privacy, acceptability survey, reflection questions) carries
+    `data-protected="<line id>"` on each language's span, and `physician-ui/protected-text.json` must name that
+    id. The file is generated: `node scripts/conventions/protected-text.mjs --check` compares it with master's
+    wording. No new English is written for a protected line.
+  `node scripts/conventions/run.mjs --only portal-language/one-language` scans every page in both languages.
 - **Auth:** the stored `clics_token` *is* the Supabase session token — never call `auth.signOut()` after
   storing it.
 

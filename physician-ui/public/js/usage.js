@@ -1,8 +1,16 @@
 // Shared AI-usage meter (pilot budget). Renders the physician's AI allowance as a %-only bar —
 // raw $ and token counts are operator metrics that read as "spending" to a physician practising
 // reasoning, so we show only how much of the allowance is used. Used by the sidebar shell's profile
-// menu (compact) and the chat page (mini).
+// menu (compact) and the chat page (mini). One language at a time (js/lang.js): a line is a pair, and a
+// tooltip is written from its two data attributes.
 (function () {
+  function pair(th, en) { return window.clicsLang.pair(th, en); }
+  function tip(host, th, en) {
+    host.setAttribute('data-title-th', th);
+    host.setAttribute('data-title-en', en);
+    host.title = window.clicsLang.pick(th, en);
+  }
+
   async function renderUsageBar(host, opts) {
     if (!host) return;
     opts = opts || {};
@@ -30,10 +38,11 @@
       // Minimal bar showing CURRENT usage — the fill is how much of the allowance is used,
       // climbing green → amber → red. Exact figure shown as text and in the tooltip.
       host.className = 'usage-mini';
-      host.title = over ? 'ใช้โควตา AI ครบแล้ว — ติดต่อผู้ดูแลระบบ / AI allowance used up' : ('ใช้โควตา AI ไปแล้ว ' + pct + '% / ' + pct + '% of AI allowance used');
-      host.innerHTML = '<span class="um-label">Token Usage</span>' +
+      if (over) tip(host, 'ใช้โควตา AI ครบแล้ว — ติดต่อผู้ดูแลระบบ', 'AI allowance used up — contact an administrator');
+      else tip(host, 'ใช้โควตา AI ไปแล้ว ' + pct + '%', pct + '% of AI allowance used');
+      host.innerHTML = '<span class="um-label">' + pair('โควตา AI', 'AI allowance') + '</span>' +
         '<span class="um-track"><span class="um-fill" style="width:' + pct + '%;background:' + barColor + ';"></span></span>' +
-        '<span class="um-pct" style="color:' + textColor + ';">' + (over ? 'เต็ม' : 'ใช้ไป ' + pct + '%') + '</span>';
+        '<span class="um-pct" style="color:' + textColor + ';">' + (over ? pair('เต็ม', 'Full') : pair('ใช้ไป ' + pct + '%', pct + '% used')) + '</span>';
       return;
     }
 
@@ -42,8 +51,9 @@
       host.className = 'usage-chip';
       host.style.color = textColor;
       host.style.borderColor = barColor;
-      host.title = over ? 'ใช้โควตา AI ครบแล้ว — ติดต่อผู้ดูแลระบบ / AI allowance used up' : ('โควตา AI ของคุณ — ใช้ไปแล้ว ' + pct + '% / Your AI allowance — ' + pct + '% used');
-      host.innerHTML = over ? 'AI · เต็ม' : ('AI ' + pct + '%');
+      if (over) tip(host, 'ใช้โควตา AI ครบแล้ว — ติดต่อผู้ดูแลระบบ', 'AI allowance used up — contact an administrator');
+      else tip(host, 'โควตา AI ของคุณ — ใช้ไปแล้ว ' + pct + '%', 'Your AI allowance — ' + pct + '% used');
+      host.innerHTML = over ? pair('AI · เต็ม', 'AI · full') : ('AI ' + pct + '%');
       return;
     }
 
@@ -51,10 +61,10 @@
       // Slim inline bar for the profile menu (js/shell.js) — no boxed card.
       host.className = 'usage-compact';
       host.innerHTML =
-        '<div class="uc-row"><span>โควตา AI ของคุณ<span class="bi-en">Your AI allowance</span></span>' +
-        '<span class="uc-pct" style="color:' + textColor + ';">ใช้ไปแล้ว ' + pct + '%<span class="bi-en">used</span></span></div>' +
+        '<div class="uc-row"><span>' + pair('โควตา AI ของคุณ', 'Your AI allowance') + '</span>' +
+        '<span class="uc-pct" style="color:' + textColor + ';">' + pair('ใช้ไปแล้ว ' + pct + '%', pct + '% used') + '</span></div>' +
         '<div class="uc-track"><div class="uc-fill" style="width:' + pct + '%;background:' + barColor + ';"></div></div>' +
-        (over ? '<div style="color:var(--error-text,#7a1c1c);font-weight:600;margin-top:5px;font-size:var(--fs-body-th);">ใช้โควตาครบแล้ว — ติดต่อผู้ดูแลระบบ / Allowance used up — contact an administrator.</div>' : '');
+        (over ? '<div style="color:var(--error-text,#7a1c1c);font-weight:600;margin-top:5px;font-size:var(--fs-body-th);">' + pair('ใช้โควตาครบแล้ว — ติดต่อผู้ดูแลระบบ', 'Allowance used up — contact an administrator.') + '</div>' : '');
       return;
     }
   }

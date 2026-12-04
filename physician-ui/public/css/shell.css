@@ -53,7 +53,6 @@ html[data-mobile] .shell-opener {
   font-family: var(--font-body); font-size: var(--fs-body-th); line-height: 1.45;
   padding-top: var(--safe-t); padding-bottom: var(--safe-b);
 }
-.shell-sidebar .bi-en { color: var(--muted); }
 .shell-top { display: flex; align-items: center; gap: 6px; padding: 8px; flex: none; }
 .shell-icon-btn {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
@@ -72,7 +71,6 @@ html[data-mobile] .shell-opener {
 
 .shell-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .shell-sidebar .btn { font-size: var(--fs-body-th); min-height: 44px; }
-.shell-sidebar .btn .bi-en { color: inherit; }
 .shell-new { margin: 0 12px 10px; flex: none; }
 .shell-new svg { width: 18px; height: 18px; flex: none; }
 .shell-search { padding: 0 12px 8px; flex: none; }
@@ -94,14 +92,13 @@ html[data-mobile] .shell-opener {
   color: var(--ink); background: none; border: 1px solid transparent; border-radius: var(--r-md);
 }
 .shell-text-btn:hover { background: var(--surface-card); border-color: var(--hairline); }
-/* Pressed keeps the hover fill: the English line is --muted, 4.15:1 on --hairline, 4.54:1 on --surface-card. */
+/* Pressed keeps the hover fill and darkens the border. */
 .shell-text-btn:active { background: var(--surface-card); border-color: var(--field-border); }
 .shell-folder-form { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 4px 10px; }
 .shell-folder-form .shell-field { flex: 1 1 100%; }
 .shell-folder-form .btn { flex: 1 1 0; padding: 8px 10px; }
 .shell-line { padding: 10px 8px; color: var(--muted); overflow-wrap: anywhere; }
 .shell-line.error-msg { color: var(--error-text); margin: 0; }
-.shell-line .bi-en { display: block; margin-left: 0; white-space: normal; }
 
 .shell-folder-head, .shell-entry { display: flex; align-items: center; gap: 2px; }
 .shell-folder-toggle {
@@ -115,6 +112,11 @@ html[data-mobile] .shell-opener {
 .shell-folder.is-collapsed .shell-folder-body { display: none; }
 .shell-folder-name, .shell-entry-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .shell-folder-name { flex: 1 1 auto; }
+/* An untitled PLE is named by the sidebar, with its date (js/shell.js nameInto). Where the row is too narrow the
+   name is cut short and the date stays whole: the date is what tells two untitled PLEs apart. */
+.shell-entry-title .shell-untitled { display: flex; gap: .3em; min-width: 0; }
+.shell-entry-title .shell-untitled-term { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.shell-entry-title .shell-untitled-date { flex: none; }
 .shell-count { flex: none; font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
 .shell-folder-body { padding-left: 10px; }
 .shell-entry-link {
@@ -157,7 +159,6 @@ html[data-mobile] .shell-opener {
 .shell-menu-item.is-danger, .shell-menu-item.is-danger svg { color: var(--error-text); }
 .shell-menu-item[aria-checked="true"] { font-weight: 600; }
 .shell-menu-title { padding: 6px 12px; font-weight: 600; color: var(--muted); }
-.shell-menu .bi-en { color: var(--muted); }
 
 .shell-profile { position: relative; flex: none; padding: 8px; border-top: 1px solid var(--hairline); }
 .shell-profile-btn { width: 100%; justify-content: flex-start; }
@@ -177,10 +178,14 @@ html[data-mobile] .shell-opener {
 .shell-toggles .toggle-cluster { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
 .shell-toggles .toggle-btn { flex: 1 1 0; justify-content: center; min-height: 44px; min-width: 44px; font-size: var(--fs-body-th); color: var(--ink); }
 .shell-toggles .toggle-btn .toggle-label { display: inline; }
+/* The language switch, a row under the toggles: its label, then TH and EN at the touch floor. */
+.shell-lang { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.shell-lang-label { font-size: var(--fs-body-th); color: var(--ink); }
+/* The switch's look is css/main.css's (.lang-switch [data-set-lang]); here only its size in the menu, as the toggles above. */
+.shell-lang .lang-btn { min-height: 44px; min-width: 44px; font-size: var(--fs-body-th); color: var(--ink); }
 .shell-usage .usage-compact { margin: 0; }
 .shell-usage .uc-row { font-size: var(--fs-body-th); color: var(--ink); flex-wrap: wrap; }
-.shell-profile-menu .btn { width: 100%; flex-direction: column; gap: 0; }
-.shell-profile-menu .btn .bi-en { margin-left: 0; white-space: normal; }
+.shell-profile-menu .btn { width: 100%; }
 .shell-profile-menu .error-msg { overflow-wrap: anywhere; }
 .shell-profile-menu .error-msg:empty { display: none; }
 
@@ -230,19 +235,18 @@ html[data-mobile] .start-screen { min-height: 0; justify-content: flex-start; }
   font-size: clamp(1.6875rem, 1.3rem + 2.1vw, 2.5rem); color: var(--ink); overflow-wrap: anywhere;
 }
 .start-sub { margin: 10px auto 22px; text-align: center; color: var(--muted); font-size: var(--fs-body-th); line-height: 1.6; max-width: 56ch; }
-.start-sub .bi-en { display: block; margin-left: 0; white-space: normal; }
 .start-label { display: block; margin: 0 4px 6px; font-size: var(--fs-body-th); font-weight: 600; color: var(--ink); }
 .start-composer textarea { min-height: 72px; }
 .start-composer .composer-send { width: 44px; height: 44px; }
 .start-meta { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 8px 4px 0; }
 .start-hint { font-size: var(--fs-body-th); color: var(--muted); line-height: 1.5; }
-.start-hint .bi-en { display: block; margin-left: 0; white-space: normal; }
+/* A key's name is marked up as a key and set as the words around it. */
+.start-hint kbd { font: inherit; }
 .start-count { flex: none; font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1.9; }
 .start-count.is-over { color: var(--error-text); }
 .start-error { font-size: var(--fs-body-th); line-height: 1.6; margin: 10px 4px 0; overflow-wrap: anywhere; }
-.start-error .bi-en, .start-chips-label .bi-en { display: block; margin-left: 0; white-space: normal; }
-/* A refusal's link: Thai, its English gloss, then the arrow. Each is a flex item, so the gap is what keeps
-   them apart (the gloss's own left margin is zeroed above); they wrap rather than run off a narrow screen. */
+/* A refusal's link: its words, then the arrow. Each is a flex item, so the gap is what keeps them apart;
+   they wrap rather than run off a narrow screen. */
 .start-error a { display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: 0.4em; min-height: 44px; min-width: 44px; color: var(--coral-text); font-weight: 600; }
 .start-pilot { margin: 14px 4px 0; font-size: var(--fs-body-th); color: var(--body-color); line-height: 1.6; }
 .start-pilot label { display: block; font-weight: 600; color: var(--ink); margin-bottom: 6px; }
@@ -264,17 +268,14 @@ html[data-mobile] .start-screen { min-height: 0; justify-content: flex-start; }
 .start-prompt { margin-top: 22px; }
 .start-prompt .card { margin: 0; padding: 18px 20px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; font-size: var(--fs-body-th); }
 .start-prompt .card p { margin: 0; }
-.start-prompt .card .bi-en { display: block; margin-left: 0; white-space: normal; }
 .start-prompt .btn { min-height: 44px; font-size: var(--fs-body-th); }
 
 /* ===== Consent dialog: the wording is the approved text (js/dashboard.js); only its sizes live here.
    Every line and checkbox label is at the Thai body floor, and a checkbox with its label is a 44px target. ===== */
 .consent-card { max-width: 520px; }
 .consent-card .eyebrow { font-size: var(--fs-body-th); letter-spacing: 0.4px; text-transform: none; }
-.consent-card h2 .bi-en { display: block; margin: 3px 0 0; font-size: var(--fs-body-th); white-space: normal; }
 .consent-points { display: flex; flex-direction: column; gap: 16px; margin: 20px 0 18px; }
 .consent-card .consent-point b, .consent-card .consent-point p { font-size: var(--fs-body-th); }
-.consent-card .consent-point b .bi-en { white-space: normal; }
 .consent-checks { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 16px; font-size: var(--fs-body-th); line-height: 1.5; color: var(--body-color); }
 .consent-chk { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; padding: 8px 0; cursor: pointer; }
 .consent-chk input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--coral-active); }

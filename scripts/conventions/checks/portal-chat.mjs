@@ -1,7 +1,7 @@
 // Portal chat (/ple-chat). Rows: docs/convention-checklist.md, ids portal-chat/*.
 import { json, stream } from '../lib/portal.mjs';
 import { assertControlFloors, assertTextFloor } from '../lib/floors.mjs';
-import { assertContrast, assertGlossGap } from './portal-shell.mjs';
+import { assertContrast } from './portal-shell.mjs';
 
 const ID = 'conv';
 const COMPLAINT = 'ผู้ป่วยชาย 60 ปี <b>ไข้สูง</b> และสับสนมา 2 วัน';
@@ -105,8 +105,39 @@ async function headerFits(page, width, collapsed) {
   if (!got.mobile && (got.titleWidth < 60 || !got.tooltip)) fail(`${where} the title has ${Math.round(got.titleWidth)}px and ${got.tooltip ? 'a' : 'no'} tooltip with its whole text`);
   await assertTextFloor(page.locator(`.chat-head :is(${got.mobile ? '' : '#chatTitle, '}.ch-metric, #usageBar, #pauseBtn, #endBtn)`));
   await assertTextFloor(page.locator('#composerHint'));
-  await assertGlossGap(page.locator('.chat-head'), `the chat header ${where}`);
+  await assertOneHalf(page.locator('.chat-head'), `the chat header ${where}`);
   if (got.mobile) for (const sel of ['#pauseBtn', '#endBtn']) await assertControlFloors(page.locator(sel));
+}
+
+// The interface language of the page under check. Every row here runs in Thai, and again on a device set to
+// English (portal-language/portal-rows-in-english), so a row finds a control by its role, id or data hook, and
+// where it must read copy it expects the wording of this language, and only this one.
+const langOf = (page) => page.evaluate(() => (document.documentElement.lang === 'en' ? 'en' : 'th'));
+const COPY = {
+  copied: { th: 'คัดลอกแล้ว', en: 'Copied' },
+  codeCopied: { th: 'คัดลอกโค้ดแล้ว', en: 'Code copied' },
+  ratingFailed: { th: 'บันทึกการให้คะแนนคำตอบไม่สำเร็จ', en: 'Could not save your rating' },
+  thinking: { th: 'กำลังคิด…', en: 'Thinking…' },
+  caseLabel: { th: 'อาการสำคัญ', en: 'Chief complaint' },
+  generic: { th: 'เกิดข้อผิดพลาด กรุณาลองใหม่', en: 'Something went wrong' },
+  retry: { th: 'ลองใหม่', en: 'Retry' },
+};
+// One language at a time: in `root`, each half of a copy pair that shows is the page's language, at least one
+// does, and no stacked English gloss (.bi-en) is left. Before #550 this was the gap between a Thai label and its gloss.
+async function assertOneHalf(locator, what) {
+  const got = await locator.evaluateAll((roots) => {
+    const lang = document.documentElement.lang === 'en' ? 'en' : 'th';
+    const shown = (n) => n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden';
+    const halves = roots.flatMap((r) => [...r.querySelectorAll('[data-lang]')]).filter(shown);
+    return {
+      lang, own: halves.filter((h) => h.getAttribute('data-lang') === lang).length,
+      other: halves.filter((h) => h.getAttribute('data-lang') !== lang).map((h) => h.textContent.trim().slice(0, 30)),
+      gloss: roots.flatMap((r) => [...r.querySelectorAll('.bi-en')]).filter(shown).map((g) => g.textContent.trim().slice(0, 30)),
+    };
+  });
+  if (!got.own) fail(`one language: ${what} shows no label of the page's language (${got.lang})`);
+  if (got.other.length) fail(`one language: ${what} shows the other language beside its own: ${got.other.join('; ')}`);
+  if (got.gloss.length) fail(`one language: ${what} still stacks an English gloss: ${got.gloss.join('; ')}`);
 }
 
 const settle = (ms = 400) => new Promise((r) => setTimeout(r, ms));
@@ -122,19 +153,18 @@ async function controlsIn(page, root) {
   if (!(await page.locator(root).count())) throw new Error(`controls: ${root} matches no element, so its controls cannot be listed`);
   return page.locator(root).evaluateAll((roots) => roots.flatMap((r) => [...r.querySelectorAll('button, [role=button], a[href], input, select, textarea')])
     .filter((el) => !(el.tagName === 'A' && el.closest('.msg-assistant') && !el.closest('.msg-actions')))
-    .map((el) => ({ tag: el.tagName, name: (el.getAttribute('aria-label') || el.textContent || '').trim().replace(/\s+/g, ' '), inPhysician: !!el.closest('.msg-physician, .msg-user') })));
+    .map((el) => ({ tag: el.tagName, name: (el.getAttribute('aria-label') || el.innerText || '').trim().replace(/\s+/g, ' '), inPhysician: !!el.closest('.msg-physician, .msg-user') })));
 }
 
-// The controls a reply may offer, by accessible name, exactly: Copy, Report, the code block's copy, thumbs up
-// and thumbs down. Anything else in the conversation fails no-edit-regenerate and no-chat-chips.
-const NAMES = {
-  copy: 'คัดลอก / Copy',
-  report: 'รายงานคำตอบนี้ว่าไม่ถูกต้องหรือไม่ปลอดภัย / Report this reply as wrong or unsafe',
-  codeCopy: 'คัดลอกโค้ด / Copy code',
-  up: 'คำตอบนี้มีประโยชน์ / Good response',
-  down: 'คำตอบนี้ไม่มีประโยชน์ / Bad response',
+// The controls a reply may offer, by accessible name, exactly, in the page's language: Copy, Report, the code
+// block's copy, thumbs up and thumbs down. Anything else in the conversation fails no-edit-regenerate and
+// no-chat-chips.
+const NAMES_IN = {
+  th: { copy: 'คัดลอก', report: 'รายงานคำตอบนี้ว่าไม่ถูกต้องหรือไม่ปลอดภัย', codeCopy: 'คัดลอกโค้ด', up: 'คำตอบนี้มีประโยชน์', down: 'คำตอบนี้ไม่มีประโยชน์' },
+  en: { copy: 'Copy', report: 'Report this reply as wrong or unsafe', codeCopy: 'Copy code', up: 'Good response', down: 'Bad response' },
 };
-const ALLOWED_REPLY_ACTIONS = new Set(Object.values(NAMES));
+const namesOf = async (page) => NAMES_IN[await langOf(page)];
+const allowedReplyActions = async (page) => new Set(Object.values(await namesOf(page)));
 const byName = (page, name) => page.getByRole('button', { name, exact: true });
 // The composer holds the box and Send; anything else in it is reported.
 const beyondBoxAndSend = (controls) => controls.filter((c) => c.tag !== 'TEXTAREA' && !/send|ส่ง/i.test(c.name));
@@ -170,37 +200,51 @@ const lastNotice = async (page) => ((await page.locator('#messages .msg-system')
 
 // Every refusal POST /ples/:id/message can answer with (backend routes/ples.js: the route, replayKeyedTurn,
 // requireConsent; middleware/auth.js), as the server sends it. `own` is a piece of the page's own line for the
-// code; `retry` whether the notice offers Retry; `link` where its action leads; `locks` the composer; `settles`
+// code, in each language (`whole`: the notice's whole sentence, compared for equality); `retry` whether the notice offers Retry; `link` where its action leads; `locks` the composer; `settles`
 // = an unknown outcome, which the page reads back instead of showing a refusal (answered before a stream opens).
 const SERVER = (code) => `SERVER SENTENCE FOR ${code}`;
 const REFUSALS = [
-  { code: 'consent_required', status: 403, own: 'Informed consent is needed before you can send a message.', retry: false, link: '/dashboard' },
-  { code: 'budget_exceeded', status: 403, extra: { reason: 'cost' }, own: 'AI usage limit reached', retry: false },
-  { code: 'transcript_limit_reached', status: 403, extra: { used: 100, limit: 100 }, own: 'This conversation has reached its length limit', retry: false, locks: true },
-  { code: 'ai_busy', status: 503, extra: { retry_after_s: 20 }, own: 'AI is busy — try again in 20 s', retry: false },
-  { code: 'ai_unavailable', status: 503, own: 'AI temporarily unavailable, your session is saved.', retry: true },
-  { code: 'deidentify_unavailable', status: 503, extra: { retry_after_s: 5 }, own: 'The service is temporarily unavailable and this message was not sent.', retry: true },
-  { code: 'rimpl_unavailable', status: 502, own: 'Could not reach the AI service, so this message was not saved.', retry: true },
-  { code: 'ple_not_active', status: 409, own: 'This session has ended, so this message was not saved.', retry: false, link: `/ple-result?id=${ID}` },
-  { code: 'turn_claim_failed', status: 500, own: 'Could not start sending this message, and nothing was saved.', retry: true },
-  { code: 'turn_lookup_failed', status: 500, own: 'Could not check the status of this message.', retry: true },
-  { code: 'turn_repair_failed', status: 500, own: 'Could not save the reply to this message.', retry: true },
-  { code: 'turn_id_reused', status: 409, own: 'This message could not be sent. Press Retry to send it again.', retry: true },
-  { code: 'pending', status: 403, own: 'Your account is waiting for approval, so messages cannot be sent yet.', retry: false },
-  { code: 'deactivated', status: 403, own: 'This account has been deactivated', retry: false },
-  { code: 'turn_pending', status: 202, extra: { pending: true, retry_after_s: 3 }, own: 'Checking whether your message was saved', settles: true },
-  { code: 'turn_incomplete', status: 409, own: 'Checking whether your message was saved', settles: true },
+  { code: 'consent_required', status: 403, own: { th: 'ต้องให้ความยินยอมเข้าร่วมโครงการก่อนจึงจะส่งข้อความได้', en: 'Informed consent is needed before you can send a message.' }, whole: true, retry: false, link: '/dashboard' },
+  { code: 'budget_exceeded', status: 403, extra: { reason: 'cost' }, own: { th: 'ถึงขีดจำกัดการใช้งาน AI แล้ว', en: 'AI usage limit reached' }, retry: false },
+  { code: 'transcript_limit_reached', status: 403, extra: { used: 100, limit: 100 }, own: { th: 'บทสนทนานี้ยาวถึงขีดจำกัดแล้ว', en: 'This conversation has reached its length limit' }, retry: false, locks: true },
+  { code: 'ai_busy', status: 503, extra: { retry_after_s: 20 }, own: { th: 'ลองอีกครั้งใน 20 วินาที', en: 'AI is busy. Try again in 20 s.' }, retry: false },
+  { code: 'ai_unavailable', status: 503, own: { th: 'ระบบ AI ไม่พร้อมใช้งานชั่วคราว เซสชันของคุณบันทึกไว้แล้ว', en: 'AI temporarily unavailable. Your session is saved.' }, retry: true },
+  { code: 'deidentify_unavailable', status: 503, extra: { retry_after_s: 5 }, own: { th: 'ระบบไม่พร้อมชั่วคราว ข้อความนี้ยังไม่ถูกส่ง', en: 'The service is temporarily unavailable and this message was not sent.' }, retry: true },
+  { code: 'rimpl_unavailable', status: 502, own: { th: 'เชื่อมต่อระบบ AI ไม่สำเร็จ ข้อความนี้ยังไม่ถูกบันทึก', en: 'Could not reach the AI service, so this message was not saved.' }, retry: true },
+  { code: 'ple_not_active', status: 409, own: { th: 'เซสชันนี้จบแล้ว ข้อความนี้จึงไม่ถูกบันทึก', en: 'This session has ended, so this message was not saved.' }, retry: false, link: `/ple-result?id=${ID}`, locks: true },
+  // The route's own answer for a PLE that is not active has no code (routes/ples.js): the same entry.
+  { code: 'ple_not_active', sentence: 'PLE not active', status: 400, own: { th: 'เซสชันนี้จบแล้ว ข้อความนี้จึงไม่ถูกบันทึก', en: 'This session has ended, so this message was not saved.' }, retry: false, link: `/ple-result?id=${ID}`, locks: true },
+  { code: 'turn_claim_failed', status: 500, own: { th: 'เริ่มส่งข้อความนี้ไม่สำเร็จ ยังไม่มีอะไรถูกบันทึก', en: 'Could not start sending this message, and nothing was saved.' }, retry: true },
+  { code: 'turn_lookup_failed', status: 500, own: { th: 'ตรวจสอบสถานะของข้อความนี้ไม่สำเร็จ', en: 'Could not check the status of this message.' }, retry: true },
+  { code: 'turn_repair_failed', status: 500, own: { th: 'บันทึกคำตอบของข้อความนี้ไม่สำเร็จ', en: 'Could not save the reply to this message.' }, retry: true },
+  { code: 'turn_id_reused', status: 409, own: { th: 'ส่งข้อความนี้ไม่สำเร็จ กด "ลองใหม่" เพื่อส่งอีกครั้ง', en: 'This message could not be sent. Press Retry to send it again.' }, retry: true },
+  { code: 'pending', status: 403, own: { th: 'บัญชีของคุณอยู่ระหว่างรอการอนุมัติ จึงยังส่งข้อความไม่ได้', en: 'Your account is waiting for approval, so messages cannot be sent yet.' }, retry: false },
+  { code: 'deactivated', status: 403, own: { th: 'บัญชีนี้ถูกปิดการใช้งาน', en: 'This account has been deactivated' }, retry: false },
+  { code: 'turn_pending', status: 202, extra: { pending: true, retry_after_s: 3 }, own: { th: 'กำลังตรวจว่าข้อความของคุณถูกบันทึกหรือไม่', en: 'Checking whether your message was saved' }, settles: true },
+  { code: 'turn_incomplete', status: 409, own: { th: 'กำลังตรวจว่าข้อความของคุณถูกบันทึกหรือไม่', en: 'Checking whether your message was saved' }, settles: true },
 ];
-// Refusals with no entry on the page: an unknown code and the route's code-less answers show the server's own
-// sentence; a validation object shows its fields as text; only an answer with nothing readable shows the generic line.
+// Refusals with no entry on the page: an unknown code, a sentence js/api.js has no line for and an answer with
+// nothing readable show the page's generic line; a validation object shows the page's "not accepted" line; a
+// sentence js/api.js does have a line for shows that line. What the server wrote (its sentence, its field
+// names) is never on screen. `retry`: Retry is offered only where the same turn can succeed if sent again, so
+// not after a 4xx (js/api.js serverCopy.mayRetry); there the typed text goes back in the box instead.
+const GENERIC_LINE = { th: /^เกิดข้อผิดพลาด กรุณาลองใหม่$/, en: /^Something went wrong\. Please try again\.$/ };
 const UNLISTED = [
-  { status: 418, body: { code: 'teapot', error: 'A new refusal the page does not know.' }, want: /^A new refusal the page does not know\.$/ },
-  { status: 400, body: { error: 'PLE not active' }, want: /^PLE not active$/ },
-  { status: 500, body: { error: 'Failed to save the message. Please try again.' }, want: /^Failed to save the message\. Please try again\.$/ },
-  { status: 400, body: { error: { formErrors: [], fieldErrors: { message: ['String must contain at most 4000 character(s)'] } } }, want: /The message was not accepted: message: String must contain at most 4000 character\(s\)$/ },
-  { status: 500, body: { oops: true }, want: /Something went wrong — please try again\.$/ },
+  { status: 418, body: { code: 'teapot', error: 'A new refusal the page does not know.' }, want: GENERIC_LINE, retry: false },
+  { status: 500, body: { error: 'บันทึกข้อความไม่สำเร็จ ลองอีกครั้ง' }, want: GENERIC_LINE, retry: true },
+  { status: 400, body: { error: { formErrors: [], fieldErrors: { message: ['String must contain at most 4000 character(s)'] } } },
+    want: { th: /^ข้อความที่ส่งไม่ผ่านการตรวจสอบ กรุณาลองใหม่$/, en: /^The message was not accepted\. Please try again\.$/ }, retry: false },
+  { status: 500, body: { oops: true }, want: GENERIC_LINE, retry: true },
+  // The route's code-less sentences (routes/ples.js), each with js/api.js's line for it.
+  { status: 500, body: { error: 'Failed to save the message. Please try again.' }, retry: true,
+    want: { th: /^บันทึกข้อความไม่สำเร็จ กรุณาลองใหม่$/, en: /^Could not save the message\. Please try again\.$/ } },
+  { status: 404, body: { error: 'Not found' }, want: { th: /^ไม่พบรายการนี้$/, en: /^This item could not be found\.$/ }, retry: false },
+  { status: 429, body: { error: 'Too many requests — slow down.' }, retry: true,
+    want: { th: /^ส่งคำขอถี่เกินไป กรุณารอสักครู่แล้วลองใหม่$/, en: /^Too many requests\. Please wait a moment and try again\.$/ } },
 ];
-const GENERIC = 'Something went wrong';
+// The notice's own text (.msg-notice): not its speaker label, its Retry or its clock.
+const noticeText = async (page) => ((await page.locator('#messages .msg-system .msg-notice').last().innerText()).replace(/\s+/g, ' ').trim());
+const RETRY = '#messages .msg-retry-btn';
 const TYPED = 'What should I check next?';
 // One refused turn on a fresh page: as a plain HTTP answer, or as the last event of a stream that had opened.
 async function refuse(portal, { status, body }, streamed, opts) {
@@ -282,10 +326,11 @@ export default {
     const controls = await controlsIn(page, '#messages');
     const physician = controls.filter((c) => c.inPhysician);
     if (physician.length) throw new Error(`a physician message has controls: ${physician.map((c) => c.name).join(', ')}`);
-    const extra = controls.filter((c) => !c.inPhysician && !ALLOWED_REPLY_ACTIONS.has(c.name));
+    const allowed = await allowedReplyActions(page);
+    const extra = controls.filter((c) => !c.inPhysician && !allowed.has(c.name));
     if (extra.length) throw new Error(`a reply offers controls beyond Copy, Report, the code copy and the rating: ${extra.map((c) => c.name || c.tag).join(', ')}`);
     // Every allowed control is there, so the list above was not empty by accident.
-    for (const name of ALLOWED_REPLY_ACTIONS) if (!controls.some((c) => c.name === name)) throw new Error(`the stored reply does not offer "${name}"`);
+    for (const name of allowed) if (!controls.some((c) => c.name === name)) throw new Error(`the stored reply does not offer "${name}"`);
   },
 
   // Deliberate deviation: no Stop. While a reply streams, the composer holds only the box and a disabled Send.
@@ -314,7 +359,7 @@ export default {
   },
 
   // Deliberate deviation: no suggestion chips inside the chat. After a reply lands, the conversation holds no
-  // control but a reply's own actions (ALLOWED_REPLY_ACTIONS).
+  // control but a reply's own actions (allowedReplyActions).
   'portal-chat/no-chat-chips': async ({ portal }) => {
     chatApi(portal);
     const page = await openChat(portal);
@@ -323,7 +368,8 @@ export default {
     await page.locator('#messages').getByText('Noted.').waitFor();
     await settle();
     const controls = await controlsIn(page, '#messages');
-    const chips = controls.filter((c) => !ALLOWED_REPLY_ACTIONS.has(c.name));
+    const allowed = await allowedReplyActions(page);
+    const chips = controls.filter((c) => !allowed.has(c.name));
     if (chips.length) throw new Error(`the conversation offers: ${chips.map((c) => c.name || c.tag).join(', ')}`);
   },
 
@@ -363,13 +409,14 @@ export default {
     const card = await page.evaluate(() => {
       const c = document.getElementById('caseCard'), t = c.querySelector('[data-content]'), s = getComputedStyle(c);
       const list = document.getElementById('messages');
-      return { text: t && t.textContent, tags: c.querySelectorAll('b').length, label: c.textContent.replace(t ? t.textContent : '', '').trim(),
+      return { text: t && t.textContent, tags: c.querySelectorAll('b').length, label: c.innerText.replace(t ? t.textContent : '', '').trim(),
         msg: !!c.closest('[class*="msg-"]') || !!c.querySelector('[class*="msg-"]'), controls: c.querySelectorAll('button, a, input, textarea').length,
         first: list.firstElementChild === c, radius: [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius],
         border: parseFloat(s.borderTopWidth), bg: s.backgroundColor, bubble: getComputedStyle(list.querySelector('.msg-physician')).backgroundColor, chip: c.querySelectorAll('.ai-chip').length };
     });
     if (card.text !== COMPLAINT || card.tags) fail(`the case card shows ${JSON.stringify(card.text)} (${card.tags} parsed tags), expected the chief complaint as text`);
-    if (!/อาการสำคัญ/.test(card.label) || !/Chief complaint/.test(card.label)) fail(`the case card is labelled "${card.label}"`);
+    const caseLabel = COPY.caseLabel[await langOf(page)];
+    if (card.label !== caseLabel) fail(`the case card is labelled "${card.label}", expected "${caseLabel}" alone`);
     if (card.msg || card.controls || card.chip) fail('the case card carries a message class, a speaker chip or a control');
     if (!card.first) fail('the case card is not above the conversation');
     if (new Set(card.radius).size !== 1 || card.border < 1 || card.bg === card.bubble) fail(`the case card is styled as a bubble: ${JSON.stringify(card)}`);
@@ -421,7 +468,6 @@ export default {
   // every refusal of a turn shows its own message.
   'portal-chat/thinking-indicator': async ({ portal }) => {
     const LINE = '#messages .typing-thinking';
-    const TH = 'กำลังคิด…', EN = 'Thinking…';
     const shown = async (page) => {
       const texts = await page.locator(LINE).evaluateAll((els) => els.filter((e) => e.getClientRects().length).map((e) => e.innerText.replace(/\s+/g, ' ').trim()));
       return { count: texts.length, text: texts[0] || '', dots: await page.locator('#messages .typing-dots').count() };
@@ -429,7 +475,8 @@ export default {
     // dots: the three dots sit above the line until the reply's own bubble opens (its first piece, even a blank one).
     const up = async (page, when, dots = 1) => {
       const s = await shown(page);
-      if (s.count !== 1 || !s.text.includes(TH) || !s.text.includes(EN) || s.dots !== dots) fail(`${when}: expected one visible "${TH} / ${EN}" line and ${dots} set(s) of dots, found ${JSON.stringify(s)}`);
+      const want = COPY.thinking[await langOf(page)];
+      if (s.count !== 1 || s.text !== want || s.dots !== dots) fail(`${when}: expected one visible "${want}" line and ${dots} set(s) of dots, found ${JSON.stringify(s)}`);
       if (/deeply|เชิงลึก/.test(s.text)) fail(`${when}: the line still reads "${s.text}"`);
     };
     // Streamed, one event at a time: the stub writes its next event only when the check lets it (go()).
@@ -448,12 +495,15 @@ export default {
       res.end();
     });
     const page = await openChat(portal, { phone: true });
+    const lang = await langOf(page);
+    const THINKING = COPY.thinking[lang];
+    const HALF = `${LINE} [data-lang="${lang}"]`;   // the line's text, in the language shown
     await watchLive(page);
     for (const turn of [1, 2]) {
       await send(page, `question ${turn}`);
       await settle(300);
       await up(page, `streamed turn ${turn}, after send and before any server event`);
-      if (turn === 1) { await assertTextFloor(page.locator(LINE)); await assertContrast(page, `${LINE}, ${LINE} .bi-en`, 'thinking line'); }
+      if (turn === 1) { await assertTextFloor(page.locator(LINE)); await assertContrast(page, `${LINE}, ${HALF}`, 'thinking line'); }
       await go();
       await up(page, `streamed turn ${turn}, after status thinking`);
       await go();
@@ -466,7 +516,7 @@ export default {
       await page.locator('#messages .msg-streaming').waitFor({ state: 'detached' });
       await settle(300);
       if ((await shown(page)).count || await page.locator('#messages .typing-dots').count()) fail(`streamed turn ${turn}: the indicator outlived the reply`);
-      if (await said(page, EN) !== turn) fail(`streamed turn ${turn}: "${EN}" was announced ${await said(page, EN)} time(s) over ${turn} turn(s), expected once per turn`);
+      if (await said(page, THINKING) !== turn) fail(`streamed turn ${turn}: "${THINKING}" was announced ${await said(page, THINKING)} time(s) over ${turn} turn(s), expected once per turn`);
     }
     // Answered whole (plain JSON) after 1.5 s: the same indicator, and the "Still working…" line still comes.
     chatApi(portal, async (req, res) => { await settle(1500); json(res, 200, doneBody('Whole answer.')); });
@@ -476,34 +526,41 @@ export default {
     await send(whole, 'question');
     await settle(300);
     await up(whole, 'whole turn, 300 ms after send');
-    await whole.locator('#messages .typing-note:not(.typing-thinking)').getByText('Still working…').waitFor({ timeout: 2000 });
+    await whole.waitForFunction((l) => (document.querySelector('#messages .typing-note:not(.typing-thinking)')?.innerText || '').includes(window.AI_SLOW[l]), lang, { timeout: 2000 });
     await up(whole, 'whole turn, once the slow note is up');
     await whole.locator('#messages').getByText('Whole answer.').waitFor();
     await settle(300);
     if ((await shown(whole)).count || await whole.locator('#messages .typing-dots').count()) fail('whole turn: the indicator outlived the reply');
-    if (await said(whole, EN) !== 1) fail(`whole turn: "${EN}" was announced ${await said(whole, EN)} time(s), expected once`);
+    if (await said(whole, THINKING) !== 1) fail(`whole turn: "${THINKING}" was announced ${await said(whole, THINKING)} time(s), expected once`);
     const dark = await openDark(portal);
     await send(dark, 'question');
     await dark.locator(LINE).waitFor();
-    await assertContrast(dark, `${LINE}, ${LINE} .bi-en`, 'thinking line');
+    await assertContrast(dark, `${LINE}, ${HALF}`, 'thinking line');
 
     // Refusals: each code's own line, as a plain HTTP answer and as the last event of an open stream.
     const lines = new Map();
     for (const r of REFUSALS) for (const streamed of [false, true]) {
       if (r.settles && streamed) continue;   // answered before the route can open a stream
       const how = `${r.code} (${streamed ? 'streamed done event' : `HTTP ${r.status}`})`;
-      const { page: p } = await refuse(portal, { status: r.status, body: { error: SERVER(r.code), code: r.code, ...r.extra } }, streamed);
+      const { page: p } = await refuse(portal, { status: r.status, body: r.sentence ? { error: r.sentence } : { error: SERVER(r.code), code: r.code, ...r.extra } }, streamed);
       const text = await lastNotice(p);
-      if (!text.includes(r.own)) fail(`${how}: shown "${text}", expected its own line ("${r.own}")`);
-      if (!/[฀-๿]/.test(text)) fail(`${how}: "${text}" has no Thai`);
-      if (text.includes(GENERIC) || text.includes(SERVER(r.code))) fail(`${how}: shown the generic error or the server's sentence: "${text}"`);
+      const other = lang === 'en' ? 'th' : 'en';
+      if (!text.includes(r.own[lang])) fail(`${how}: shown "${text}", expected its own line ("${r.own[lang]}")`);
+      if (r.whole) {
+        const sentence = (await p.locator('#messages .msg-system').last().locator('.msg-notice').innerText()).replace(/\s+/g, ' ').trim();
+        if (sentence !== r.own[lang]) fail(`${how}: its sentence reads "${sentence}", expected exactly "${r.own[lang]}"`);
+      }
+      // One language: the notice is in the page's language and does not carry the other one's line.
+      if (text.includes(r.own[other]) || (lang === 'en' ? /[฀-๿]/.test(text) : !/[฀-๿]/.test(text))) fail(`${how}: "${text}" is not in the page's language alone (${lang})`);
+      if (text.includes(COPY.generic[lang]) || text.includes(r.sentence || SERVER(r.code))) fail(`${how}: shown the generic error or the server's sentence: "${text}"`);
       const all = await p.locator('#messages').innerText();
-      if (all.includes(GENERIC)) fail(`${how}: the generic error is on the page`);
+      if (all.includes(COPY.generic[lang])) fail(`${how}: the generic error is on the page`);
       if (!r.settles) {
         const seenAs = lines.get(text);
         if (seenAs && seenAs !== r.code) fail(`${r.code} and ${seenAs} show the same line`);
+        if (r.locks && await p.locator('#sendBtn').isEnabled()) fail(`${how}: Send is still enabled`);
         lines.set(text, r.code);
-        const retry = await p.locator('#messages .msg-act-btn', { hasText: 'Retry' }).count();
+        const retry = await p.locator(RETRY).count();
         if (retry !== (r.retry ? 1 : 0)) fail(`${how}: ${retry} Retry control(s), expected ${r.retry ? 1 : 0}`);
         // Refused before anything was stored: the question comes off the screen. Retry: it stays.
         const bubbles = await p.locator('#messages .msg-physician').count();
@@ -512,16 +569,25 @@ export default {
         if (!same(link, r.link ? [r.link] : [])) fail(`${how}: links ${JSON.stringify(link)}, expected ${JSON.stringify(r.link ? [r.link] : [])}`);
         if (r.locks ? !(await p.locator('#input').isDisabled()) : await p.inputValue('#input') !== TYPED) fail(`${how}: the composer is ${r.locks ? 'not locked' : `left with "${await p.inputValue('#input')}"`}`);
       } else {
-        if (await p.locator('#messages .msg-act-btn', { hasText: 'Retry' }).count()) fail(`${how}: Retry offered before the episode was read back`);
+        if (await p.locator(RETRY).count()) fail(`${how}: Retry offered before the episode was read back`);
       }
     }
     for (const u of UNLISTED) for (const streamed of [false, true]) {
       const how = `${JSON.stringify(u.body)} (${streamed ? 'streamed done event' : `HTTP ${u.status}`})`;
       const { page: p } = await refuse(portal, u, streamed);
-      const text = (await lastNotice(p)).replace(/^ระบบ \/ System:\s*/, '').replace(/\s*ลองใหม่ \/ Retry.*$/, '');
-      if (!u.want.test(text)) fail(`${how}: shown "${text}", expected ${u.want}`);
-      if (/\[object Object\]|undefined/.test(text)) fail(`${how}: reads "${text}"`);
-      if (await p.locator('#messages .msg-act-btn', { hasText: 'Retry' }).count() !== 1) fail(`${how}: no Retry`);
+      const text = await noticeText(p);
+      const want = u.want[lang];
+      if (!want.test(text)) fail(`${how}: shown "${text}", expected ${want}`);
+      const sent = typeof u.body.error === 'string' ? u.body.error : 'String must contain';
+      if ((await p.locator('#messages').innerText()).includes(sent)) fail(`${how}: what the server wrote is on screen`);
+      if (await p.locator('#messages .msg-system [data-content]').count()) fail(`${how}: the notice is marked data-content (stored data only)`);
+      // Retry is found by its class, and named in the page's language alone. It is there only where sending the
+      // same turn again can succeed; where it is not, the question is off the screen and back in the box.
+      const retry = await p.locator(RETRY).evaluateAll((bs) => bs.map((b) => b.innerText.trim()));
+      const wantRetry = u.retry ? [COPY.retry[lang]] : [];
+      if (!same(retry, wantRetry)) fail(`${how}: Retry control(s) ${JSON.stringify(retry)}, expected ${JSON.stringify(wantRetry)}`);
+      if (!u.retry && await p.inputValue('#input') !== TYPED) fail(`${how}: no Retry, and the box holds "${await p.inputValue('#input')}", expected the typed text back`);
+      if (!u.retry && await p.locator('#messages .msg-physician').count() !== 1) fail(`${how}: no Retry, yet the refused question is still on screen`);
     }
     // The controls a refusal adds, at phone width: the consent link and Retry, floors and contrast.
     const consent = REFUSALS[0];
@@ -533,7 +599,7 @@ export default {
     await c.locator('#messages .msg-system a[href="/dashboard"]').click();
     await c.waitForURL(portal.origin + '/dashboard');
     const { page: f } = await refuse(portal, { status: 502, body: { error: 'x', code: 'rimpl_unavailable' } }, true, { phone: true });
-    await assertControlFloors(f.locator('#messages .msg-act-btn', { hasText: 'Retry' }));
+    await assertControlFloors(f.locator(RETRY));
     await assertContrast(f, '#messages .msg-system .msg-act-btn span', 'Retry');
   },
 
@@ -545,14 +611,22 @@ export default {
     const page = await openChat(portal);
     const clip = () => page.evaluate(() => navigator.clipboard.readText());
     await watchLive(page);
+    const lang = await langOf(page);
+    const NAMES = await namesOf(page);
+    // The short "copied" state: the button's own mark, reading this language's word.
+    const copiedState = async (p) => {
+      await p.locator('.code-copy-btn.is-copied').waitFor({ timeout: 1000 });
+      const text = (await p.locator('.code-copy-btn.is-copied').innerText()).trim();
+      if (text !== COPY.copied[lang]) fail(`the copied state reads "${text}", expected "${COPY.copied[lang]}"`);
+    };
     // Loaded history: one block, one button, by its accessible name.
     const button = byName(page, NAMES.codeCopy);
     if (await button.count() !== 1 || await page.locator('#messages pre').count() !== 1) fail(`${await button.count()} "${NAMES.codeCopy}" button(s) for ${await page.locator('#messages pre').count()} code block(s)`);
     await page.evaluate(() => navigator.clipboard.writeText('stale'));
     await button.click();
-    await page.locator('.code-copy-btn', { hasText: 'Copied' }).waitFor({ timeout: 1000 });
+    await copiedState(page);
     if (await clip() !== CODE) fail(`the clipboard holds ${JSON.stringify(await clip())}, expected ${JSON.stringify(CODE)}`);
-    await page.waitForFunction(() => window.__live.some((t) => t.includes('Code copied')), null, { timeout: 2000 }).catch(() => fail('the copy was not announced through #chatLive'));
+    await page.waitForFunction((said) => window.__live.some((t) => t.includes(said)), COPY.codeCopied[lang], { timeout: 2000 }).catch(() => fail('the copy was not announced through #chatLive'));
     await button.waitFor({ timeout: 4000 });   // the short "copied" state ends
     // A streamed reply: no button while it is written, one per block once it settles, each copying its own block.
     await send(page, 'show me');
@@ -574,7 +648,7 @@ export default {
     await assertContrast(dark, '#messages .code-copy-btn', 'code copy');
     await assertControlFloors(dark.locator('#messages .code-copy-btn'));
     await dark.locator('#messages .code-copy-btn').tap();
-    await dark.locator('.code-copy-btn', { hasText: 'Copied' }).waitFor({ timeout: 1000 });
+    await copiedState(dark);
     await assertContrast(dark, '#messages .code-copy-btn', 'code copy (copied)');
     await assertControlFloors(dark.locator('#messages .code-copy-btn'));
     if (await dark.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) fail('a code block overflows sideways at phone width');
@@ -655,9 +729,11 @@ export default {
 
     api();
     let page = await openChat(portal);
+    const lang = await langOf(page);
+    const NAMES = await namesOf(page);
     const thumbs = page.locator('#messages .msg-assistant').first().locator('.msg-rate-btn');
     if (await thumbs.count() !== 2 || await byName(page, NAMES.up).count() !== 1 || await byName(page, NAMES.down).count() !== 1) fail('a stored reply needs one thumbs-up and one thumbs-down button, named');
-    const beside = await page.locator('#messages .msg-assistant').first().locator('.msg-actions > *').evaluateAll((els) => els.map((e) => (e.getAttribute('aria-label') || e.textContent).trim()));
+    const beside = await page.locator('#messages .msg-assistant').first().locator('.msg-actions > *').evaluateAll((els) => els.map((e) => (e.getAttribute('aria-label') || e.innerText).trim()));
     if (!same(beside, [NAMES.copy, NAMES.report, NAMES.up, NAMES.down])) fail(`the reply's action row reads ${JSON.stringify(beside)}`);
     await expectState(page, NONE, 'loaded with no rating');
     // Set.
@@ -681,7 +757,7 @@ export default {
     await expectState(page, NONE, 'after a reload with the rating removed');
     // A failed call puts the previous state back and says so: on set, on change and on remove.
     const toastSays = async (when) => {
-      const t = page.locator('.toast', { hasText: 'Could not save your rating' });
+      const t = page.locator('.toast', { hasText: COPY.ratingFailed[lang] });
       await t.first().waitFor({ timeout: 2000 }).catch(() => fail(`${when}: no message told the physician the rating was not saved`));
       if (await t.first().getAttribute('role') !== 'alert') fail(`${when}: the failure message is not an alert`);
       await assertTextFloor(t.first());
@@ -750,7 +826,7 @@ export default {
       await p.fill('#input', 'ข้อความที่กำลังพิมพ์');
       failing = true;
       await p.locator('#messages .msg-rate-btn').first().tap();
-      const t = p.locator('.toast', { hasText: 'Could not save your rating' });
+      const t = p.locator('.toast', { hasText: COPY.ratingFailed[lang] });
       await t.waitFor({ timeout: 2000 });
       await settle(350);   // its slide-in
       await assertTextFloor(t);
@@ -791,9 +867,11 @@ export default {
     chatApi(portal, (req, res) => stream(res, ['Second ', 'reply.'], doneBody('Second reply.'), 150));
     const page = await openChat(portal);
     const clip = () => page.evaluate(() => navigator.clipboard.readText());
+    const lang = await langOf(page);
+    const NAMES = await namesOf(page);
     await page.evaluate(() => navigator.clipboard.writeText('stale'));
     await byName(page, NAMES.copy).click();
-    await page.locator('.toast', { hasText: 'Copied' }).waitFor({ timeout: 2000 });
+    await page.locator('.toast', { hasText: COPY.copied[lang] }).waitFor({ timeout: 2000 });
     if (await clip() !== REPLY) fail(`Copy put ${JSON.stringify(await clip())} on the clipboard, expected the reply as written`);
     // A new reply gets its own Copy, which copies that reply.
     await send(page, 'and then?');

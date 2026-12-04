@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th">
+<html lang="th" data-title-th="CLICS — เริ่ม Professional Learning Episode ใหม่" data-title-en="CLICS — Start a new Professional Learning Episode">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -8,6 +8,7 @@
   <meta name="theme-color" content="#181715" media="(prefers-color-scheme: dark)" />
   <title>CLICS — เริ่ม Professional Learning Episode ใหม่</title>
   <script>(function(){var d=document.documentElement,p,dk;try{p=localStorage.getItem('clics_theme')}catch(e){}if(p!=='light'&&p!=='dark')p='system';d.setAttribute('data-theme-pref',p);try{dk=p==='dark'||(p==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);if(dk)d.setAttribute('data-theme','dark');if(p!=='system'){var m=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<m.length;i++)m[i].setAttribute('content',dk?'#181715':'#faf9f5');}var v=localStorage.getItem('clics_view');if(v==='mobile'||v==='desktop')d.setAttribute('data-view',v);if(v==='mobile'||(v!=='desktop'&&matchMedia('(max-width:767px)').matches))d.setAttribute('data-mobile','');if(!d.hasAttribute('data-public')&&!localStorage.getItem('clics_token'))location.replace('/login');}catch(e){}})();</script>
+  <script src="/js/lang.js"></script>
   <!-- /ple-new moved to the start screen (/dashboard). Old links and bookmarks land there. A signed-out visit
        goes there too: the replace below runs after the snippet's /login and wins, and the start screen's own
        guard then sends it to /login. -->
@@ -19,8 +20,8 @@
 </head>
 <body>
   <main class="container" style="max-width:560px">
-    <p class="sub">หน้านี้ย้ายไปที่หน้าเริ่มต้นแล้ว<span class="bi-en">This page has moved to the start screen.</span></p>
-    <p style="margin-top:14px"><a class="btn btn-primary" style="min-height:44px;font-size:var(--fs-body-th)" href="/dashboard">ไปหน้าเริ่มต้น<span class="bi-en">Go to the start screen</span></a></p>
+    <p class="sub"><span data-lang="th">หน้านี้ย้ายไปที่หน้าเริ่มต้นแล้ว</span><span data-lang="en">This page has moved to the start screen.</span></p>
+    <p style="margin-top:14px"><a class="btn btn-primary" style="min-height:44px;font-size:var(--fs-body-th)" href="/dashboard"><span data-lang="th">ไปหน้าเริ่มต้น</span><span data-lang="en">Go to the start screen</span></a></p>
   </main>
 </body>
 </html>

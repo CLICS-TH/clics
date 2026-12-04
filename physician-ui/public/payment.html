@@ -1,13 +1,14 @@
 <!DOCTYPE html>
-<html lang="th">
+<html lang="th" data-title-th="CLICS — การรับเงิน" data-title-en="CLICS — Payments">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <!-- Browser chrome follows the OS; js/boot.js and the snippet below pin both to the chosen theme when the reader overrides it. -->
   <meta name="theme-color" content="#faf9f5" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#181715" media="(prefers-color-scheme: dark)" />
-  <title>CLICS — การรับเงิน / Payments</title>
+  <title>CLICS — การรับเงิน</title>
   <script>(function(){var d=document.documentElement,p,dk;try{p=localStorage.getItem('clics_theme')}catch(e){}if(p!=='light'&&p!=='dark')p='system';d.setAttribute('data-theme-pref',p);try{dk=p==='dark'||(p==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);if(dk)d.setAttribute('data-theme','dark');if(p!=='system'){var m=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<m.length;i++)m[i].setAttribute('content',dk?'#181715':'#faf9f5');}var v=localStorage.getItem('clics_view');if(v==='mobile'||v==='desktop')d.setAttribute('data-view',v);if(v==='mobile'||(v!=='desktop'&&matchMedia('(max-width:767px)').matches))d.setAttribute('data-mobile','');if(!d.hasAttribute('data-public')&&!localStorage.getItem('clics_token'))location.replace('/login');}catch(e){}})();</script>
+  <script src="/js/lang.js"></script>
   <link rel="stylesheet" href="/css/fonts.css" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/css/main.css" />
@@ -19,32 +20,32 @@
   <main id="main" tabindex="-1">
   <div class="container" style="max-width:560px">
     <header class="page-intro">
-      <p class="eyebrow">ค่าตอบแทน · Compensation</p>
-      <h1>ข้อมูลการรับเงิน <span style="font-family:var(--font-body)">/ Payment details</span></h1>
-      <p class="sub">กรอกบัญชีธนาคารหรือพร้อมเพย์ เพื่อรับค่าตอบแทนสำหรับแต่ละ Professional Learning Episode ที่ทำสำเร็จ / Provide a bank account or PromptPay to receive compensation for each completed episode.</p>
+      <p class="eyebrow"><span data-lang="th">ค่าตอบแทน</span><span data-lang="en">Compensation</span></p>
+      <h1><span data-lang="th">ข้อมูลการรับเงิน</span><span data-lang="en">Payment details</span></h1>
+      <p class="sub"><span data-lang="th">กรอกบัญชีธนาคารหรือพร้อมเพย์ เพื่อรับค่าตอบแทนสำหรับแต่ละ PLE ที่ทำสำเร็จ</span><span data-lang="en">Add a bank account or PromptPay to receive compensation for each completed PLE.</span></p>
     </header>
 
     <div class="card">
-      <p id="rateNote" class="sub" style="margin-top:0">กำลังโหลด… / Loading…</p>
+      <p id="rateNote" class="sub" style="margin-top:0"><span data-lang="th">ค่าตอบแทนจ่ายตามจำนวน PLE ที่ทำสำเร็จ</span><span data-lang="en">The study team pays per completed PLE.</span></p>
       <form id="payForm" novalidate>
-        <label for="account_name">ชื่อบัญชี<span class="bi-en">Account name</span></label>
+        <label for="account_name"><span data-lang="th">ชื่อบัญชี</span><span data-lang="en">Account name</span></label>
         <input type="text" id="account_name" autocomplete="name" required />
 
-        <label for="bank">ธนาคาร<span class="bi-en">Bank</span></label>
-        <input type="text" id="bank" placeholder="เช่น ธนาคารกสิกรไทย / e.g. Kasikornbank" />
+        <label for="bank"><span data-lang="th">ธนาคาร</span><span data-lang="en">Bank</span></label>
+        <input type="text" id="bank" placeholder="เช่น ธนาคารกสิกรไทย" data-placeholder-th="เช่น ธนาคารกสิกรไทย" data-placeholder-en="e.g. Kasikornbank" />
 
-        <label for="account_no">เลขที่บัญชี<span class="bi-en">Account number</span></label>
+        <label for="account_no"><span data-lang="th">เลขที่บัญชี</span><span data-lang="en">Account number</span></label>
         <input type="text" id="account_no" inputmode="numeric" autocomplete="off" />
 
-        <label for="promptpay">พร้อมเพย์<span class="bi-en">PromptPay (phone / ID)</span></label>
+        <label for="promptpay"><span data-lang="th">พร้อมเพย์</span><span data-lang="en">PromptPay (phone or ID number)</span></label>
         <input type="text" id="promptpay" inputmode="tel" autocomplete="off" />
 
-        <p class="sub" style="margin-top:.75rem">ต้องกรอกเลขที่บัญชี หรือ พร้อมเพย์ อย่างน้อยหนึ่งอย่าง / Provide an account number or a PromptPay ID.</p>
-        <p id="formMsg" class="error-msg" style="display:none"></p>
-        <button type="submit" class="btn" id="saveBtn" style="margin-top:.5rem">บันทึก<span class="bi-en">Save</span></button>
-        <span id="savedNote" style="display:none;margin-left:.6rem;color:var(--ok,#3c8c4f);font-size:.85rem"></span>
+        <p class="sub" style="margin-top:.75rem"><span data-lang="th">ต้องกรอกเลขที่บัญชี หรือ พร้อมเพย์ อย่างน้อยหนึ่งอย่าง</span><span data-lang="en">Enter an account number or a PromptPay ID, at least one.</span></p>
+        <p id="formMsg" class="error-msg" role="alert" style="display:none"></p>
+        <button type="submit" class="btn" id="saveBtn" style="margin-top:.5rem"><span data-lang="th">บันทึก</span><span data-lang="en">Save</span></button>
+        <span id="savedNote" role="status" style="display:none;margin-left:.6rem;color:var(--ok,#3c8c4f);font-size:.85rem"></span>
       </form>
-      <p class="sub" style="margin-top:1rem;font-size:.8rem">🔒 ข้อมูลถูกเข้ารหัสและเก็บภายในระบบเท่านั้น ไม่ถูกส่งไปยัง AI / Encrypted and stored on-premise only — never sent to AI.</p>
+      <p class="sub" style="margin-top:1rem;font-size:.8rem">🔒 <span data-lang="th">ข้อมูลถูกเข้ารหัสและเก็บภายในระบบเท่านั้น ไม่ถูกส่งไปยัง AI</span><span data-lang="en">Encrypted and stored on-premise only. Never sent to AI.</span></p>
     </div>
   </div>
   </main>
@@ -61,13 +62,17 @@
   <script>
     const $ = (id) => document.getElementById(id);
     const msg = $('formMsg'), saved = $('savedNote');
+    const L = clicsLang.pair;
+    // The form's one error line, always a pair. What the server said is never shown as it came: js/api.js
+    // (serverCopy) holds the line for each known answer, and anything else reads as this page's own line.
+    function showMsg(th, en) { msg.removeAttribute('data-content'); msg.innerHTML = L(th, en); msg.style.display = 'block'; }
+    function showRefusal(res, th, en) { window.serverCopy.into(msg, res, { th, en }, {}); msg.style.display = 'block'; }
 
     // Compensation is physician-only — bounce other roles (the backend also enforces this).
     api.me().then(r => { const role = r && r.user && r.user.role; if (role && role !== 'physician') location.replace('/dashboard'); }).catch(() => {});
 
-    // Show the current ฿/PLE rate (any authed user may read the flag endpoint).
-    api.pilotMode().catch(() => null); // warm; rate shown from settings is superadmin-only, so keep a generic note
-    $('rateNote').textContent = 'ค่าตอบแทนจ่ายตามจำนวน Professional Learning Episode ที่ทำสำเร็จ / Paid per completed episode by the study team.';
+    // The ฿/PLE rate is superadmin-only, so #rateNote is a generic line written in the page.
+    api.pilotMode().catch(() => null); // warm
 
     // Prefill from any saved details.
     (async () => {
@@ -90,13 +95,13 @@
         account_no: $('account_no').value.trim(),
         promptpay: $('promptpay').value.trim(),
       };
-      if (!body.account_name) { msg.textContent = 'กรุณากรอกชื่อบัญชี / Enter the account name.'; msg.style.display = 'block'; return; }
-      if (!body.account_no && !body.promptpay) { msg.textContent = 'กรุณากรอกเลขที่บัญชีหรือพร้อมเพย์ / Enter an account number or PromptPay.'; msg.style.display = 'block'; return; }
+      if (!body.account_name) { showMsg('กรุณากรอกชื่อบัญชี', 'Enter the account name.'); return; }
+      if (!body.account_no && !body.promptpay) { showMsg('กรุณากรอกเลขที่บัญชีหรือพร้อมเพย์', 'Enter an account number or PromptPay.'); return; }
       const btn = $('saveBtn'); btn.disabled = true;
       const res = await api.savePaymentInfo(body);
       btn.disabled = false;
-      if (res && res.ok) { saved.textContent = '✓ บันทึกแล้ว / Saved'; saved.style.display = 'inline'; }
-      else { msg.textContent = (res && res.error && typeof res.error === 'string') ? res.error : 'บันทึกไม่สำเร็จ กรุณาลองใหม่ / Could not save. Please try again.'; msg.style.display = 'block'; }
+      if (res && res.ok) { saved.innerHTML = '✓ ' + L('บันทึกแล้ว', 'Saved'); saved.style.display = 'inline'; }
+      else showRefusal(res || {}, 'บันทึกไม่สำเร็จ กรุณาลองใหม่', 'Could not save. Please try again.');
     });
   </script>
 </body>

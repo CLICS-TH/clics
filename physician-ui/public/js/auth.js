@@ -10,20 +10,21 @@ function getUser() {
 // fails there, so a token left in place loops forever. (/login itself discards expired tokens, and
 // staff tokens go to the dashboard handoff, which /login guards for 6 s itself.)
 // Throws to halt the calling page's script (the page is navigating away).
-function redirectToLogin(msg) {
-  window.expireSession(msg);
+// `why` names the line /login shows (login.html AUTH_NOTICES).
+function redirectToLogin(why) {
+  window.expireSession(why);
   throw new Error('clics: redirecting to login');
 }
 
 function guardPage() {
-  if (!localStorage.getItem('clics_token')) redirectToLogin('กรุณาเข้าสู่ระบบ / Please sign in.');
+  if (!localStorage.getItem('clics_token')) redirectToLogin('signin');
 }
 
 // Returns the verified user so pages can `const user = auth.guardRole(...)`.
 function guardRole(...roles) {
   const user = getUser();
   if (!localStorage.getItem('clics_token') || !user || !roles.includes(user.role)) {
-    redirectToLogin('เซสชันไม่สมบูรณ์ — กรุณาเข้าสู่ระบบอีกครั้ง / Session was incomplete — please sign in again.');
+    redirectToLogin('incomplete');
   }
   return user;
 }

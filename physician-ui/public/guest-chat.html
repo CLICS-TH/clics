@@ -1,13 +1,14 @@
 <!DOCTYPE html>
-<html lang="th" data-public>
+<html lang="th" data-public data-title-th="CLICS — โหมดผู้เยี่ยมชม" data-title-en="CLICS — Guest mode">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <!-- Browser chrome follows the OS; js/boot.js and the snippet below pin both to the chosen theme when the reader overrides it. -->
   <meta name="theme-color" content="#faf9f5" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#181715" media="(prefers-color-scheme: dark)" />
-  <title>CLICS — โหมดผู้เยี่ยมชม / Guest</title>
+  <title>CLICS — โหมดผู้เยี่ยมชม</title>
   <script>(function(){var d=document.documentElement,p,dk;try{p=localStorage.getItem('clics_theme')}catch(e){}if(p!=='light'&&p!=='dark')p='system';d.setAttribute('data-theme-pref',p);try{dk=p==='dark'||(p==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);if(dk)d.setAttribute('data-theme','dark');if(p!=='system'){var m=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<m.length;i++)m[i].setAttribute('content',dk?'#181715':'#faf9f5');}var v=localStorage.getItem('clics_view');if(v==='mobile'||v==='desktop')d.setAttribute('data-view',v);if(v==='mobile'||(v!=='desktop'&&matchMedia('(max-width:767px)').matches))d.setAttribute('data-mobile','');}catch(e){}})();</script>
+  <script src="/js/lang.js"></script>
   <link rel="stylesheet" href="/css/fonts.css" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/css/main.css" />
@@ -16,34 +17,35 @@
   <script defer src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
 </head>
 <body>
-  <nav><span class="brand">CLICS</span><div><a href="/login">เข้าสู่ระบบ<span class="bi-en">Sign in</span></a></div></nav>
+  <nav><span class="brand">CLICS</span><div><a href="/login"><span data-lang="th">เข้าสู่ระบบ</span><span data-lang="en">Sign in</span></a></div></nav>
   <div class="container">
     <header class="page-intro">
-      <p class="eyebrow">Guest · โหมดผู้เยี่ยมชม</p>
-      <h1>ลองคุยกับผู้ช่วย AI</h1>
-      <p class="sub">โหมดผู้เยี่ยมชมแบบไม่ระบุตัวตน — ถามได้สูงสุด 2 คำถาม ไม่มีการบันทึกข้อมูลใด ๆ · Anonymous trial — up to 2 prompts, nothing is saved.</p>
+      <p class="eyebrow"><span data-lang="th">โหมดผู้เยี่ยมชม</span><span data-lang="en">Guest mode</span></p>
+      <h1><span data-lang="th">ลองคุยกับผู้ช่วย AI</span><span data-lang="en">Try a chat with the AI assistant</span></h1>
+      <p class="sub"><span data-lang="th">โหมดผู้เยี่ยมชมแบบไม่ระบุตัวตน — ถามได้สูงสุด 2 คำถาม ไม่มีการบันทึกข้อมูลใด ๆ</span><span data-lang="en">An anonymous trial: up to 2 questions, and nothing is saved.</span></p>
     </header>
 
     <div class="guest-banner">
-      <span class="guest-pill" id="remaining">2 prompts left</span>
-      <span>ไม่มีบัญชี ไม่บันทึกประวัติ ทุกอย่างหายไปเมื่อปิดหน้านี้ / No account, no history — everything is gone when you leave.</span>
+      <span class="guest-pill" id="remaining"><span data-lang="th">เหลือ 2 คำถาม</span><span data-lang="en">2 questions left</span></span>
+      <span><span data-lang="th">ไม่มีบัญชี ไม่บันทึกประวัติ ทุกอย่างหายไปเมื่อปิดหน้านี้</span><span data-lang="en">No account and no history. Everything is gone when you close this page.</span></span>
     </div>
 
     <div class="chat-window card" style="padding:0">
-      <div class="chat-messages" id="messages" style="padding:16px" role="log" aria-live="off" aria-label="บทสนทนา / Conversation" tabindex="0"></div>
+      <div class="chat-messages" id="messages" style="padding:16px" role="log" aria-live="off" aria-label="บทสนทนา" data-label-th="บทสนทนา" data-label-en="Conversation" tabindex="0"></div>
       <!-- The ONE announcer for this chat (js/ui.js announceChat). The log above stays navigable but silent: read live it
-           also announced every Copy / Report button inside each new bubble. This node only ever holds speaker + plain text. -->
+           also announced every Copy / Report button inside each new bubble. This node only ever holds speaker + plain text:
+           it is not rendered, and what it speaks is the AI's reply or a notice in the language being read. -->
       <div id="chatLive" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
       <div style="padding:12px 16px;border-top:1px solid var(--hairline)">
         <!-- Same .composer primitive as /ple-chat: field border, focus ring and 16px type come with it. (.chat-input-row had no CSS, so this textarea was an unstyled UA box.) -->
         <div class="composer">
-          <label for="input" class="sr-only">พิมพ์คำถามทางคลินิก / Type a clinical question</label>
-          <textarea id="input" rows="2" placeholder="พิมพ์คำถามทางคลินิก... / Type a clinical question..." aria-describedby="hint"></textarea>
-          <button class="composer-send" id="sendBtn" data-icon="arrowUp" data-icon-size="20" aria-label="ส่ง / Send"></button>
+          <label for="input" class="sr-only"><span data-lang="th">พิมพ์คำถามทางคลินิก</span><span data-lang="en">Type a clinical question</span></label>
+          <textarea id="input" rows="2" placeholder="พิมพ์คำถามทางคลินิก..." data-placeholder-th="พิมพ์คำถามทางคลินิก..." data-placeholder-en="Type a clinical question…" aria-describedby="hint"></textarea>
+          <button class="composer-send" id="sendBtn" data-icon="arrowUp" data-icon-size="20" aria-label="ส่ง" data-label-th="ส่ง" data-label-en="Send"></button>
         </div>
         <!-- CREC082 AI Governance &amp; Safety Plan §7 — standing "AI may be wrong" notice. Static on purpose: it must show before the first message and survive any JS failure. -->
-        <p class="ai-disclaimer" role="note"><span lang="th">AI อาจให้ข้อมูลผิดพลาดหรือล้าสมัย — โปรดตรวจสอบกับแนวทางเวชปฏิบัติปัจจุบันก่อนนำไปใช้กับผู้ป่วย</span><span class="ai-disclaimer-en" lang="en">AI can be wrong or out of date. Verify against current guidelines before applying to a patient.</span></p>
-        <p id="hint" class="session-hint" style="margin-top:6px"><span class="hint-fine">Shift+Enter ขึ้นบรรทัดใหม่ · Enter ส่ง<span class="bi-en">Shift+Enter for a new line · Enter to send</span></span><span class="hint-touch"><span class="nowrap">แตะปุ่มส่งเพื่อส่ง</span> · <span class="nowrap">Enter ขึ้นบรรทัด</span><span class="bi-en">Tap Send to send · Enter for a new line</span></span></p>
+        <p class="ai-disclaimer" role="note"><span lang="th" data-lang="th">AI อาจให้ข้อมูลผิดพลาดหรือล้าสมัย — โปรดตรวจสอบกับแนวทางเวชปฏิบัติปัจจุบันก่อนนำไปใช้กับผู้ป่วย</span><span class="ai-disclaimer-en" lang="en" data-lang="en">AI can be wrong or out of date. Verify against current guidelines before applying to a patient.</span></p>
+        <p id="hint" class="session-hint" style="margin-top:6px"><span class="hint-fine"><span data-lang="th"><span class="nowrap">Shift+Enter ขึ้นบรรทัดใหม่</span> · <span class="nowrap">Enter ส่ง</span></span><span data-lang="en"><span class="nowrap">Shift+Enter for a new line</span> · <span class="nowrap">Enter to send</span></span></span><span class="hint-touch"><span data-lang="th"><span class="nowrap">แตะปุ่มส่งเพื่อส่ง</span> · <span class="nowrap">Enter ขึ้นบรรทัด</span></span><span data-lang="en"><span class="nowrap">Tap Send to send</span> · <span class="nowrap">Enter for a new line</span></span></span></p>
       </div>
     </div>
     <div id="guestCta" style="margin-top:16px"></div>
@@ -53,6 +55,8 @@
   <script src="/js/api.js"></script>
   <script src="/js/icons.js"></script>
   <script src="/js/ui.js"></script>
+  <!-- js/ui.js in one language (its own copy is Thai followed by English, for Booth). -->
+  <script src="/js/portal-copy.js"></script>
   <script src="/js/guest-chat.js"></script>
   <script src="/js/boot.js" defer></script>
 </body>

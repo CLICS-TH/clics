@@ -1,7 +1,9 @@
 // Start screen (the signed-in home, /dashboard). Rows: docs/convention-checklist.md, ids start-screen/*.
-import { json } from '../lib/portal.mjs';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { json, PUBLIC } from '../lib/portal.mjs';
 import { assertControlFloors, assertTextFloor, assertTouchTarget } from '../lib/floors.mjs';
-import { USER, shellApi, openSignedIn, assertContrast, assertGlossGap } from './portal-shell.mjs';
+import { USER, shellApi, openSignedIn, assertContrast, assertOneLanguage, langOf } from './portal-shell.mjs';
 
 const settle = (ms = 250) => new Promise((r) => setTimeout(r, ms));
 const fail = (msg) => { throw new Error(msg); };
@@ -50,28 +52,19 @@ const REFUSALS = [
   { code: 'deactivated', status: 403, error: 'Account deactivated. Contact an administrator.' },
 ];
 
-// The approved consent wording, as master showed it before the start screen was rebuilt (js/dashboard.js at
-// origin/master, each element's text): a change to any character of it is a change to the consent itself.
-const CONSENT = {
-  eyebrow: "ยินดีต้อนรับสู่โครงการนำร่อง · Welcome",
-  title: "ก่อนเริ่ม มีสามเรื่องที่อยากให้มั่นใจThree things, before you begin",
-  heads: [
-    "ใช้เฉพาะเคสที่ไม่ระบุตัวตนUse de-identified cases only",
-    "คะแนนระยะนี้เป็นการทดลองScores are provisional for now",
-    "บันทึกและตรวจโดย AI และผู้ตรวจประเมินRecorded & reviewed by AI + auditors",
-  ],
-  lines: [
-    "ไม่ต้องใส่ชื่อหรือรหัสผู้ป่วย — ระบบเก็บเฉพาะการให้เหตุผลของคุณ / No patient names or IDs — we keep only your reasoning.",
-    "ยังไม่นับเป็นหน่วยกิต CME — ระยะนี้คือการปรับเทียบเครื่องมือ / Not yet CME credit — this phase calibrates the instrument.",
-    "เพื่อตรวจสอบความเที่ยงตรงและเป็นธรรมของการให้คะแนน / To validate that scoring is accurate and fair.",
-  ],
-  checks: [
-    " เข้าร่วมโดยสมัครใจ ถอนตัวได้ทุกเมื่อ / I take part voluntarily and may withdraw anytime.",
-    " จะไม่กรอกข้อมูลที่ระบุตัวผู้ป่วย / I will not enter patient-identifiable data.",
-    " เข้าใจว่าคะแนนเป็นข้อมูลวิจัย ไม่ใช้ตัดสินใบอนุญาต / Scores are research data, not used for licensure.",
-    " ยินยอมให้ AI และผู้เชี่ยวชาญประเมินแบบไม่ระบุตัวตน / I consent to de-identified AI + expert evaluation.",
-  ],
-  button: "ยอมรับและเริ่มใช้งานI consent — let's begin",
+// The approved consent wording, one line per element, in each language: physician-ui/protected-text.json,
+// written from master by scripts/conventions/protected-text.mjs (`--check` fails on any byte that differs). A
+// change to any character of a line is a change to the consent itself.
+const CONSENT = JSON.parse(readFileSync(join(PUBLIC, '..', 'protected-text.json'), 'utf8')).texts.find((t) => t.id === 'consent').lines;
+if (CONSENT.length !== 13) throw new Error(`the protected-text list holds ${CONSENT.length} consent lines, expected 13`);
+
+const THAI = /[\u0E00-\u0E7F]/;
+// A line the page wrote is in the page's language: Thai on a Thai page; on an English page, words and no Thai.
+const inLanguage = (text, lang) => (lang === 'en' ? !THAI.test(text) && /[A-Za-z]{4}/.test(text) : THAI.test(text));
+// The start screen's own words a row reads, as js/dashboard.js writes them.
+const COPY = {
+  generic: { th: 'เริ่มบทเรียนไม่สำเร็จ กรุณาลองใหม่', en: 'Could not start the episode. Please try again.' },
+  blank: { th: /ช่องว่าง/, en: /\bblank\b/i },
 };
 
 const dark = { storage: { clics_theme: 'dark' } };
@@ -117,19 +110,21 @@ export default {
     if (!/500/.test(tooLong)) fail(`501 characters were refused with "${tooLong}"`);
     await settle();
     if (posted.length) fail(`an empty or over-long box sent ${posted.length} request(s)`);
-    // Each refusal has its own bilingual line, and the actionable ones lead somewhere.
+    // Each refusal has its own line, in the page's language, and the actionable ones lead somewhere.
+    const lang = await langOf(page);
     const lines = new Map();
     for (const r of REFUSALS) {
       answer = { status: r.status, body: { error: r.error, code: r.code, ...(r.reason ? { reason: r.reason } : {}) } };
       await page.fill('#complaint', 'ผู้ป่วยหญิง ไข้ 3 วัน');
       await sendAndWait(page, posted);
       const said = await errorText(page);
-      if (!/[฀-๿]/.test(said) || !/[A-Za-z]{4}/.test(said)) fail(`${r.code}: "${said}" is not in both languages`);
-      if (said === r.error) fail(`${r.code}: the server's English sentence was shown as is`);
+      if (!inLanguage(said, lang)) fail(`${r.code}: "${said}" is not in the page's language (${lang})`);
+      // The page's own line, never the server's sentence: not the same words, and not marked as stored content.
+      if (said === r.error || await page.locator('#startError [data-content]').count()) fail(`${r.code}: the server's English sentence was shown as is`);
       if (lines.has(said)) fail(`${r.code} and ${lines.get(said)} show the same message`);
       lines.set(said, r.code);
       if (r.link && await page.locator(`#startError a[href="${r.link}"]`).count() !== 1) fail(`${r.code}: no link to ${r.link}`);
-      await assertGlossGap(page.locator('#startError'), `the ${r.code} line`);
+      await assertOneLanguage(page.locator('#startError'), `the ${r.code} line`);
       await assertContrast(page, '#startError', `the ${r.code} line`, { deep: true });
       if (r.code === 'consent_required') {
         await page.locator('#consentBtn').waitFor();
@@ -138,18 +133,21 @@ export default {
       if (new URL(page.url()).pathname !== '/dashboard') fail(`${r.code}: the page left the start screen`);
     }
     // A validation refusal (zod), an unknown code with a sentence, and one with nothing readable.
+    // Each shows the Portal's own line, exactly, in the page's language: never the server's sentence or field names.
+    const is = (line) => ({ test: (said) => said === line[lang], source: line[lang] });
     const odd = [
-      [{ status: 400, body: { error: { formErrors: [], fieldErrors: { chief_complaint: ['String must contain at most 500 character(s)'] } } } }, /chief_complaint.*at most 500/],
-      [{ status: 403, body: { error: 'Folder not found' } }, /^Folder not found$/],
-      [{ status: 418, body: { code: 'teapot', error: 'A new refusal the page does not know.' } }, /^A new refusal the page does not know\.$/],
-      [{ status: 500, body: { oops: true } }, /ไม่สำเร็จ/],
+      [{ status: 400, body: { error: { formErrors: [], fieldErrors: { chief_complaint: ['String must contain at most 500 character(s)'] } } } }, is({ th: 'ข้อมูลที่ส่งไม่ผ่านการตรวจสอบ', en: 'The request was not accepted.' })],
+      [{ status: 403, body: { error: 'Folder not found' } }, is({ th: 'ไม่พบโฟลเดอร์นี้', en: 'That folder was not found.' })],
+      [{ status: 418, body: { code: 'teapot', error: 'A new refusal the page does not know.' } }, is(COPY.generic)],
+      [{ status: 500, body: { error: 'ระบบขัดข้องภายใน' } }, is(COPY.generic)],
+      [{ status: 500, body: { oops: true } }, is(COPY.generic)],
     ];
     for (const [a, want] of odd) {
       answer = a;
       await page.fill('#complaint', 'ผู้ป่วยหญิง ไข้ 3 วัน');
       await sendAndWait(page, posted);
       const said = await errorText(page);
-      if (!want.test(said)) fail(`status ${a.status}: shown "${said}", expected ${want}`);
+      if (!want.test(said)) fail(`status ${a.status}: shown "${said}", expected "${want.source}"`);
       lines.set(said, String(a.status));
     }
     for (const said of lines.keys()) if (/\[object Object\]|undefined/.test(said)) fail(`a refusal reads "${said}"`);
@@ -224,13 +222,22 @@ export default {
     if (none.posted.length) fail('a PLE was created before consent was saved');
     await assertTextFloor(dialog);
     await assertTouchTarget(dialog.locator('input[type=checkbox]'));
-    // The approved wording, character for character.
+    // The approved wording, character for character, in the page's language: each element shows its line of
+    // the list, in the list's order, and the dialog shows nothing else.
+    const consentLang = await langOf(fresh);
     const wording = await dialog.evaluate((d) => {
-      const all = (sel) => [...d.querySelectorAll(sel)].map((n) => n.textContent);
-      return { eyebrow: all('.eyebrow')[0], title: all('h2')[0], heads: all('.consent-point b'), lines: all('.consent-point p'), checks: all('label.consent-chk'), button: all('#consentBtn')[0] };
+      const shown = (n) => n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden';
+      const part = (n) => (n.closest('.eyebrow') ? 'eyebrow' : n.closest('h2') ? 'title' : n.closest('.consent-point b') ? 'head' : n.closest('.consent-point p') ? 'body' : n.closest('label.consent-chk') ? 'check' : n.closest('#consentBtn') ? 'button' : 'elsewhere');
+      return { lines: [...d.querySelectorAll('[data-protected]')].filter(shown).map((n) => ({ id: n.getAttribute('data-protected'), text: n.textContent, part: part(n) })), all: d.innerText.replace(/\s+/g, '') };
     });
-    for (const [part, want] of Object.entries(CONSENT)) if (!same(wording[part], want)) fail(`the consent dialog's ${part} reads ${JSON.stringify(wording[part])}, the approved text is ${JSON.stringify(want)}`);
-    await assertGlossGap(dialog, 'the consent dialog');
+    const partOf = (id) => (/-head$/.test(id) ? 'head' : /-body$/.test(id) ? 'body' : /check-/.test(id) ? 'check' : id.split('/')[1]);
+    const approved = CONSENT.map((l) => ({ id: l.id, text: l[consentLang] ?? l.th, part: partOf(l.id) }));
+    if (!same(wording.lines, approved)) {
+      const at = approved.findIndex((l, i) => !same(l, wording.lines[i]));
+      fail(`the consent dialog's line ${approved[at] ? approved[at].id : 'after the last'} reads ${JSON.stringify(wording.lines[at])}, the approved text is ${JSON.stringify(approved[at])}`);
+    }
+    if (wording.all !== approved.map((l) => l.text).join('').replace(/\s+/g, '')) fail(`the consent dialog shows text that is not an approved line: ${wording.all}`);
+    await assertOneLanguage(dialog, 'the consent dialog');
     if (await dialog.locator('input[type=checkbox]').count() !== 4 || !(await fresh.locator('#consentBtn').isDisabled())) fail('the consent dialog must hold four boxes and a disabled button until all are ticked');
     for (const box of await dialog.locator('input[type=checkbox]').all()) await box.check();
     await assertControlFloors(fresh.locator('#consentBtn'));
@@ -258,7 +265,7 @@ export default {
     await small.locator('#startError a').waitFor();
     await assertTextFloor(small.locator('#startError'));
     await assertControlFloors(small.locator('#startError a'));
-    await assertGlossGap(small.locator('#startError'), 'the refusal line at phone width');
+    await assertOneLanguage(small.locator('#startError'), 'the refusal line at phone width');
     if (await small.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) fail('the start screen overflows sideways at phone width');
     // The questionnaire prompt, when it is due: its lines and its link, at phone width and in both themes.
     const due = { eligible: true, completed_ples: 3, response: null };
@@ -267,7 +274,7 @@ export default {
     await asked.locator('#acceptabilityPrompt a[href="/acceptability"]').waitFor();
     await assertTextFloor(asked.locator('#acceptabilityPrompt'));
     await assertControlFloors(asked.locator('#acceptabilityPrompt a'));
-    await assertGlossGap(asked.locator('#acceptabilityPrompt'), 'the questionnaire prompt');
+    await assertOneLanguage(asked.locator('#acceptabilityPrompt'), 'the questionnaire prompt');
     if (await asked.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) fail('the questionnaire prompt overflows sideways at phone width');
     // Contrast, light and dark: the whole start screen, typed and empty.
     for (const opts of [{}, dark]) {
@@ -278,7 +285,7 @@ export default {
       await assertContrast(p, 'main :is(h1, p, label, textarea, select, button, a, span)', 'start screen', { deep: true });
       await p.fill('#complaint', 'ผู้ป่วยหญิง ไข้ 3 วัน');
       await assertContrast(p, '#complaint, #startBtn, #startCount', 'start screen box', { deep: true });
-      await assertGlossGap(p.locator('main'), 'the start screen');
+      await assertOneLanguage(p.locator('main'), 'the start screen');
     }
   },
 
@@ -287,10 +294,12 @@ export default {
     const { posted } = startApi(portal);
     const page = await openStart(portal);
     const chips = page.locator('main .start-chip');
+    // A frame is read as it shows: the half in the page's language.
+    const lang = await langOf(page);
     const frames = await chips.allInnerTexts();
     if (frames.length !== 3) fail(`${frames.length} example prompts, expected three`);
     for (const f of frames) {
-      if (!/^[฀-๿]/.test(f) || !f.includes('___')) fail(`"${f}" is not a Thai sentence frame with blanks`);
+      if (!(lang === 'en' ? /^[A-Za-z]/.test(f) && !THAI.test(f) : /^[฀-๿]/.test(f)) || !f.includes('___')) fail(`"${f}" is not a sentence frame with blanks in the page's language (${lang})`);
       if (/\d/.test(f)) fail(`"${f}" carries a figure; a frame holds no patient data`);
     }
     if (new Set(frames).size !== 3) fail('two example prompts are the same');
@@ -312,7 +321,7 @@ export default {
       if (posted.length || new URL(page.url()).pathname !== '/dashboard') fail(`${when}: a frame with a blank was sent (${JSON.stringify(posted)})`);
       const said = await errorText(page);
       const at = await page.evaluate(() => { const b = document.getElementById('complaint'); return { focused: document.activeElement === b, picked: b.value.slice(b.selectionStart, b.selectionEnd), first: b.selectionStart === b.value.indexOf('___') }; });
-      if (!/ช่องว่าง/.test(said) || !/blank/i.test(said) || /500|อาการสำคัญก่อน/.test(said)) fail(`${when}: the refusal reads "${said}", expected a line about the blank left to fill`);
+      if (!COPY.blank[lang].test(said) || !inLanguage(said, lang) || /500|อาการสำคัญก่อน|chief complaint/i.test(said)) fail(`${when}: the refusal reads "${said}", expected a line about the blank left to fill, in the page's language (${lang})`);
       if (!at.focused || at.picked !== '___' || !at.first) fail(`${when}: the caret is not on the first blank left (${JSON.stringify(at)})`);
     };
     await refusedBlank('an untouched frame');
@@ -321,6 +330,7 @@ export default {
     if (await page.locator('#complaint').inputValue() !== frames[2].replace('___', 'ชาย')) fail('typing after a chip did not fill the first blank');
     if (frames[2].split('___').length > 2) await refusedBlank('a frame with one blank filled');
     await assertTextFloor(page.locator('#startError'));
+    await assertOneLanguage(page.locator('#startError'), 'the blank-left refusal');
     // Every blank filled: it starts.
     await page.fill('#complaint', frames[2].replaceAll('___', 'ไข้'));
     await page.click('#startBtn');
@@ -352,8 +362,9 @@ export default {
       return page.evaluate(() => {
         const text = (id) => document.getElementById(id).textContent.trim();
         const seen = (id) => { const n = document.getElementById(id); return !!n && n.getClientRects().length > 0; };
-        return { total: text('lpdpTotal'), passed: text('lpdpPassed'), labels: [...document.querySelectorAll('#lpdpCounts .lpdp-count-label')].map((n) => n.textContent), glosses: [...document.querySelectorAll('#lpdpCounts .lpdp-count-label .bi-en')].map((n) => n.textContent),
-          shown: seen('lpdpCounts'), note: seen('lpdpCountsNote'), noteText: text('lpdpCountsNote'), summary: seen('lpdpSummary'), empty: seen('noData') };
+        // Each label as it shows (the half in the page's language), and its English half whichever shows.
+        return { total: text('lpdpTotal'), passed: text('lpdpPassed'), labels: [...document.querySelectorAll('#lpdpCounts .lpdp-count-label')].map((n) => n.innerText.trim()), english: [...document.querySelectorAll('#lpdpCounts .lpdp-count-label [data-lang="en"]')].map((n) => n.textContent),
+          shown: seen('lpdpCounts'), note: seen('lpdpCountsNote'), noteText: document.getElementById('lpdpCountsNote').innerText.trim(), summary: seen('lpdpSummary'), empty: seen('noData'), lang: document.documentElement.lang === 'en' ? 'en' : 'th' };
       });
     };
     const fits = async (page, when) => {
@@ -367,7 +378,10 @@ export default {
     const none = await counts(first, 'with no scored episode');
     if (!none.shown || none.total !== '5' || none.passed !== '2') fail(`with five PLEs, two passed and none scored, /lpdp shows Total ${none.total} and Passed ${none.passed} (shown: ${none.shown})`);
     if (none.note || !none.empty || none.summary) fail(`with no scored episode the page should show the counts and its "no progress yet" notice only: ${JSON.stringify(none)}`);
-    if (!same(none.glosses, ['Total', 'Passed']) || none.labels.some((l) => !/^[฀-๿]/.test(l))) fail(`the count labels read ${JSON.stringify(none.labels)}, expected Thai first with the glosses Total and Passed`);
+    // The two counts are named exactly as master named them: Total and Passed in English, their Thai labels in Thai.
+    const COUNT_LABELS = { th: ['บทเรียนทั้งหมด', 'ผ่านแล้ว'], en: ['Total', 'Passed'] };
+    if (!same(none.english, COUNT_LABELS.en)) fail(`the counts' English labels read ${JSON.stringify(none.english)}, expected ${JSON.stringify(COUNT_LABELS.en)}`);
+    if (!same(none.labels, COUNT_LABELS[none.lang])) fail(`the count labels read ${JSON.stringify(none.labels)} in ${none.lang}, expected ${JSON.stringify(COUNT_LABELS[none.lang])}`);
     // Scored episodes: the same two numbers, above the latest score.
     api({ snapshots: [{ composite_score: 58, snapshot_at: '2026-11-02T03:00:00Z' }, { composite_score: 71, snapshot_at: '2026-11-09T03:00:00Z' }] });
     const scored = await counts(await openSignedIn(portal, '/lpdp'), 'with scored episodes');
@@ -376,12 +390,12 @@ export default {
     api({ list: [] });
     const zero = await counts(await openSignedIn(portal, '/lpdp'), 'with no PLE');
     if (zero.total !== '0' || zero.passed !== '0' || zero.note) fail(`with no PLE /lpdp shows ${JSON.stringify(zero)}`);
-    // The list did not load: unavailable, said in both languages, and never a 0.
+    // The list did not load: unavailable, said in the page's language, and never a 0.
     api({ list: null });
     const down = await openSignedIn(portal, '/lpdp');
     const lost = await counts(down, 'with the PLE list failing');
     if (/\d/.test(lost.total + lost.passed) || !lost.note) fail(`with the PLE list failing /lpdp shows Total "${lost.total}" and Passed "${lost.passed}" (notice shown: ${lost.note}); a failure is unavailable, never a number`);
-    if (!/[฀-๿]/.test(lost.noteText) || !/[A-Za-z]{4}/.test(lost.noteText)) fail(`the unavailable notice reads "${lost.noteText}", expected both languages`);
+    if (!inLanguage(lost.noteText, lost.lang)) fail(`the unavailable notice reads "${lost.noteText}", expected the page's language (${lost.lang})`);
     // Contrast in both themes, the floors at phone width, and no sideways overflow down to 320px: loaded and failed.
     for (const list of [FIVE, null]) {
       const when = list ? 'loaded' : 'unavailable';
@@ -399,7 +413,7 @@ export default {
         if (width !== 375) { await phone.setViewportSize({ width, height: 568 }); await phone.reload({ waitUntil: 'load' }); }
         await counts(phone, `${when} at ${width}px`);
         await assertTextFloor(phone.locator('#lpdpCounts p:not([hidden])'));
-        await assertGlossGap(phone.locator('#lpdpCounts'), `the counts (${when}) at ${width}px`);
+        await assertOneLanguage(phone.locator('#lpdpCounts'), `the counts (${when}) at ${width}px`);
         await fits(phone, `${when} at ${width}px`);
       }
     }

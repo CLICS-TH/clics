@@ -13,25 +13,8 @@
    paint nothing rather than flash the page. */
 html[data-forwarding] body { visibility: hidden; }
 
-/* ===== Language ===================================================================
- * Same mechanism as guide.css: both languages are in the document and one is display:none, which
- * also drops it from the accessibility tree and in-page find. The switch's buttons carry
- * `data-set-lang`, not `data-lang`, or the rule below would hide the English button itself. */
-.landing [data-lang="en"] { display: none; }
-html[data-manual-lang="en"] .landing [data-lang="th"] { display: none; }
-html[data-manual-lang="en"] .landing [data-lang="en"] { display: revert; }
-
 /* Chrome's Thai dictionary breaks ระบุตัว|ตน and 5–|10; these few phrases must stay whole. */
 .landing .nw { white-space: nowrap; }
-
-.landing .lang-switch { display: inline-flex; gap: 6px; }
-.landing .lang-switch .toggle-btn { font-size: 0.8125rem; }
-.landing .lang-switch .toggle-btn.is-on {
-  background: var(--coral-ring); border-color: var(--coral); color: var(--coral-text);
-}
-/* The pressed language still answers the pointer; this rule outranks main.css's .toggle-btn states. */
-.landing .lang-switch .toggle-btn.is-on:hover { color: var(--ink); }
-.landing .lang-switch .toggle-btn.is-on:active { background: var(--surface-card); color: var(--ink); }
 
 .landing .skip-link {
   position: absolute; left: 16px; top: -100px; z-index: 60;

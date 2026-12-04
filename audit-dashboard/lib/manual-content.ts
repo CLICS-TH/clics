@@ -1100,7 +1100,7 @@ export const AUDITOR_MANUAL: ManualContent = {
               },
               {
                 "t": "chip",
-                "v": "Login"
+                "v": "Sign in"
               }
             ],
             [

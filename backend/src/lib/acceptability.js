@@ -14,7 +14,13 @@
 // the reporting can be built and tested now. Replace them with the approved instrument before the
 // first participant, and bump INSTRUMENT_VERSION when you do, so responses collected under different
 // wording are never pooled as if they answered the same question.
-const INSTRUMENT_VERSION = 'provisional-v1';
+//
+// The version also moves when what a respondent SEES changes with the wording untouched:
+//   provisional-v1  Thai and English stacked on one screen (each item, each answer label)
+//   provisional-v2  one language at a time, Thai or English as the respondent chose (#550); the sentences in
+//                   each language are byte-identical to v1 (physician-ui/protected-text.json)
+// The interface language a response was given in is not stored.
+const INSTRUMENT_VERSION = 'provisional-v2';
 
 // Likert 1-5. Kept as data rather than hardcoded into a form so the approved wording can land
 // without touching the endpoint or the schema.

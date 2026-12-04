@@ -302,7 +302,7 @@ Cheapest possible answer to "is this even viable". Harness is written: `scripts/
    local model. Count how many return parseable JSON with `d1..d7` all integers in 0–5 — the exact
    check `evaluate.js` enforces.
 2. **Thai probe.** Chat turns in Thai: fluency, the `(Source, Year)` citation, the closing `❓`. Thai
-   is where open models most often disappoint, and CLICS is bilingual.
+   is where open models most often disappoint, and CLICS physicians write in Thai as well as English.
 3. **Throughput.** Establishes `LOCAL_MAX_CONCURRENCY` from measurement.
 4. **Context.** Confirm the server-side context fix landed, ≥ `LOCAL_AI_MIN_CONTEXT`.
 

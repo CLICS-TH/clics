@@ -657,8 +657,9 @@ Loose ends a successor inherits, most urgent first:
   given name beside it; next to a masked given name any word off a short clinical allowlist is masked
   since #224 / #238, and the `แซ่` clan-surname class is masked verbatim as of
   2026-06-22 — see `rimpl/src/services/pii-filter.js`).
-- **#12b full i18n** — done for the audit-dashboard in #551 (`lib/i18n/`, one language at a time, switch in the
-  profile menu). The Portal still has only the *label hierarchy* (`.bi`); its turn is #550.
+- **#12b full i18n** — done for the Portal in #550 (`physician-ui/public/js/lang.js`, one language at a time,
+  switch in the profile menu and on the public pages; Booth excluded) and for the audit-dashboard in #551
+  (`lib/i18n/`, switch in the profile menu). Both read the one device key `clics_lang`.
 - **Per-council usage billing is a branch, not a feature.** `feat/council-billing-thai-caching`
   carries the `council_usage` table + `increment_council_usage`, `council_id` threaded through the
   spend paths, and `GET /admin/council-usage` — but **the migration has never been applied** and the
@@ -671,7 +672,8 @@ Loose ends a successor inherits, most urgent first:
     fix (flag them, record the reconciliation in `audit_log`) is trivial; **deciding what they are is
     not**, and it is the research team's call, not a code one.
   - **Acceptability instrument wording.** `backend/src/lib/acceptability.js` carries
-    `INSTRUMENT_VERSION = 'provisional-v1'`. The four **domains** are the protocol's (objective 5:
+    `INSTRUMENT_VERSION = 'provisional-v2'` (v1 showed Thai and English stacked; v2, from #550, shows one
+    language at a time with the same sentences). The four **domains** are the protocol's (objective 5:
     acceptability, time burden, data/privacy, suggestions); the seven **sentences** are in no approved
     document. Replace with the IRB-approved wording and **bump the version** — every stored response
     carries it, so responses collected under different wordings can never be pooled by accident.

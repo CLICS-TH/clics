@@ -11,6 +11,30 @@ let lastErrorBubble = null;  // the failed-turn notice, so a re-send can take it
 let turnBubble = null;       // { el, text, stored }: the physician bubble of the turn not yet answered (see drawTurnBubble)
 let settling = false;        // reading the episode back after a lost connection (see settleLostTurn)
 
+// ---- One language at a time (#550, js/lang.js) ----
+// A physician may switch language in the middle of a conversation, and the transcript is never drawn again for
+// it. So every line this page writes that stays on screen is a pair: both languages in the document, one shown
+// by CSS. An attribute takes both values (data-label-th/-en and so on) and lang.js writes the current one. `pick`
+// is only for text that is set again each time it shows: a toast, an announcement through #chatLive.
+// Stored content (a message, the title, the chief complaint) is shown as stored, under data-content. A sentence
+// the server sent with a refusal is not content: it is never shown, and its line comes from REFUSALS below or
+// from serverCopy (js/api.js).
+const lang = window.clicsLang;
+const copy = (th, en) => ({ th, en });
+const pick = (c) => lang.pick(c.th, c.en);
+function pairOf(c) {
+  const f = document.createDocumentFragment();
+  for (const l of ['th', 'en']) { const s = document.createElement('span'); s.setAttribute('data-lang', l); s.textContent = c[l]; f.appendChild(s); }
+  return f;
+}
+function setPair(el, c) { el.replaceChildren(pairOf(c)); }
+// name: 'label' (aria-label), 'title' or 'placeholder'
+function setAttrPair(el, name, c) {
+  el.setAttribute('data-' + name + '-th', c.th);
+  el.setAttribute('data-' + name + '-en', c.en);
+  el.setAttribute(name === 'label' ? 'aria-label' : name, pick(c));
+}
+
 // Transcript-length cap (server-enforced; the local model has a finite context). Seeded from
 // GET /ples/:id and refreshed from every turn's response as { used, limit, pct, warn }. `warn` is the
 // server's call; an older backend that sends only { used, limit, warn_pct } gets it derived here.
@@ -31,7 +55,7 @@ function renderTranscriptNotice() {
   const show = !composerLocked && transcriptWarn(transcript);
   el.hidden = !show;
   el.innerHTML = show
-    ? icon('warn', 18) + '<span>บทสนทนาใกล้ถึงขีดจำกัดความยาว — ควรสรุปและจบเซสชันเร็ว ๆ นี้ / Near the length limit — consider wrapping up soon</span>'
+    ? icon('warn', 18) + '<span>' + lang.pair('บทสนทนาใกล้ถึงขีดจำกัดความยาว — ควรสรุปและจบเซสชันเร็ว ๆ นี้', 'Near the length limit. Consider wrapping up soon.') + '</span>'
     : '';
 }
 function applyTranscript(t) {
@@ -46,7 +70,7 @@ function lockComposer() {
   document.getElementById('sendBtn').disabled = true;
   renderTranscriptNotice();
 }
-const LIMIT_REACHED_MSG = 'บทสนทนานี้ยาวถึงขีดจำกัดแล้ว กรุณาจบเซสชันเพื่อส่งประเมิน / This conversation has reached its length limit — please end the session to submit it';
+const LIMIT_REACHED_MSG = copy('บทสนทนานี้ยาวถึงขีดจำกัดแล้ว กรุณาจบเซสชันเพื่อส่งประเมิน', 'This conversation has reached its length limit. Please end the session to submit it.');
 
 // Engagement reference points (mirror backend/src/services/ple-gate.js c1-c3). They are NOT the
 // pass criteria — CREC082 §1 judges a learning episode on four qualities, not on minutes or tokens —
@@ -88,9 +112,19 @@ function updateProgress() {
   const depthMet = tokenCount >= T_TOKENS;
   setMeter('spDepth', 'spDepthFill', tokenCount / T_TOKENS * 100, depthMet);
   const ds = document.getElementById('spDepthState');
-  // No raw token number — show a qualitative state only.
-  if (depthMet) ds.innerHTML = icon('check', 13) + ' ครบ';
-  else ds.textContent = tokenCount > 0 ? 'กำลังสร้าง' : '—';
+  // No raw token number — show a qualitative state only. Written when the state changes, not every second.
+  const state = depthMet ? 'met' : tokenCount > 0 ? 'building' : 'none';
+  if (ds.dataset.state === state) return;
+  ds.dataset.state = state;
+  if (depthMet) ds.innerHTML = icon('check', 13) + ' ' + lang.pair('ครบ', 'Done');
+  else if (tokenCount > 0) setPair(ds, copy('กำลังสร้าง', 'Building'));
+  else ds.textContent = '—';
+}
+// The turn count in the header; its English word follows the number.
+
+function showTurns() {
+  document.getElementById('turns').textContent = turns;
+  document.getElementById('turnsWordEn').textContent = turns === 1 ? 'turn' : 'turns';
 }
 
 // ---- Scrolling: only auto-stick to the bottom when the reader is already there ----
@@ -131,9 +165,9 @@ const REPORT_REASONS = [
 
 // Static strings only: every interpolated value is a constant above, never user text.
 function reportErrorMessage(res) {
-  if (res && res.code === 'report_rate_limited') return 'รายงานบ่อยเกินไป กรุณารอสักครู่ / Too many reports — please wait a few minutes.';
-  if (res && res.code === 'report_limit_reached') return 'เซสชันนี้มีรายงานครบจำนวนสูงสุดแล้ว / This session already has the maximum number of reports.';
-  return 'ส่งรายงานไม่สำเร็จ กรุณาลองใหม่ / Could not send the report — please try again.';
+  const line = window.serverCopy.line(res, copy('ส่งรายงานไม่สำเร็จ กรุณาลองใหม่', 'Could not send the report. Please try again.'),
+    { own: { report_rate_limited: copy('รายงานถี่เกินไป กรุณารอสักสองสามนาที', 'Too many reports. Please wait a few minutes.') } });
+  return copy(line.th, line.en);
 }
 
 // Resolves true once the report is saved, false if the physician cancels. Not confirmModal: that one
@@ -148,25 +182,25 @@ function openReportDialog(messageId) {
     ov.setAttribute('aria-labelledby', 'reportTitle');
     ov.innerHTML =
       '<form class="modal-card report-card" novalidate>' +
-        '<h2 id="reportTitle">รายงานคำตอบของ AI<span class="bi-en">Report an AI reply</span></h2>' +
-        '<p class="report-lead">ช่วยให้ทีมงานตรวจสอบคำตอบที่ผิดหรือไม่ปลอดภัย รายงานนี้ไม่มีผลต่อคะแนนของคุณ' +
-          '<span class="bi-en">Help the team review a wrong or unsafe answer. A report does not affect your score.</span></p>' +
-        '<fieldset class="report-reasons"><legend>เกิดปัญหาแบบไหน<span class="bi-en">What went wrong?</span></legend>' +
+        '<h2 id="reportTitle">' + lang.pair('รายงานคำตอบของ AI', 'Report an AI reply') + '</h2>' +
+        '<p class="report-lead">' + lang.pair('ช่วยให้ทีมงานตรวจสอบคำตอบที่ผิดหรือไม่ปลอดภัย รายงานนี้ไม่มีผลต่อคะแนนของคุณ',
+          'Help the team review a wrong or unsafe answer. A report does not affect your score.') + '</p>' +
+        '<fieldset class="report-reasons"><legend>' + lang.pair('เกิดปัญหาแบบไหน', 'What went wrong?') + '</legend>' +
           REPORT_REASONS.map(function (r) {
             return '<label class="report-opt"><input type="radio" name="reportReason" value="' + r.key + '">' +
-              '<span>' + r.th + '<span class="bi-en">' + r.en + '</span></span></label>';
+              '<span>' + lang.pair(r.th, r.en) + '</span></label>';
           }).join('') +
         '</fieldset>' +
         '<div class="report-note">' +
-          '<label for="reportNote">รายละเอียดเพิ่มเติม (ไม่บังคับ)<span class="bi-en">More detail (optional)</span></label>' +
+          '<label for="reportNote">' + lang.pair('รายละเอียดเพิ่มเติม (ไม่บังคับ)', 'More detail (optional)') + '</label>' +
           '<textarea id="reportNote" rows="3" maxlength="' + REPORT_NOTE_MAX + '" aria-describedby="reportNoteHint"></textarea>' +
-          '<p class="report-hint" id="reportNoteHint">ห้ามใส่ชื่อหรือข้อมูลที่ระบุตัวผู้ป่วย ข้อความนี้เห็นได้เฉพาะผู้ดูแลระบบของโครงการ และไม่ถูกส่งให้ AI' +
-            '<span class="bi-en">Do not include patient names or identifiers. Visible only to project administrators; never sent to an AI.</span></p>' +
+          '<p class="report-hint" id="reportNoteHint">' + lang.pair('ห้ามใส่ชื่อหรือข้อมูลที่ระบุตัวผู้ป่วย ข้อความนี้เห็นได้เฉพาะผู้ดูแลระบบของโครงการ และไม่ถูกส่งให้ AI',
+            'Do not include patient names or identifiers. Visible only to project administrators; never sent to an AI.') + '</p>' +
         '</div>' +
         '<p class="error-msg report-error" id="reportError" role="alert" hidden></p>' +
         '<div class="modal-actions">' +
-          '<button type="button" class="btn btn-ghost" data-act="cancel">ยกเลิก / Cancel</button>' +
-          '<button type="submit" class="btn btn-primary" data-act="send">ส่งรายงาน / Send report</button>' +
+          '<button type="button" class="btn btn-ghost" data-act="cancel">' + lang.pair('ยกเลิก', 'Cancel') + '</button>' +
+          '<button type="submit" class="btn btn-primary" data-act="send">' + lang.pair('ส่งรายงาน', 'Send report') + '</button>' +
         '</div>' +
       '</form>';
 
@@ -182,7 +216,7 @@ function openReportDialog(messageId) {
       if (opener && opener.focus) { try { opener.focus(); } catch (e) {} }
       resolve(result);
     }
-    function showError(msg) { err.textContent = msg; err.hidden = false; }
+    function showError(c) { setPair(err, c); err.hidden = false; }
     // The dialog's Tab stops in DOM order. A radio group is ONE stop for the browser (the checked radio,
     // or the first when none is checked), so it is one here too — listing every radio put "first" on a
     // radio the browser never Tabs to, and Shift+Tab from the checked one walked out of the modal.
@@ -214,13 +248,13 @@ function openReportDialog(messageId) {
       if (busy) return;
       const chosen = form.querySelector('input[name="reportReason"]:checked');
       if (!chosen) {
-        showError('กรุณาเลือกประเภทของปัญหา / Please choose what went wrong.');
+        showError(copy('กรุณาเลือกประเภทของปัญหา', 'Please choose what went wrong.'));
         form.querySelector('input[name="reportReason"]').focus();
         return;
       }
       busy = true; err.hidden = true;
       sendBtn.disabled = true;
-      sendBtn.textContent = 'กำลังส่ง… / Sending…';
+      setPair(sendBtn, copy('กำลังส่ง…', 'Sending…'));
       const body = { reason: chosen.value };
       const text = note.value.trim();
       if (text) body.note = text.slice(0, REPORT_NOTE_MAX);
@@ -228,7 +262,7 @@ function openReportDialog(messageId) {
       busy = false;
       if (res && res.ok === true) { close(true); return; }
       sendBtn.disabled = false;
-      sendBtn.textContent = 'ส่งรายงาน / Send report';
+      setPair(sendBtn, copy('ส่งรายงาน', 'Send report'));
       showError(reportErrorMessage(res));
     });
 
@@ -243,22 +277,22 @@ function addReportButton(bar, messageId) {
   btn.className = 'msg-act-btn msg-report-btn';
   btn.type = 'button';
   btn.setAttribute('aria-haspopup', 'dialog');
-  btn.setAttribute('aria-label', 'รายงานคำตอบนี้ว่าไม่ถูกต้องหรือไม่ปลอดภัย / Report this reply as wrong or unsafe');
+  setAttrPair(btn, 'label', copy('รายงานคำตอบนี้ว่าไม่ถูกต้องหรือไม่ปลอดภัย', 'Report this reply as wrong or unsafe'));
   btn.insertAdjacentHTML('beforeend', icon('flag', 16));
-  btn.insertAdjacentHTML('beforeend', '<span>รายงาน / Report</span>');
+  btn.insertAdjacentHTML('beforeend', '<span>' + lang.pair('รายงาน', 'Report') + '</span>');
   btn.addEventListener('click', async () => {
     // aria-disabled, not disabled: a disabled button drops focus to <body> the moment the dialog
     // hands it back, which strands a keyboard user at the top of the page.
     if (btn.getAttribute('aria-disabled') === 'true') {
-      toast('คุณรายงานคำตอบนี้แล้ว / You already reported this reply', '');
+      toast(lang.pick('คุณรายงานคำตอบนี้แล้ว', 'You already reported this reply'), '');
       return;
     }
     const sent = await openReportDialog(messageId);
     if (!sent) return;
     btn.setAttribute('aria-disabled', 'true');
-    btn.setAttribute('aria-label', 'รายงานคำตอบนี้แล้ว / This reply was reported');
-    btn.querySelector('span').textContent = 'รายงานแล้ว / Reported';
-    toast('ส่งรายงานแล้ว ขอบคุณ ทีมงานจะตรวจสอบ / Report sent — thank you, the team will review it', 'success');
+    setAttrPair(btn, 'label', copy('รายงานคำตอบนี้แล้ว', 'This reply was reported'));
+    setPair(btn.querySelector('span'), copy('รายงานแล้ว', 'Reported'));
+    toast(lang.pick('ส่งรายงานแล้ว ขอบคุณ ทีมงานจะตรวจสอบ', 'Report sent. Thank you, the team will review it.'), 'success');
   });
   bar.appendChild(btn);
 }
@@ -298,9 +332,20 @@ function fmtClock(d) {
   return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
 }
 
+// A notice's text (.msg-notice). `content` is one line of copy, { th, en }: a pair, so it follows the language
+// switch. Never a sentence the server sent, and never read as markdown.
+function noticeBody(content) {
+  const el = document.createElement('div');
+  el.className = 'msg-notice';
+  el.appendChild(pairOf(content));
+  return { el, spoken: pick(content) };
+}
+
 // opts.system marks a CLIENT-generated notice (limit reached, AI busy, error): it is not model output, so it
-// never wears the AI chip. It gets a neutral style (.msg-system) and an sr-only "ระบบ / System:"; a live one is
-// announced once through #chatLive (no role=status on the bubble, which would announce it twice).
+// never wears the AI chip. It gets a neutral style (.msg-system) and an sr-only "ระบบ:" or "System:"; a live one
+// is announced once through #chatLive (no role=status on the bubble, which would announce it twice). Its
+// content is what noticeBody takes.
+// A message's text sits in its own element marked data-content (.msg-body): stored content, shown as stored.
 function renderMessage(role, content, refs, socratic, opts) {
   opts = opts || {};
   const stick = nearBottom();
@@ -308,30 +353,43 @@ function renderMessage(role, content, refs, socratic, opts) {
   div.className = role === 'physician' ? 'msg-physician' : 'msg-assistant' + (opts.system ? ' msg-system' : '');
   let spoken = '';   // what #chatLive says for a live reply / notice: the content only, never buttons or the clock
   if (role === 'physician') {
-    div.textContent = content;
+    const body = document.createElement('span');
+    body.className = 'msg-body';
+    body.setAttribute('data-content', '');
+    body.textContent = content;
+    div.appendChild(body);
+  } else if (opts.system) {
+    const notice = noticeBody(content);
+    div.appendChild(notice.el);
+    spoken = notice.spoken;
+    // A failed turn: Retry (re-sends the same question). A refusal the physician can act on: its link.
+    if (opts.error) addActions(div, '', { error: true });
+    else if (opts.action) addActions(div, '', { action: opts.action });
   } else {
+    const body = document.createElement('div');
+    body.className = 'msg-body';
+    body.setAttribute('data-content', '');
+    div.appendChild(body);
     // Lift any clinical artifacts out of the bubble BEFORE the ❓-strip and markdown render — they become
     // a chip here and open in the side panel. Parsing the raw content means they re-appear on reload too.
     let work = content, artifacts = [];
-    // opts.plain: a sentence the server sent with a refusal. It is shown exactly as sent, as text: never read
-    // as markdown, and never searched for an artifact block.
-    if (window.CLICSArtifacts && !opts.plain) {
+    if (window.CLICSArtifacts) {
       const ex = CLICSArtifacts.extract(content, opts.msgIndex);
       work = ex.cleanContent; artifacts = ex.artifacts;
     }
-    const mainContent = opts.plain ? String(content) : work.replace(/\n❓[^\n]*$/, '').trim();
+    const mainContent = work.replace(/\n❓[^\n]*$/, '').trim();
     // AI output is untrusted HTML once marked.parse runs it. markdownFragment (js/ui.js) sanitises it and
     // hardens it (no remote media, level-3+ headings, focusable table/code scrollers); it returns null when
     // the libs did not load, and then we fail SAFE to plain text, never to unsanitised markup.
-    const mdFrag = opts.plain ? null : markdownFragment(mainContent);
-    if (mdFrag) div.appendChild(mdFrag);
+    const mdFrag = markdownFragment(mainContent);
+    if (mdFrag) body.appendChild(mdFrag);
     else {
-      div.textContent = mainContent;
+      body.textContent = mainContent;
       // Not loaded YET is not the same as did not load: redrawn as markdown once the libraries are in.
-      if (!opts.plain && !markdownSettled && div.firstChild) plainReplies.push({ div, node: div.firstChild, md: mainContent });
+      if (!markdownSettled && body.firstChild) plainReplies.push({ div: body, node: body.firstChild, md: mainContent });
     }
-    spoken = plainTextOf(div);
-    addCodeCopyButtons(div);   // after `spoken`: a button's label is not part of the reply
+    spoken = plainTextOf(body);
+    addCodeCopyButtons(body);   // after `spoken`: a button's label is not part of the reply
     artifacts.forEach(a => { CLICSArtifacts.register(a); div.appendChild(CLICSArtifacts.chip(a)); });
     // Auto-open the panel for a freshly-generated artifact (live turn), like Claude does; never on reload.
     if (opts.live && artifacts.length) CLICSArtifacts.open(artifacts[artifacts.length - 1].id);
@@ -341,7 +399,7 @@ function renderMessage(role, content, refs, socratic, opts) {
       const lab = document.createElement('div');
       lab.className = 'refs-label';
       lab.insertAdjacentHTML('beforeend', icon('paperclip', 13));
-      lab.insertAdjacentHTML('beforeend', '<span>อ้างอิง / Sources</span>');
+      lab.insertAdjacentHTML('beforeend', '<span>' + lang.pair('อ้างอิง', 'Sources') + '</span>');
       r.appendChild(lab);
       const chips = document.createElement('div');
       chips.className = 'refs-chips';
@@ -351,11 +409,15 @@ function renderMessage(role, content, refs, socratic, opts) {
         const label = ref.source ?? ref.title ?? ref;
         const c = document.createElement('a');
         c.className = 'ref-chip';
-        c.textContent = label;
+        // The source's name is stored content, in its own element; the chip's title is this page's.
+        const name = document.createElement('span');
+        name.setAttribute('data-content', '');
+        name.textContent = label;
+        c.appendChild(name);
         c.href = 'https://www.google.com/search?q=' + encodeURIComponent(String(label));
         c.target = '_blank';
         c.rel = 'noopener noreferrer';
-        c.title = 'ค้นหาแหล่งอ้างอิงนี้ / Look up this source';
+        setAttrPair(c, 'title', copy('ค้นหาแหล่งอ้างอิงนี้', 'Look up this source'));
         chips.appendChild(c);
       });
       r.appendChild(chips);
@@ -368,33 +430,31 @@ function renderMessage(role, content, refs, socratic, opts) {
       const body = document.createElement('div');
       const lbl = document.createElement('span');
       lbl.className = 'soc-label';
-      lbl.textContent = 'คำถามชวนคิด / A question for you';
+      setPair(lbl, copy('คำถามชวนคิด', 'A question for you'));
       const txt = document.createElement('span');
       txt.className = 'soc-text';
+      txt.setAttribute('data-content', '');
       txt.textContent = socratic;
       spoken += ' ' + socratic;
       body.appendChild(lbl); body.appendChild(txt);
       sq.appendChild(body);
       div.appendChild(sq);
     }
-    // The actions row. A reply: Copy, and on a stored one Report and the reply rating. A failed turn: Retry
-    // (re-sends the same question). A refusal the physician can act on: its link. Any other notice has no row.
-    if (opts.error) addActions(div, mainContent, { error: true });
-    else if (!opts.system) addActions(div, mainContent, { messageId: opts.messageId, rating: opts.rating });
-    else if (opts.action) addActions(div, mainContent, { action: opts.action });
+    // The actions row of a reply: Copy, and on a stored one Report and the reply rating.
+    addActions(div, mainContent, { messageId: opts.messageId, rating: opts.rating });
   }
-  // Speaker label. Physician: sr-only "คุณ / You:" (the coral bubble on the right is the visible cue).
+  // Speaker label. Physician: sr-only "คุณ:" or "You:" (the coral bubble on the right is the visible cue).
   // Assistant: the visible AI chip, which is also what a screen reader hears — no second sr-only "AI".
   // One fixed label for every session, arm and provider (see AI_LABEL in js/ui.js).
   if (role === 'physician') {
     const who = document.createElement('span');
     who.className = 'sr-only';
-    who.textContent = 'คุณ / You: ';
+    who.appendChild(pairOf(copy('คุณ: ', 'You: ')));
     div.insertBefore(who, div.firstChild);
   } else if (opts.system) {
     const who = document.createElement('span');
     who.className = 'sr-only';
-    who.textContent = 'ระบบ / System: ';
+    who.appendChild(pairOf(copy('ระบบ: ', 'System: ')));
     div.insertBefore(who, div.firstChild);
   } else {
     div.insertBefore(aiChip(), div.firstChild);
@@ -406,7 +466,7 @@ function renderMessage(role, content, refs, socratic, opts) {
   t.setAttribute('aria-hidden', 'true');
   // Announce a NEW reply or notice (never the history draw): speaker label + plain text, nothing else.
   if (role !== 'physician' && (opts.live || opts.announce)) {
-    announceChat(opts.system ? SYSTEM_SPEAKER : aiSpeakerLabel(), spoken);
+    announceChat(opts.system ? SYSTEM_SPEAKER : aiSpeakerLabel(), spoken, opts.system ? undefined : { content: true });
   }
   t.textContent = fmtClock(opts.at ? new Date(opts.at) : new Date());
   div.appendChild(t);
@@ -429,7 +489,7 @@ function renderMessage(role, content, refs, socratic, opts) {
 // block's text exactly as written: the <code> element's textContent, less the one line end the markdown
 // renderer puts after the last line. The button is text only, so a reply's body still holds no <svg>
 // (scripts/security/markdown-vectors.mjs). The short "copied" state is also said once through #chatLive.
-const CODE_COPY = { label: 'คัดลอกโค้ด / Copy code', done: 'คัดลอกแล้ว / Copied', said: 'คัดลอกโค้ดแล้ว / Code copied', failed: 'คัดลอกไม่สำเร็จ / Copy failed' };
+const CODE_COPY = { label: copy('คัดลอกโค้ด', 'Copy code'), done: copy('คัดลอกแล้ว', 'Copied'), said: copy('คัดลอกโค้ดแล้ว', 'Code copied'), failed: copy('คัดลอกไม่สำเร็จ', 'Copy failed') };
 const CODE_COPY_DONE_MS = 2000;
 function codeTextOf(pre) {
   return (pre.querySelector('code') || pre).textContent.replace(/\n$/, '');
@@ -443,16 +503,16 @@ function addCodeCopyButtons(root) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'msg-act-btn code-copy-btn';
-    btn.textContent = CODE_COPY.label;
+    setPair(btn, CODE_COPY.label);
     let timer = null;
     btn.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(codeTextOf(pre)); }
-      catch { toast(CODE_COPY.failed, 'error'); return; }
-      btn.textContent = CODE_COPY.done;
+      catch { toast(pick(CODE_COPY.failed), 'error'); return; }
+      setPair(btn, CODE_COPY.done);
       btn.classList.add('is-copied');
-      announceChat(SYSTEM_SPEAKER, CODE_COPY.said);
+      announceChat(SYSTEM_SPEAKER, pick(CODE_COPY.said));
       clearTimeout(timer);
-      timer = setTimeout(() => { btn.textContent = CODE_COPY.label; btn.classList.remove('is-copied'); }, CODE_COPY_DONE_MS);
+      timer = setTimeout(() => { setPair(btn, CODE_COPY.label); btn.classList.remove('is-copied'); }, CODE_COPY_DONE_MS);
     });
     block.appendChild(btn);
     block.appendChild(scroller);
@@ -465,8 +525,8 @@ function addCodeCopyButtons(root) {
 // message list (GET /ples/:id sends `rating` on each assistant message). The buttons change at once; a call
 // that fails puts the previous state back and says so. A thumb opens no form: Report is the place for reasons.
 // A rating is not part of the transcript and is never sent with a turn.
-const RATING_LABEL = { up: 'คำตอบนี้มีประโยชน์ / Good response', down: 'คำตอบนี้ไม่มีประโยชน์ / Bad response' };
-const RATING_FAILED = 'บันทึกการให้คะแนนคำตอบไม่สำเร็จ กรุณาลองใหม่ / Could not save your rating — please try again.';
+const RATING_LABEL = { up: copy('คำตอบนี้มีประโยชน์', 'Good response'), down: copy('คำตอบนี้ไม่มีประโยชน์', 'Bad response') };
+const RATING_FAILED = copy('บันทึกการให้คะแนนคำตอบไม่สำเร็จ กรุณาลองใหม่', 'Could not save your rating. Please try again.');
 const THUMB_PATHS = {
   up: '<path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/>',
   down: '<path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/>',
@@ -490,7 +550,7 @@ function addRatingButtons(bar, messageId, initial) {
     btn.type = 'button';
     btn.className = 'msg-act-btn msg-rate-btn';
     btn.dataset.rating = which;
-    btn.setAttribute('aria-label', RATING_LABEL[which]);
+    setAttrPair(btn, 'label', RATING_LABEL[which]);
     btn.insertAdjacentHTML('beforeend', thumbIcon(which));
     btn.addEventListener('click', async () => {
       if (saving) return;   // one call at a time: the next press starts from a state the server has confirmed
@@ -506,7 +566,7 @@ function addRatingButtons(bar, messageId, initial) {
       if (saved) return;
       rating = previous;
       show();
-      toast(RATING_FAILED, 'error');
+      toast(pick(RATING_FAILED), 'error');
     });
     buttons[which] = btn;
     bar.appendChild(btn);
@@ -519,12 +579,14 @@ function actionButton(iconName, label) {
   btn.className = 'msg-act-btn';
   btn.type = 'button';
   btn.insertAdjacentHTML('beforeend', icon(iconName, 16));
-  btn.insertAdjacentHTML('beforeend', '<span>' + label + '</span>');   // static copy from this file
+  const text = document.createElement('span');
+  text.appendChild(pairOf(label));   // { th, en }
+  btn.appendChild(text);
   return btn;
 }
 
-// what: { messageId, rating } on a reply · { error: true } on a failed turn · { action: { href, label } } on a
-// refusal the physician can act on.
+// what: { messageId, rating } on a reply · { error: true } on a failed turn · { action: { href, label: { th, en } } }
+// on a refusal the physician can act on.
 function addActions(div, rawText, what) {
   what = what || {};
   const bar = document.createElement('div');
@@ -533,22 +595,23 @@ function addActions(div, rawText, what) {
     const link = document.createElement('a');
     link.className = 'msg-act-btn msg-act-link';
     link.href = what.action.href;
-    link.textContent = what.action.label;
+    link.appendChild(pairOf(what.action.label));
     bar.appendChild(link);
   } else if (!what.error) {
-    const copy = actionButton('copy', 'คัดลอก / Copy');
-    copy.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(rawText); toast('คัดลอกแล้ว / Copied', 'success'); }
-      catch { toast('คัดลอกไม่สำเร็จ / Copy failed', 'error'); }
+    const copyBtn = actionButton('copy', copy('คัดลอก', 'Copy'));
+    copyBtn.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(rawText); toast(pick(CODE_COPY.done), 'success'); }
+      catch { toast(pick(CODE_COPY.failed), 'error'); }
     });
-    bar.appendChild(copy);
+    bar.appendChild(copyBtn);
     // Only a stored reply can be reported or rated — a reply with no message row has neither.
     if (what.messageId) {
       addReportButton(bar, what.messageId);
       addRatingButtons(bar, what.messageId, what.rating);
     }
   } else if (lastUserMessage) {
-    const retry = actionButton('refresh', 'ลองใหม่ / Retry');
+    const retry = actionButton('refresh', copy('ลองใหม่', 'Retry'));
+    retry.classList.add('msg-retry-btn');
     div.classList.add('has-retry');      // sendMessage() removes this bubble before any new turn starts
     retry.addEventListener('click', () => {
       // Never a second concurrent turn, and never past the transcript cap.
@@ -583,7 +646,7 @@ function drawCaseCard(complaint) {
   const label = document.createElement('div');
   label.className = 'case-card-label';
   label.id = 'caseCardLabel';
-  label.textContent = 'อาการสำคัญ / Chief complaint';
+  setPair(label, copy('อาการสำคัญ', 'Chief complaint'));
   const body = document.createElement('p');
   body.className = 'case-card-text';
   body.setAttribute('data-content', '');
@@ -601,13 +664,13 @@ api.getPle(pleId).then(ple => {
   // (which would then falsely read "Episode not found"); show a recoverable message in place.
   if (ple && ple.error) {
     msgEl.innerHTML =
-      '<div class="msg-assistant" role="alert">' + icon('warn', 16) + ' โหลดเซสชันไม่สำเร็จ กรุณารีเฟรชหน้านี้ / Could not load this session — please refresh.</div>';
+      '<div class="msg-assistant" role="alert">' + icon('warn', 16) + ' ' + lang.pair('โหลดเซสชันไม่สำเร็จ กรุณารีเฟรชหน้านี้', 'Could not load this session. Please refresh.') + '</div>';
     return;
   }
   if (!ple || ple.status !== 'active') { window.location.href = `/ple-result?id=${pleId}`; return; }
   const titleEl = document.getElementById('chatTitle');
   // One line, cut with an ellipsis when it is long: the whole title is the tooltip.
-  if (titleEl && (ple.title || ple.chief_complaint)) { titleEl.textContent = ple.title || ple.chief_complaint; titleEl.title = titleEl.textContent; }
+  if (titleEl && (ple.title || ple.chief_complaint)) { titleEl.setAttribute('data-content', ''); titleEl.textContent = ple.title || ple.chief_complaint; titleEl.title = titleEl.textContent; }
   // Show which episode of the 3-PLE study sequence this is (CLICS §6.4). We show only the number,
   // never the mode (natural vs Socratic), so the experimental manipulation stays blind to the physician.
   const ebEl = document.getElementById('pleEyebrow');
@@ -615,7 +678,7 @@ api.getPle(pleId).then(ple => {
   drawCaseCard(ple.chief_complaint);
   turns = ple.turn_count ?? 0;
   tokenCount = ple.token_count ?? 0;
-  document.getElementById('turns').textContent = turns;
+  showTurns();
   const drawn = (ple.messages ?? []).map((m, i) => renderMessage(m.role, m.content, m.refs, m.socratic_question, { at: m.created_at, msgIndex: i, messageId: m.id, rating: m.rating }));
   nextMsgIndex = (ple.messages ?? []).length;   // live turns continue the index for stable artifact IDs
   lastStoredId = (ple.messages ?? []).length ? ple.messages[ple.messages.length - 1].id : null;
@@ -646,7 +709,7 @@ function turnBubbleShown(message) {
 // 'stored'      — answered: the ordinary bubble
 // A bubble drawn from the history is a stored row and is never faded. No announcement: #chatLive already says
 // the AI is thinking, and the bubble sits in the (silent) log.
-const PENDING_LABEL = 'กำลังส่ง… / Sending…';
+const PENDING_LABEL = copy('กำลังส่ง…', 'Sending…');
 function setTurnBubbleState(state) {
   if (!turnBubble || !turnBubble.el.isConnected) return;
   const el = turnBubble.el;
@@ -656,7 +719,7 @@ function setTurnBubbleState(state) {
   if (pending && state === 'sending' && !label) {
     label = document.createElement('div');
     label.className = 'msg-pending';
-    label.textContent = PENDING_LABEL;
+    label.appendChild(pairOf(PENDING_LABEL));
     el.insertBefore(label, el.querySelector('.msg-time'));
   } else if (!(pending && state === 'sending') && label) {
     label.remove();
@@ -711,7 +774,7 @@ async function withTurnLock(fn) {
 // readers — the finished reply is announced once, as before, when renderMessage draws it. A clinical
 // artifact block is held back until the end (it opens in the side panel from the stored reply).
 //
-// The thinking indicator. One line, "กำลังคิด… / Thinking…", sits in the bubble under the dots from the moment
+// The thinking indicator. One line, "กำลังคิด…" or "Thinking…", sits in the bubble under the dots from the moment
 // the turn is sent until its first visible text, in a streamed turn and in one answered whole alike, and it is
 // announced through #chatLive once per turn (liveReply is created once per turn, by deliverTurn). A
 // whitespace-only first piece keeps it (the bubble would be blank); `replace` takes it down. It names no model
@@ -723,14 +786,10 @@ async function withTurnLock(fn) {
 // accepted, and brings the thinking line back if a `replace` had taken it down. done / an error / an abort
 // remove the whole bubble (deliverTurn), line and all. Any other phase, like any other event name, is ignored.
 const THINKING_COPY = { th: 'กำลังคิด…', en: 'Thinking…' };
-function typingNote(th, en) {
+function typingNote(c) {
   const n = document.createElement('div');
   n.className = 'typing-note';
-  n.textContent = th;
-  const e = document.createElement('span');
-  e.className = 'bi-en';
-  e.textContent = en;
-  n.appendChild(e);
+  n.appendChild(pairOf(c));
   return n;
 }
 function liveReply(bubble, disarmSlow) {
@@ -750,11 +809,12 @@ function liveReply(bubble, disarmSlow) {
     disarmSlow();
     bubble.replaceChildren(aiChip());
     bubble.classList.add('msg-streaming');
-    bubble.insertAdjacentHTML('beforeend', '<span class="sr-only">กำลังพิมพ์คำตอบ… / is writing a reply…</span>');
+    bubble.insertAdjacentHTML('beforeend', '<span class="sr-only">' + lang.pair('กำลังพิมพ์คำตอบ…', 'is writing a reply…') + '</span>');
     body = document.createElement('div');
     body.className = 'msg-stream-body';
     body.setAttribute('aria-hidden', 'true');
-    note = typingNote('กำลังปรับคำตอบ…', 'Refining the answer…');
+    body.setAttribute('data-content', '');
+    note = typingNote(copy('กำลังปรับคำตอบ…', 'Refining the answer…'));
     note.hidden = true;
     bubble.append(note);
     if (thinking) bubble.append(thinking);   // kept until visible text arrives
@@ -768,13 +828,13 @@ function liveReply(bubble, disarmSlow) {
       bubble.querySelectorAll('.typing-note:not(.typing-thinking)').forEach(n => n.remove());   // the "Still working…" line, if shown
     }
     if (!thinking) {   // already up: never drawn twice
-      thinking = typingNote(THINKING_COPY.th, THINKING_COPY.en);
+      thinking = typingNote(THINKING_COPY);
       thinking.classList.add('typing-thinking');
       if (body) bubble.insertBefore(thinking, body); else bubble.appendChild(thinking);
     }
     if (!announced) {   // once per turn, however many times the line comes back
       announced = true;
-      announceChat(aiSpeakerLabel(), THINKING_COPY.th + ' / ' + THINKING_COPY.en);
+      announceChat(aiSpeakerLabel(), pick(THINKING_COPY));
     }
     if (stick) scrollToBottom();
   };
@@ -807,14 +867,14 @@ function liveReply(bubble, disarmSlow) {
 // (the backend will not store one turn twice), kept in sessionStorage so a reload keeps it too; and
 // before Retry is offered the page reads the episode back and shows the stored turn if it is there.
 //
-// COPY PENDING: the Thai/English wording below is a draft (design-map-delta §4 a/b), not approved. It
+// COPY PENDING: the Thai and English wording below is a draft (design-map-delta §4 a/b), not approved. It
 // lives in this one constant so the final wording is a one-place change. No model or provider is named.
 const SETTLE_COPY = {
-  checking: 'การเชื่อมต่อหลุดระหว่างรอคำตอบ กำลังตรวจว่าข้อความของคุณถูกบันทึกหรือไม่ / Connection lost while waiting. Checking whether your message was saved...',
-  arrived: 'คำตอบมาถึงแล้ว (การเชื่อมต่อหลุดไปชั่วครู่) / The reply arrived (the connection dropped for a moment).',
-  notReceived: 'ข้อความนี้ยังไม่ได้ส่ง ข้อความยังอยู่ในช่องพิมพ์ กดส่งอีกครั้งได้ / This message was not sent. It is still in the box; you can send it again.',
-  cannotConfirm: 'ยังยืนยันไม่ได้ว่าส่งข้อความสำเร็จหรือไม่ กด "ลองใหม่" เพื่อส่งอีกครั้ง หากส่งไปแล้ว จะได้คำตอบเดิมโดยไม่บันทึกซ้ำ / Could not confirm whether it was sent. Press Retry: if it already arrived, you get that reply and nothing is saved twice.',
-  endInFlight: 'ข้อความล่าสุดยังรอคำตอบอยู่ กรุณารอคำตอบก่อนจบเซสชัน / A message is still being answered. Wait for the reply, then end the session.',
+  checking: copy('การเชื่อมต่อหลุดระหว่างรอคำตอบ กำลังตรวจว่าข้อความของคุณถูกบันทึกหรือไม่', 'Connection lost while waiting. Checking whether your message was saved...'),
+  arrived: copy('คำตอบมาถึงแล้ว (การเชื่อมต่อหลุดไปชั่วครู่)', 'The reply arrived (the connection dropped for a moment).'),
+  notReceived: copy('ข้อความนี้ยังไม่ได้ส่ง ข้อความยังอยู่ในช่องพิมพ์ กดส่งอีกครั้งได้', 'This message was not sent. It is still in the box; you can send it again.'),
+  cannotConfirm: copy('ยังยืนยันไม่ได้ว่าส่งข้อความสำเร็จหรือไม่ กด "ลองใหม่" เพื่อส่งอีกครั้ง หากส่งไปแล้ว จะได้คำตอบเดิมโดยไม่บันทึกซ้ำ', 'Could not confirm whether it was sent. Press Retry: if it already arrived, you get that reply and nothing is saved twice.'),
+  endInFlight: copy('ข้อความล่าสุดยังรอคำตอบอยู่ กรุณารอคำตอบก่อนจบเซสชัน', 'A message is still being answered. Wait for the reply, then end the session.'),
 };
 const SETTLE_POLL_MS = 3000;
 // How long after a send the backend could still be storing that turn. The server says it (GET /ples/:id
@@ -929,11 +989,11 @@ async function settleAndRender(message, key, sentAt) {
     // read that found the reply can still carry the old count.
     turns += 1;
     tokenCount += a.token_count || 0;
-    document.getElementById('turns').textContent = turns;
+    showTurns();
     updateProgress();
     refreshUsage();
     applyTranscript(settled.ple.transcript);
-    toast(SETTLE_COPY.arrived, 'success');
+    toast(pick(SETTLE_COPY.arrived), 'success');
   } else if (settled.state === 'absent' && !turnBubble?.stored) {
     // Read back and not there: nothing was stored. Take the bubble down (the text goes back in the box), so an
     // edited re-send shows one question, not the stale one and the new one. The key stays for a same-text Send.
@@ -947,10 +1007,10 @@ async function settleAndRender(message, key, sentAt) {
 }
 
 // Failed turn: a system notice with Retry (it holds the failed text) and the text back in the box,
-// without clobbering a draft (restoreDraft). `plain`: the text is a sentence from the server, shown as sent.
-function renderTurnFailure(message, text, plain) {
+// without clobbering a draft (restoreDraft). `text` is what noticeBody takes: one line of copy.
+function renderTurnFailure(message, text) {
   setTurnBubbleState('unconfirmed');
-  lastErrorBubble = renderMessage('assistant', text, [], null, { error: true, system: true, announce: true, plain: !!plain });
+  lastErrorBubble = renderMessage('assistant', text, [], null, { error: true, system: true, announce: true });
   restoreDraft(message);
 }
 
@@ -958,7 +1018,7 @@ function renderTurnFailure(message, text, plain) {
 // (backend routes/ples.js: the route, replayKeyedTurn and requireConsent; middleware/auth.js.) A refusal sent
 // as an HTTP status and one sent as the last event of an open stream (`done` with a status of 400 or more,
 // js/api.js) arrive here as the same body and take the same entry.
-//   message  the line shown, Thai then English; a function is given the server's body
+//   message  the line shown, { th, en }; a function is given the server's body
 //   retry    true: the same turn can be sent again as it is. The question stays on screen (faded), its key is
 //            kept and the notice carries Retry. Without it the turn was refused before anything was stored: the
 //            question comes off the screen, the text goes back in the box and the key is dropped.
@@ -968,19 +1028,23 @@ function renderTurnFailure(message, text, plain) {
 //   then     what else the refusal changes on the page
 //   settle   not a refusal to show: no answer was given either way, so the page reads the episode back
 //            (settleAndRender, SETTLE_COPY) before it offers anything
-// A code with no entry, and a refusal with no code, shows the server's own sentence (refusalFor).
+// A code with no entry, and a refusal with no code, shows serverCopy's line for it (js/api.js, refusalFor), and
+// offers Retry only where sending the same turn again can succeed (serverCopy.mayRetry: not after a 4xx). The
+// route's code-less "PLE not active" takes the ple_not_active entry (js/api.js SENTENCE_CODES).
 // The codes the start screen can also get share their wording with it (REFUSAL_COPY, js/portal-copy.js); what
 // follows the shared part is what each means on this page.
 const { REFUSAL_COPY, readRefusal } = window.portalCopy;
-const GENERIC_FAILURE = 'เกิดข้อผิดพลาด กรุณาลองใหม่ / Something went wrong — please try again.';
+const GENERIC_FAILURE = copy('เกิดข้อผิดพลาด กรุณาลองใหม่', 'Something went wrong. Please try again.');
 const REFUSALS = {
   consent_required: {
-    message: REFUSAL_COPY.consent_required.th + 'จึงจะส่งข้อความได้ / Informed consent is needed before you can send a message.',
-    action: { href: '/dashboard', label: 'ไปหน้าเริ่มต้นเพื่อให้ความยินยอม / Go to the start screen to give consent' },
+    message: copy(REFUSAL_COPY.consent_required.th + 'จึงจะส่งข้อความได้', 'Informed consent is needed before you can send a message.'),
+    action: { href: '/dashboard', label: copy('ไปหน้าเริ่มต้นเพื่อให้ความยินยอม', 'Go to the start screen to give consent') },
   },
   budget_exceeded: {
     // reason 'tokens' is the token-denominated cap (local AI); 'cost' the $ cap. Same outcome here.
-    message: (res) => `${REFUSAL_COPY.budget_exceeded.th} คุณยังสามารถจบเซสชันนี้ได้ / ${REFUSAL_COPY.budget_exceeded.en} You can still end this session.` + (res.reason === 'tokens' ? ' (โทเค็น / tokens)' : ''),
+    message: (res) => copy(
+      `${REFUSAL_COPY.budget_exceeded.th} คุณยังสามารถจบเซสชันนี้ได้` + (res.reason === 'tokens' ? ' (โทเค็น)' : ''),
+      `${REFUSAL_COPY.budget_exceeded.en} You can still end this session.` + (res.reason === 'tokens' ? ' (tokens)' : '')),
     then: () => refreshUsage(),
   },
   // The transcript cap: nothing more can be sent to this session. End is the only move left.
@@ -993,62 +1057,63 @@ const REFUSALS = {
   ai_busy: {
     message: (res) => {
       const wait = Number(res.retry_after_s) > 0 ? Math.ceil(Number(res.retry_after_s)) : 30;
-      return `ระบบ AI กำลังทำงานหนัก — ลองอีกครั้งใน ${wait} วินาที / AI is busy — try again in ${wait} s`;
+      return copy(`ระบบ AI กำลังทำงานหนัก — ลองอีกครั้งใน ${wait} วินาที`, `AI is busy. Try again in ${wait} s.`);
     },
   },
   // The on-prem AI is down (local-only mode, ADR 0012): nothing was stored, counted or charged. The key is
   // kept, so Retry re-sends the same turn once the AI is back.
   ai_unavailable: {
-    message: 'ระบบ AI ไม่พร้อมใช้งานชั่วคราว เซสชันของคุณบันทึกไว้แล้ว / AI temporarily unavailable, your session is saved.',
+    message: copy('ระบบ AI ไม่พร้อมใช้งานชั่วคราว เซสชันของคุณบันทึกไว้แล้ว', 'AI temporarily unavailable. Your session is saved.'),
     retry: true,
   },
   deidentify_unavailable: {
-    message: 'ระบบไม่พร้อมชั่วคราว ข้อความนี้ยังไม่ถูกส่ง กรุณาลองใหม่อีกครั้ง / The service is temporarily unavailable and this message was not sent. Please try again.',
+    message: copy('ระบบไม่พร้อมชั่วคราว ข้อความนี้ยังไม่ถูกส่ง กรุณาลองใหม่อีกครั้ง', 'The service is temporarily unavailable and this message was not sent. Please try again.'),
     retry: true,
   },
   rimpl_unavailable: {
-    message: 'เชื่อมต่อระบบ AI ไม่สำเร็จ ข้อความนี้ยังไม่ถูกบันทึก กรุณาลองใหม่ / Could not reach the AI service, so this message was not saved. Please try again.',
+    message: copy('เชื่อมต่อระบบ AI ไม่สำเร็จ ข้อความนี้ยังไม่ถูกบันทึก กรุณาลองใหม่', 'Could not reach the AI service, so this message was not saved. Please try again.'),
     retry: true,
   },
   // The session ended while the turn was on its way: nothing was stored, and no turn can follow.
   ple_not_active: {
-    message: 'เซสชันนี้จบแล้ว ข้อความนี้จึงไม่ถูกบันทึก / This session has ended, so this message was not saved.',
-    action: { href: `/ple-result?id=${encodeURIComponent(pleId || '')}`, label: 'ดูผลของเซสชันนี้ / See the result of this session' },
+    message: copy('เซสชันนี้จบแล้ว ข้อความนี้จึงไม่ถูกบันทึก', 'This session has ended, so this message was not saved.'),
+    action: { href: `/ple-result?id=${encodeURIComponent(pleId || '')}`, label: copy('ดูผลของเซสชันนี้', 'See the result of this session') },
+    lock: true,
   },
   turn_claim_failed: {
-    message: 'เริ่มส่งข้อความนี้ไม่สำเร็จ ยังไม่มีอะไรถูกบันทึก กรุณาลองใหม่ / Could not start sending this message, and nothing was saved. Please try again.',
+    message: copy('เริ่มส่งข้อความนี้ไม่สำเร็จ ยังไม่มีอะไรถูกบันทึก กรุณาลองใหม่', 'Could not start sending this message, and nothing was saved. Please try again.'),
     retry: true,
   },
   turn_lookup_failed: {
-    message: 'ตรวจสอบสถานะของข้อความนี้ไม่สำเร็จ กรุณาลองใหม่ / Could not check the status of this message. Please try again.',
+    message: copy('ตรวจสอบสถานะของข้อความนี้ไม่สำเร็จ กรุณาลองใหม่', 'Could not check the status of this message. Please try again.'),
     retry: true,
   },
   turn_repair_failed: {
-    message: 'บันทึกคำตอบของข้อความนี้ไม่สำเร็จ กรุณาลองใหม่ / Could not save the reply to this message. Please try again.',
+    message: copy('บันทึกคำตอบของข้อความนี้ไม่สำเร็จ กรุณาลองใหม่', 'Could not save the reply to this message. Please try again.'),
     retry: true,
   },
   // A client fault: the key was already used for other text. Retry sends the text under a new key.
   turn_id_reused: {
-    message: 'ส่งข้อความนี้ไม่สำเร็จ กด "ลองใหม่" เพื่อส่งอีกครั้ง / This message could not be sent. Press Retry to send it again.',
+    message: copy('ส่งข้อความนี้ไม่สำเร็จ กด "ลองใหม่" เพื่อส่งอีกครั้ง', 'This message could not be sent. Press Retry to send it again.'),
     retry: true, dropKey: true,
   },
   pending: {
-    message: `${REFUSAL_COPY.pending.th} จึงยังส่งข้อความไม่ได้ / ${REFUSAL_COPY.pending.en}, so messages cannot be sent yet.`,
+    message: copy(`${REFUSAL_COPY.pending.th} จึงยังส่งข้อความไม่ได้`, 'Your account is waiting for approval, so messages cannot be sent yet.'),
   },
   deactivated: {
-    message: `${REFUSAL_COPY.deactivated.th} / ${REFUSAL_COPY.deactivated.en}`,
+    message: copy(REFUSAL_COPY.deactivated.th, REFUSAL_COPY.deactivated.en),
   },
   turn_pending: { settle: true },      // 202: another request is still answering this turn
   turn_incomplete: { settle: true },   // 409: the question is stored and its reply is not
 };
-// What to show for a refused turn: the code's own entry; else the server's sentence; else, for a validation
-// object, its fields as text; and only when the answer holds nothing readable, the generic line.
+// What to show for a refused turn: the code's own entry; else serverCopy's line for the answer (js/api.js),
+// which for a validation object or a sentence it has no line for is this page's own.
+const NOT_ACCEPTED = copy('ข้อความที่ส่งไม่ผ่านการตรวจสอบ กรุณาลองใหม่', 'The message was not accepted. Please try again.');
 function refusalFor(res) {
-  const { entry, sentence, fields } = readRefusal(REFUSALS, res);
+  const { entry } = readRefusal(REFUSALS, res);
   if (entry && !entry.settle) return { ...entry, message: typeof entry.message === 'function' ? entry.message(res) : entry.message };
-  if (sentence) return { message: sentence, retry: true, plain: true };
-  if (fields) return { message: 'ข้อความที่ส่งไม่ผ่านการตรวจสอบ / The message was not accepted: ' + fields, retry: true, plain: true };
-  return { message: GENERIC_FAILURE, retry: true };
+  const line = window.serverCopy.line(res, GENERIC_FAILURE, { validation: NOT_ACCEPTED });
+  return { message: copy(line.th, line.en), retry: window.serverCopy.mayRetry(res) };
 }
 
 // After a reload: the turn this tab sent may have been stored while the page was gone. If it is in the
@@ -1119,7 +1184,7 @@ async function deliverTurn(message) {
     renderMessage('assistant', res.content, res.refs, res.socratic_question, { msgIndex: nextMsgIndex++, live: true, messageId: res.message_id, rating: res.rating });
     turns += 1;
     tokenCount += (res.input_tokens || 0) + (res.output_tokens || 0);
-    document.getElementById('turns').textContent = turns;
+    showTurns();
     updateProgress();
     refreshUsage();
     applyTranscript(res.transcript);
@@ -1128,17 +1193,17 @@ async function deliverTurn(message) {
     // (turn_pending = the backend says another request is still working on it: the clock restarts now.)
     await settleAndRender(message, turnKey, res.code === 'turn_pending' ? Date.now() : sentAt);
   } else {
-    // A definite refusal: its own line (REFUSALS), or the server's sentence.
+    // A definite refusal: its own line (REFUSALS), or serverCopy's.
     const refusal = refusalFor(res);
     if (refusal.then) refusal.then(res);
     if (refusal.retry) {
       // The key is kept for Retry, except where it cannot be reused.
       if (refusal.dropKey) setPendingTurn(null);
-      renderTurnFailure(message, refusal.message, refusal.plain);
+      renderTurnFailure(message, refusal.message);
     } else {
       setPendingTurn(null);       // refused before anything was stored
       retractPhysicianBubble();   // a bubble would claim it was said
-      renderMessage('assistant', refusal.message, [], null, { system: true, announce: true, action: refusal.action, plain: refusal.plain });
+      renderMessage('assistant', refusal.message, [], null, { system: true, announce: true, action: refusal.action });
       if (refusal.lock) lockComposer(); else restoreDraft(message);   // the typed question goes back in the box
     }
   }
@@ -1250,20 +1315,21 @@ inputEl.addEventListener('keydown', e => {
 // Now: say what actually decides, show engagement as context, and keep the one warning that is real.
 function tierOneGuardBody() {
   const rows = [
-    { met: activeSeconds >= T_TIME, label: 'ระยะเวลา ≥ 10 นาที / Duration ≥ 10 min' },
-    { met: turns >= T_TURNS,        label: 'จำนวนรอบสนทนา ≥ 4 / Turns ≥ 4' },
-    { met: tokenCount >= T_TOKENS,  label: 'ความลึกของบทสนทนา / Conversation depth' },
+    { met: activeSeconds >= T_TIME, label: lang.pair('ระยะเวลา ≥ 10 นาที', 'Duration ≥ 10 min') },
+    { met: turns >= T_TURNS,        label: lang.pair('จำนวนรอบสนทนา ≥ 4', 'Turns ≥ 4') },
+    { met: tokenCount >= T_TOKENS,  label: lang.pair('ความลึกของบทสนทนา', 'Conversation depth') },
   ];
   const list = rows.map(r =>
     `<div style="display:flex;align-items:center;gap:8px;margin:5px 0;color:var(--muted)">` +
       icon(r.met ? 'checkCircle' : 'x', 16) +
       `<span>${r.label}</span></div>`).join('');
   return (
-    `<p style="margin:0 0 8px">การประเมินจะดูว่าบทสนทนานี้แสดง <b>คำถามที่มีความหมาย · การพัฒนาเหตุผล · การเชื่อมโยงหลักฐาน · การสรุปการเรียนรู้</b> หรือไม่` +
-    `<br><span style="color:var(--muted)">Your session is assessed on whether it shows a meaningful question, developing reasoning, evidence integration, and reflective synthesis.</span></p>` +
-    `<p style="margin:14px 0 4px;color:var(--muted)">ข้อมูลการมีส่วนร่วม (บันทึกไว้ ไม่ใช่เกณฑ์ตัดสิน) / Engagement, recorded but not a criterion:</p>` +
+    `<p style="margin:0 0 8px">` + lang.pair(
+      'การประเมินจะดูว่าบทสนทนานี้แสดง <b>คำถามที่มีความหมาย · การพัฒนาเหตุผล · การเชื่อมโยงหลักฐาน · การสรุปการเรียนรู้</b> หรือไม่',
+      'Your session is assessed on whether it shows <b>a meaningful question, developing reasoning, evidence integration and reflective synthesis</b>.') + `</p>` +
+    `<p style="margin:14px 0 4px;color:var(--muted)">` + lang.pair('ข้อมูลการมีส่วนร่วม (บันทึกไว้ ไม่ใช่เกณฑ์ตัดสิน)', 'Engagement (recorded, not a criterion):') + `</p>` +
     list +
-    `<p style="margin:12px 0 0"><b>ส่งแล้วทำต่อไม่ได้อีก</b> <span style="color:var(--muted)">— This session can't be resumed once submitted.</span></p>`
+    `<p style="margin:12px 0 0"><b>` + lang.pair('ส่งแล้วทำต่อไม่ได้อีก', 'This session cannot be resumed once submitted.') + `</b></p>`
   );
 }
 
@@ -1272,10 +1338,10 @@ document.getElementById('endBtn').addEventListener('click', async () => {
   // and the only session that cannot be assessed is an empty one.
   const hasConversation = turns >= 1;
   const ok = await confirmModal({
-    title: 'จบและส่งประเมิน? / End & submit?',
+    title: lang.pair('จบและส่งประเมิน?', 'End and submit?'),
     body: tierOneGuardBody(),
-    confirmLabel: hasConversation ? 'จบและส่ง / End & submit' : 'ส่งทั้งที่ยังไม่ได้คุย / Submit anyway',
-    cancelLabel: 'ยังไม่จบ / Keep going',
+    confirmLabel: hasConversation ? lang.pair('จบและส่ง', 'End and submit') : lang.pair('ส่งทั้งที่ยังไม่ได้คุย', 'Submit anyway'),
+    cancelLabel: lang.pair('ยังไม่จบ', 'Keep going'),
     danger: !hasConversation,
     // Submitting cannot be undone: focus starts on "Keep going", and Enter there keeps going.
     irreversible: true,
@@ -1284,7 +1350,7 @@ document.getElementById('endBtn').addEventListener('click', async () => {
   const endBtn = document.getElementById('endBtn');
   const origLabel = endBtn.innerHTML;
   endBtn.disabled = true;
-  endBtn.textContent = 'กำลังประมวลผล... / Finishing…';
+  setPair(endBtn, copy('กำลังประมวลผล...', 'Finishing…'));
   const res = await api.endPle(pleId, { active_seconds: activeSeconds });
   // Navigate on any status that means the session is DONE from the physician's view ('ended' = tier-2
   // pending — reconcile finishes it; the result page shows "evaluating…"). On a genuine failure keep
@@ -1305,7 +1371,7 @@ document.getElementById('endBtn').addEventListener('click', async () => {
   }
   // The server refuses to close a session while a turn is being answered (it would be scored without it).
   if (res && res.code === 'turn_in_flight') {
-    toast(SETTLE_COPY.endInFlight, 'error');
+    toast(pick(SETTLE_COPY.endInFlight), 'error');
     endBtn.disabled = false;
     endBtn.innerHTML = origLabel;
     return;
@@ -1319,7 +1385,8 @@ document.getElementById('endBtn').addEventListener('click', async () => {
     window.location.href = `/ple-result?id=${pleId}`;
     return;
   }
-  toast(res && res.error ? `จบไม่สำเร็จ / Could not finish: ${res.error}` : 'จบไม่สำเร็จ กรุณาลองใหม่ / Could not finish — please try again.', 'error');
+  // The server's own sentence is never shown: serverCopy's line for the answer, else this page's.
+  toast(pick(window.serverCopy.line(res, copy('จบไม่สำเร็จ กรุณาลองใหม่', 'Could not finish. Please try again.'))), 'error');
   endBtn.disabled = false;
   endBtn.innerHTML = origLabel;
 });
