@@ -14,9 +14,11 @@ const LEGITIMATE = [
   'Shift+Enter ขึ้นบรรทัดใหม่ · Enter ส่ง',
   'AI · เต็ม',
   'Natural (CLE1/CLE3) — ปล่อยตามธรรมชาติ',
+  'Socratic examiner (CLE2) — ถามนำตั้งแต่ต้น',
   'Pilot Test Mode — โหมดสนทนา',
-  'PIS-7 Evaluation — สรุปผลการให้เหตุผลทางคลินิกและเครดิต CPD ของ Episode นี้',
   'ถึงขีดจำกัดการใช้งาน AI แล้ว — ติดต่อผู้ดูแลระบบ',
+  'CLICS — เริ่ม Professional Learning Episode',
+  'สรุปผลการให้เหตุผลทางคลินิกและเครดิต CPD ของ Episode นี้',
   'แบบสอบถามสั้น ๆ ครั้งเดียว ประมาณ 10 นาที · ตอบหรือไม่ตอบก็ได้',
   'ใช้ได้บน Android / iPhone',
   '12 หน่วยกิต CME · ระดับดี',
@@ -128,14 +130,28 @@ const ENGLISH_PART = [
   ['คะแนน | Score | 78', 'Score'],
   ['LPDP · Progress · ความก้าวหน้า', 'Progress'],
 ];
+// [a line that holds Thai, the English-only label set off in it by a dash: —, – or a spaced -]. The first two
+// are the subtitles /ple-result and /lpdp showed in Thai mode at 8739a6f1.
+const ENGLISH_DASH_PART = [
+  ['PIS-7 Evaluation — สรุปผลการให้เหตุผลทางคลินิกและเครดิต CPD ของ Episode นี้', 'Evaluation'],
+  ['Longitudinal Personal Development Profile — เส้นทางคะแนน PIS-7 ของคุณตลอดการเรียนรู้', 'Longitudinal Personal Development Profile'],
+  ['ผลการประเมิน – Evaluation summary', 'Evaluation summary'],
+  ['Score - คะแนนของคุณ', 'Score'],
+  ['ผลการประเมิน—Summary', 'Summary'],
+];
 
 test('an English-only label set off by "·" or "|" in a line that holds Thai is a label in English only', () => {
   assert.equal(typeof latinPart, 'function', 'portal-language-detect.mjs has no latinPart');
   for (const [text, words] of ENGLISH_PART) assert.equal(latinPart(text), words, text);
 });
 
+test('an English-only label set off by a dash (—, – or a spaced -) in a line that holds Thai is a label in English only', () => {
+  for (const [text, words] of ENGLISH_DASH_PART) assert.equal(latinPart(text), words, text);
+});
+
 test('Thai that merely contains Latin terms, and a part that is a name written the same in both, has no English-only part', () => {
-  for (const text of [...LEGITIMATE, 'LPDP · ความก้าวหน้า', 'หน่วยการเรียนรู้เชิงวิชาชีพ · ผลการประเมิน', 'PLE · 78 / 100 · ผ่าน']) assert.equal(latinPart(text), null, text);
+  for (const text of [...LEGITIMATE, 'LPDP · ความก้าวหน้า', 'หน่วยการเรียนรู้เชิงวิชาชีพ · ผลการประเมิน', 'PLE · 78 / 100 · ผ่าน',
+    'คะแนน PIS-7 ของคุณ', 'PIS-7 — สรุปผล']) assert.equal(latinPart(text), null, text);
   // A line with no Thai at all is latinOnly's to read.
   for (const [text] of ENGLISH_ONLY) assert.equal(latinPart(text), null, text);
 });

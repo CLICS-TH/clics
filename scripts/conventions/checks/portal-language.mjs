@@ -298,6 +298,11 @@ const SCAN_CONTROLS = [
     html: '<p><span>Evaluation summary</span> · <span>ผลการประเมิน</span></p>' },
   { name: 'a name written the same in both languages, set off by "·" from the Thai beside it', caught: false,
     html: '<p class="eyebrow">LPDP · ความก้าวหน้า</p><p>PLE · หน่วยการเรียนรู้เชิงวิชาชีพ · 78 / 100</p>' },
+  // Set off by a dash: the /ple-result subtitle at 8739a6f1. The pilot test switch's names are the same in both.
+  { name: 'an English-only label set off by "—" from the Thai after it', caught: true,
+    html: '<p class="sub">PIS-7 Evaluation — สรุปผลการให้เหตุผลทางคลินิกและเครดิต CPD ของ Episode นี้</p>' },
+  { name: 'a name written the same in both languages, set off by "—" from the Thai after it', caught: false,
+    html: '<p>Pilot Test Mode — โหมดสนทนา</p><p>ถึงขีดจำกัดการใช้งาน AI แล้ว — ติดต่อผู้ดูแลระบบ</p>' },
 ];
 export async function scanControlFaults(portal) {
   const bad = [];
@@ -365,20 +370,19 @@ export async function resetCardTypeFaults(portal) {
 // ---- the Thai half of two small labels ----
 // An eyebrow (/lpdp, /ple-result) and the artifact panel's kind are small tracked capitals in English. Their Thai
 // half is set at the Thai text floor (--fs-body-th) with no tracking, and the kind is not larger than the panel
-// title it sits above. Measured as the Portal's stylesheet sets them, on the Thai sign-in page.
+// title it sits above. The Thai half of an eyebrow and the kind are measured as main.css sets them, on the Thai
+// sign-in page; /manual's eyebrow, which css/guide.css restyles, is measured on /manual itself at three widths.
 export async function thaiLabelTypeFaults(portal) {
   const page = await openIn(portal, pages().find((p) => p.file === 'login.html'), 'th');
   const got = await page.evaluate(() => {
     const host = document.createElement('div');
     host.innerHTML = '<p class="eyebrow"><span data-lang="th">ผลการประเมิน</span></p>'
-      + '<p class="eyebrow" data-lang="th" id="__own">คู่มือการใช้งาน</p>'
       + '<span class="artifact-kind"><span data-lang="th">เอกสารทางคลินิก</span></span><h2 class="artifact-title">สรุปเคส</h2>'
       + '<span id="__floor" style="font-size:var(--fs-body-th)">ก</span>';
     document.body.appendChild(host);
     const cs = (sel) => getComputedStyle(host.querySelector(sel));
     const px = (sel) => parseFloat(cs(sel).fontSize);
     return { floor: px('#__floor'), eyebrow: px('.eyebrow [data-lang="th"]'), tracking: cs('.eyebrow [data-lang="th"]').letterSpacing,
-      own: px('#__own'), ownTracking: cs('#__own').letterSpacing,
       kind: px('.artifact-kind [data-lang="th"]'), kindTracking: cs('.artifact-kind [data-lang="th"]').letterSpacing, title: px('.artifact-title') };
   });
   await page.context().close();
@@ -387,9 +391,38 @@ export async function thaiLabelTypeFaults(portal) {
   if (!(got.floor > 0)) bad.push('the Thai text floor (--fs-body-th) could not be measured');
   if (got.eyebrow < got.floor - 0.01) bad.push(`a Thai eyebrow is ${got.eyebrow}px, under the Thai text floor of ${got.floor}px`);
   if (tracked(got.tracking)) bad.push(`a Thai eyebrow has ${got.tracking} of letter-spacing: Thai takes no tracking`);
-  // The eyebrow that is itself the Thai half (manual.html: <p class="eyebrow" data-lang="th">).
-  if (got.own < got.floor - 0.01) bad.push(`an eyebrow that is itself the Thai half is ${got.own}px, under the Thai text floor of ${got.floor}px`);
-  if (tracked(got.ownTracking)) bad.push(`an eyebrow that is itself the Thai half has ${got.ownTracking} of letter-spacing: Thai takes no tracking`);
+  // The eyebrow that is itself the Thai half (manual.html: <p class="eyebrow" data-lang="th">), measured on /manual
+  // itself, in Thai, at 320px, 375px and 1280px: css/guide.css styles it there, after main.css, and nowhere else.
+  const manual = pages().find((p) => p.file === 'manual.html');
+  for (const [width, phone] of [[320, true], [375, true], [1280, false]]) {
+    const page = await openIn(portal, manual, 'th', { phone });
+    try {
+      await page.setViewportSize({ width, height: phone ? 667 : 900 });
+      await page.reload({ waitUntil: 'load' });
+      await page.locator('main').first().waitFor({ state: 'attached', timeout: 8000 });
+      await settle();
+      const m = await page.evaluate(() => {
+        const floor = document.createElement('span');
+        floor.style.fontSize = 'var(--fs-body-th)';
+        floor.textContent = 'ก';
+        document.body.appendChild(floor);
+        const els = [...document.querySelectorAll('.eyebrow[data-lang="th"]')].filter((el) => el.getClientRects().length);
+        const out = { floor: parseFloat(getComputedStyle(floor).fontSize), width: innerWidth,
+          eyebrows: els.map((el) => ({ text: el.textContent.trim(), px: parseFloat(getComputedStyle(el).fontSize), tracking: getComputedStyle(el).letterSpacing })) };
+        floor.remove();
+        return out;
+      });
+      const at = `/manual [th] at ${m.width}px`;
+      if (m.width !== width) bad.push(`${at}: the page opened at ${m.width}px, not ${width}px`);
+      if (!(m.floor > 0)) bad.push(`${at}: the Thai text floor (--fs-body-th) could not be measured`);
+      // Floor: the page has its Thai eyebrow on screen, so a measurement of nothing cannot pass.
+      if (!m.eyebrows.length) bad.push(`${at}: no Thai eyebrow on screen (manual.html: <p class="eyebrow" data-lang="th">)`);
+      for (const e of m.eyebrows) {
+        if (e.px < m.floor - 0.01) bad.push(`${at}: the Thai eyebrow "${e.text}" is ${e.px}px, under the Thai text floor of ${m.floor}px`);
+        if (tracked(e.tracking)) bad.push(`${at}: the Thai eyebrow "${e.text}" has ${e.tracking} of letter-spacing: Thai takes no tracking`);
+      }
+    } finally { await page.context().close(); }
+  }
   if (tracked(got.kindTracking)) bad.push(`the artifact panel's Thai kind has ${got.kindTracking} of letter-spacing: Thai takes no tracking`);
   if (got.kind > got.title + 0.01) bad.push(`the artifact panel's Thai kind (${got.kind}px) is larger than the panel title under it (${got.title}px)`);
   return bad;

@@ -75,6 +75,11 @@ export function detector() {
     ['Enter', 'key name, as printed on the keyboard'],
     ['Google', 'company name, on the sign-in button'],
     ['PromptPay', 'the payment service\'s own name'],
+    // The admin-only pilot test switch (dashboard.html:37-40): the switch and the study's two conversation arms
+    // go by these names in both halves; the Thai half says what each is after the dash.
+    ['Pilot Test Mode', 'the name of the pilot test switch, the same in both halves (dashboard.html)'],
+    ['Natural (CLE1/CLE3)', 'the study\'s name for its natural conversation arm, the same in both halves (dashboard.html)'],
+    ['Socratic examiner (CLE2)', 'the study\'s name for its Socratic arm, the same in both halves (dashboard.html)'],
   ];
   const TERMS = SAME_IN_BOTH.map(([term]) => term).sort((a, b) => b.length - a.length);
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -94,12 +99,13 @@ export function detector() {
 
   // ---- a label in English only beside a Thai one ----
   // A line that holds Thai can still carry a label of its own in English only: a part set off by " · " or
-  // " | ", which lists labels side by side ("Professional Learning Episode · ผลการประเมิน"). Each part is read as
-  // a label is (latinOnly), so a name written the same in both languages passes ("AI · เต็ม", "LPDP ·
-  // ความก้าวหน้า"). A dash or a slash does not set a label off: it joins a term to what is said about it
-  // ("Pilot Test Mode — โหมดสนทนา", "ใช้ได้บน Android / iPhone"). Returns the English words of the first such
-  // part, or null; a line with no Thai is latinOnly's to read.
-  const LABEL_SPLIT = /\s+[·|]\s+/;
+  // " | ", which lists labels side by side ("Professional Learning Episode · ผลการประเมิน"), or by a dash (—, –,
+  // or a spaced -), which heads a line with a label ("PIS-7 Evaluation — สรุปผล…", /ple-result at 8739a6f1).
+  // Each part is read as a label is (latinOnly), so a name written the same in both languages passes ("AI ·
+  // เต็ม", "LPDP · ความก้าวหน้า", "Pilot Test Mode — โหมดสนทนา": SAME_IN_BOTH says why). A slash does not set a
+  // label off: it joins two terms ("ใช้ได้บน Android / iPhone"); nor does a hyphen inside a word ("PIS-7").
+  // Returns the English words of the first such part, or null; a line with no Thai is latinOnly's to read.
+  const LABEL_SPLIT = /\s+[·|]\s+|\s*[—–]\s*|\s+-\s+/;
   function latinPart(text) {
     const s = String(text == null ? '' : text);
     if (!THAI.test(s)) return null;
