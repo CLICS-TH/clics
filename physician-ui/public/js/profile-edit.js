@@ -39,7 +39,7 @@
   var GENERIC = { th: 'บันทึกโปรไฟล์ไม่สำเร็จ กรุณาลองใหม่', en: 'Could not save your profile. Please try again.' };
 
   function refusalLine(res) {
-    if (res && typeof res.code !== 'string' && Number(res.httpStatus) === 413) return TOO_BIG_TO_SEND;
+    if (res && Number(res.httpStatus) === 413) return TOO_BIG_TO_SEND;   // JSON or a proxy's HTML page
     return window.serverCopy.line(res, GENERIC, { own: REFUSALS });
   }
 

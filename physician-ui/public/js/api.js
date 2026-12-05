@@ -300,7 +300,8 @@ async function apiFetch(path, options = {}) {
   try {
     return withHttpStatus(await res.json(), res.status);
   } catch {
-    return { error: 'bad_response', code: 'bad_response' };
+    // The status still tells a refusal apart: a proxy's HTML 413 is "too large to send" (js/profile-edit.js).
+    return withHttpStatus({ error: 'bad_response', code: 'bad_response' }, res.status);
   }
 }
 

@@ -263,6 +263,7 @@ function profileApi(portal, { me = {}, photo = null, refuse = null, over = null 
       if (path === '/auth/me' && req.method === 'GET') { json(res, 200, { user: st.me }); return true; }
       if (path === '/auth/me/profile' || path === '/auth/me/avatar') {
         const no = refuse && refuse(req, path);
+        if (no && typeof no.body === 'string') { res.writeHead(no.status, { 'content-type': 'text/html' }); res.end(no.body); return true; }
         if (no) { json(res, no.status, no.body); return true; }
       }
       if (path === '/auth/me/profile' && req.method === 'PATCH') {
@@ -1266,10 +1267,11 @@ export default {
     const cases = [
       ['display_name_too_long', 'name', 400], ['display_name_invalid', 'name', 400],
       ['avatar_type', 'photo', 400], ['avatar_too_large', 'photo', 400], ['avatar_dimensions', 'photo', 400], ['avatar_exif', 'photo', 400],
-      ['413', 'photo', 413], ['generic', 'name', 400],
+      ['413', 'photo', 413], ['413-html', 'photo', 413], ['generic', 'name', 400],
     ];
     for (const [code, what, status] of cases) {
-      const body = code === '413' ? { error: 'request entity too large' } : code === 'generic' ? { error: 'Something new', code: 'a_code_with_no_line' } : { error: 'Refused', code };
+      // 413-html: a proxy in front of the backend (nginx's client_max_body_size) answers with its own page.
+      const body = code === '413' ? { error: 'request entity too large' } : code === '413-html' ? '<html><body><h1>413 Request Entity Too Large</h1></body></html>' : code === 'generic' ? { error: 'Something new', code: 'a_code_with_no_line' } : { error: 'Refused', code };
       refusal = what === 'name' ? { path: '/auth/me/profile', method: 'PATCH', status, body } : { path: '/auth/me/avatar', method: 'PUT', status, body };
       await openEdit(page);
       if (what === 'name') await page.fill('#profileName', `ชื่อทดสอบ ${code}`);
@@ -1278,7 +1280,7 @@ export default {
       await page.locator('#profileError:not([hidden])').waitFor({ timeout: 5000 }).catch(() => fail(`a ${code} refusal shows no line`));
       for (const l of [startLang, startLang === 'th' ? 'en' : 'th']) {
         await page.evaluate((x) => window.clicsLang.set(x), l);
-        if (await errorLine(page) !== REFUSAL_LINES[code][l]) fail(`a ${code} refusal reads "${await errorLine(page)}" in ${l}, expected "${REFUSAL_LINES[code][l]}"`);
+        if (await errorLine(page) !== REFUSAL_LINES[code === '413-html' ? '413' : code][l]) fail(`a ${code} refusal reads "${await errorLine(page)}" in ${l}, expected "${REFUSAL_LINES[code === '413-html' ? '413' : code][l]}"`);
       }
       await page.evaluate((x) => window.clicsLang.set(x), startLang);
       await page.keyboard.press('Escape');
