@@ -54,7 +54,7 @@ const IDENTITY_TARGETS = [
     why: 'The profile photo a physician chose for the Portal (#564): a picture of their face, with no research value.' },
   { table: 'professionals',          action: 'nullify',
     columns: ['full_name_th', 'full_name_en', 'display_name', 'email', 'license_number'],
-    why: 'The row itself STAYS: pseudonym, council, specialty and position are research variables, and deleting it would cascade the PLEs it owns. Only the name/email/licence columns are cleared, which is exactly "ทำให้ไม่สามารถเชื่อมโยงกลับได้" — the pseudonym remains, and there is no longer anything it maps to.' },
+    why: 'The row itself STAYS: pseudonym, council, specialty and position are research variables, and deleting it would cascade the PLEs it owns. Only the name/display name/email/licence columns are cleared, which is exactly "ทำให้ไม่สามารถเชื่อมโยงกลับได้" — the pseudonym remains, and there is no longer anything it maps to.' },
 ];
 
 // Named so a reader can see the exclusion was a decision, not an oversight.

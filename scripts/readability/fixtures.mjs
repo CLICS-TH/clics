@@ -329,7 +329,7 @@ export const FIXTURES = [
       { table: 'identity_verifications', action: 'delete', rows: 76,
         why: 'National ID (encrypted + blind index) and licence number. The strongest link that exists; CREC082 ICF §4 keeps it separate from the research data precisely so it can be removed on its own.' },
       { table: 'professionals', action: 'nullify', columns: ['full_name_th', 'full_name_en', 'email', 'license_number'], rows: 91,
-        why: 'The row itself STAYS: pseudonym, council, specialty and position are research variables, and deleting it would cascade the PLEs it owns. Only the name/email/licence columns are cleared, which is exactly "ทำให้ไม่สามารถเชื่อมโยงกลับได้" — the pseudonym remains, and there is no longer anything it maps to.' },
+        why: 'The row itself STAYS: pseudonym, council, specialty and position are research variables, and deleting it would cascade the PLEs it owns. Only the name/display name/email/licence columns are cleared, which is exactly "ทำให้ไม่สามารถเชื่อมโยงกลับได้" — the pseudonym remains, and there is no longer anything it maps to.' },
       { table: 'ple_pii_map', action: 'delete', rows: 1240,
         why: 'The reversible token→raw map RIMPL builds during de-identification. Its entire purpose is re-linkage, so it cannot survive a de-identification pass.' },
     ],

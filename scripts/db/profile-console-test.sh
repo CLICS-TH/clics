@@ -131,6 +131,8 @@ expect "upserts a photo" "ok" "$(denied "set role service_role;
   insert into public.profile_photos (id, mime, bytes) values ('$A', 'image/png', '\\x89504e47')
   on conflict (id) do update set mime = excluded.mime, bytes = excluded.bytes, updated_at = now()")"
 expect "reads it back" "image/png|\\x89504e47" "$(P -c "set role service_role; select mime, bytes from public.profile_photos where id = '$A'" | tail -1)"
+# PostgREST encodes a row with to_json: bytea crosses as the "\x…" hex string lib/profile.js byteaFromHex reads.
+expect "crosses JSON as \\x hex" '"\\x89504e47"' "$(P -c "select to_json(bytes) from public.profile_photos where id = '$A'")"
 expect "updated_at defaults to now" "t" "$(P -c "select updated_at > now() - interval '1 minute' from public.profile_photos where id = '$A'")"
 expect "sets a display name" "ok" "$(denied "set role service_role; update public.professionals set display_name = 'หมอนก' where id = '$A'")"
 expect "an unknown mime is refused by the check" "23514" \

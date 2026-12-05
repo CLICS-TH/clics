@@ -14,6 +14,7 @@ const { __mock: m } = require('../src/lib/supabase');
 const { PHYSICIAN, PHYSICIAN_B, SUPERADMIN } = require('./helpers/roles');
 const { png, jpeg, padTo, b64 } = require('./helpers/image-fixtures');
 const retention = require('../src/services/retention');
+const { schemaFromSql } = require('./helpers/sql-schema');
 const app = require('../src/index');
 
 let accounts;   // id -> professionals row (the caller object IS the row, so a write shows on the next request)
@@ -258,13 +259,16 @@ describe('GET /auth/me', () => {
   });
 
   test('the account row every request reads carries no photo', async () => {
+    // verifyJwt reads professionals whole on every request, so the photo must live in its own table:
+    // the migrations give professionals the display name and no image column, and profile_photos the bytes.
+    const schema = schemaFromSql();
+    expect(schema.professionals.has('display_name')).toBe(true);
+    expect([...schema.professionals].filter((c) => /photo|avatar|bytes|image|mime/.test(c))).toEqual([]);
+    expect([...schema.profile_photos].sort()).toEqual(['bytes', 'id', 'mime', 'updated_at']);
+    // Storing a photo writes only profile_photos, never the account row.
     expect((await putPhoto(b64(png(32, 32)))).status).toBe(200);
-    expect(photos[PHYSICIAN.id]).toBeDefined();
-    expect((await me()).body.user.avatar_updated_at).toEqual(expect.any(String));
-    // verifyJwt reads professionals whole; the photo lives in its own table, so that row has no bytes.
     expect(m.find('professionals', 'update')).toBeUndefined();
-    expect(Object.keys(accounts[PHYSICIAN.id])).not.toEqual(expect.arrayContaining(['bytes']));
-    expect(JSON.stringify(accounts[PHYSICIAN.id])).not.toContain(png(32, 32).toString('hex'));
+    expect(m.find('professionals', 'upsert')).toBeUndefined();
   });
 
   test('a photo read error is surfaced, not swallowed', async () => {
@@ -327,9 +331,9 @@ describe('owner only: two accounts', () => {
 describe('the erase procedure', () => {
   test('its list of erased personal fields names the display name and the photo', () => {
     const prof = retention.IDENTITY_TARGETS.find((t) => t.table === 'professionals');
-    // The columns decide what is nulled. The `why` prose stays as it was: the dashboard dictionary and the
-    // browser-gate fixtures match it word for word (audit-dashboard/__tests__/server-sentences.test.tsx).
+    // The columns decide what is nulled; the reason a superadmin reads names it too.
     expect(prof.columns).toContain('display_name');
+    expect(prof.why).toMatch(/display name/);
     const photo = retention.IDENTITY_TARGETS.find((t) => t.table === 'profile_photos');
     expect(photo).toMatchObject({ action: 'delete', why: expect.stringMatching(/photo/i) });
   });

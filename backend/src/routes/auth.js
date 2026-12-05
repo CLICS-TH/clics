@@ -13,7 +13,8 @@ const { hashToken } = require('../lib/invite-token');
 const { logEvent } = require('../lib/audit');
 const { pilotTestMode, peerCalibrationEnabled, identityVerificationRequired } = require('../lib/settings');
 const identity = require('../services/identity');
-const { parseDisplayName, inspectAvatar, byteaToHex, byteaFromHex } = require('../lib/profile');
+const { parseDisplayName, inspectAvatar, byteaToHex, byteaFromHex,
+  MAX_DISPLAY_NAME_CODE_POINTS, MAX_AVATAR_BYTES, MAX_AVATAR_SIDE } = require('../lib/profile');
 
 const router = Router();
 
@@ -179,10 +180,11 @@ router.get('/me', verifyJwt, async (req, res) => {
   ]);
   // specialty_name_* powers the nav-bar label; linked_providers drives the "Link Google" affordance.
   const enriched = await attachSpecialty(req.user);
-  const linked_providers = await linkedProviders(req.user.id);
   // The photo's time only, never its bytes: the front-end refetches GET /auth/me/avatar when it changes.
-  const { data: photo, error: photoErr } = await supabase.from('profile_photos')
-    .select('updated_at').eq('id', req.user.id).maybeSingle();
+  const [linked_providers, { data: photo, error: photoErr }] = await Promise.all([
+    linkedProviders(req.user.id),
+    supabase.from('profile_photos').select('updated_at').eq('id', req.user.id).maybeSingle(),
+  ]);
   if (sendDbError(res, photoErr)) return;
   res.json({ user: { ...enriched, usage_limit_effective_usd, auditor_usage_limit_effective_usd,
     usage_limit_effective_tokens, auditor_usage_limit_effective_tokens, linked_providers,
@@ -195,13 +197,13 @@ router.get('/me', verifyJwt, async (req, res) => {
 // its owner; the registered names (full_name_th / full_name_en) are never written here. Neither the
 // name nor the photo is sent to the AI (ADR 0017) or returned by an auditor route.
 const DISPLAY_NAME_ERRORS = {
-  display_name_too_long: 'ชื่อที่แสดงยาวได้ไม่เกิน 60 ตัวอักษร / The display name can be at most 60 characters.',
+  display_name_too_long: `ชื่อที่แสดงยาวได้ไม่เกิน ${MAX_DISPLAY_NAME_CODE_POINTS} ตัวอักษร / The display name can be at most ${MAX_DISPLAY_NAME_CODE_POINTS} characters.`,
   display_name_invalid: 'ชื่อที่แสดงต้องไม่มีการขึ้นบรรทัดใหม่หรืออักขระควบคุม / The display name cannot contain a line break or a control character.',
 };
 const AVATAR_ERRORS = {
   avatar_type: 'รูปต้องเป็นไฟล์ JPEG, PNG หรือ WebP / The photo must be a JPEG, PNG or WebP image.',
-  avatar_too_large: 'รูปมีขนาดเกิน 200 KB / The photo is larger than 200 KB.',
-  avatar_dimensions: 'รูปต้องกว้างและสูงไม่เกิน 512 พิกเซล / The photo can be at most 512 pixels a side.',
+  avatar_too_large: `รูปมีขนาดเกิน ${MAX_AVATAR_BYTES / 1024} KB / The photo is larger than ${MAX_AVATAR_BYTES / 1024} KB.`,
+  avatar_dimensions: `รูปต้องกว้างและสูงไม่เกิน ${MAX_AVATAR_SIDE} พิกเซล / The photo can be at most ${MAX_AVATAR_SIDE} pixels a side.`,
   avatar_exif: 'รูปมีข้อมูล EXIF ซึ่งระบบไม่รับ / The photo carries EXIF data, which is not accepted.',
 };
 
