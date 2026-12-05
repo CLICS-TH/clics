@@ -48,6 +48,16 @@ _Avoid_: connect Google, merge accounts
 Ending the session on this device and asking the server to end it everywhere. It looks the same to the user whether or not the server succeeds.
 _Avoid_: logout (when meaning only clearing the browser), revoke
 
+## Account
+
+**Display name**:
+The name a physician chooses for the Portal to show them. It is never sent to the AI (ADR 0017) and is distinct from the registered name; blank means the registered name shows.
+_Avoid_: nickname, username, profile name
+
+**Registered name**:
+The legal Thai and English name on the account, used for identity checks and payments. Only a superadmin can change it.
+_Avoid_: real name, full name (when the display name is meant)
+
 ## Interface
 
 **Convention checklist**:
@@ -61,6 +71,14 @@ _Avoid_: exception, missing feature
 **Sidebar shell**:
 The left-hand frame every signed-in page sits in: the primary action, history, section links and the profile menu.
 _Avoid_: nav bar, top bar, menu
+
+**Profile console**:
+The dialog opened from the profile button at the foot of the sidebar: the account email, the profile, the section links, the settings and sign out.
+_Avoid_: profile menu, account menu, dropdown
+
+**Usage ring**:
+The small ring in the profile button that shows at a glance how much of the AI allowance is used.
+_Avoid_: usage badge, quota meter (the full allowance bar)
 
 **Start screen**:
 The signed-in home of the Portal, where a physician types a chief complaint to start a PLE.
