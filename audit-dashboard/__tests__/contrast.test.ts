@@ -82,6 +82,8 @@ const DASH_PAIRS: [string, string, string][] = [
   // The sidebar shell (components/Sidebar.tsx): links and headings on bg-muted are covered above.
   ['foreground', 'secondary', 'sidebar: a link or profile-menu row on hover; discussion Copy on hover'],
   ['foreground', 'popover', 'sidebar: the profile menu rows'],
+  ['muted-foreground', 'popover', 'sidebar: the account email at the top of the profile menu'],
+  ['primary-foreground', 'coral-active', 'sidebar: profile-button initials avatar (white on coral-active, #564)'],
 ];
 
 const PORTAL_PAIRS: [string, string, string][] = [

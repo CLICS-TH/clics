@@ -16,6 +16,7 @@ jest.mock('@/components/ViewportProvider', () => ({
 import { AppShell } from '@/components/AppShell';
 import { NAV, type NavRole } from '@/lib/nav';
 import { resetSidebarCache } from '@/lib/client-store';
+import { initials, resetAvatarCache } from '@/lib/profile';
 
 const signIn = (u: Record<string, unknown>) =>
   localStorage.setItem('clics_user', JSON.stringify({ id: 'u1', email: 'a@b.c', full_name_th: 'ผู้ใช้ ทดสอบ', full_name_en: 'User', ...u }));
@@ -23,6 +24,7 @@ const signIn = (u: Record<string, unknown>) =>
 beforeEach(() => {
   localStorage.clear();
   resetSidebarCache();
+  resetAvatarCache();
   signIn({ role: 'admin' });
   mockPath = '/admin/ples';
   mockMobile = false;
@@ -243,6 +245,112 @@ describe('profile menu', () => {
     openProfile();
     fireEvent.pointerDown(screen.getByText('page body'));
     expect(screen.queryByRole('button', { name: /ออกจากระบบ/ })).toBeNull();
+  });
+});
+
+// Spec #564: the shown name (display name, else the registered name), the avatar or initials, and the email on
+// top of the menu. No usage ring and no edit UI here.
+describe('profile identity (#564)', () => {
+  const btn = () => screen.getByRole('button', { name: /บัญชี/ });
+  const avatar = () => btn().querySelector('[data-avatar]') as HTMLElement | null;
+  const realFetch = global.fetch;
+  const realCreate = URL.createObjectURL;
+  const realRevoke = URL.revokeObjectURL;
+  const fetchMock = jest.fn();
+  beforeEach(() => {
+    fetchMock.mockReset();
+    global.fetch = fetchMock;
+    let n = 0;
+    URL.createObjectURL = jest.fn(() => `blob:avatar-${++n}`);
+    URL.revokeObjectURL = jest.fn();
+  });
+  afterEach(() => {
+    resetAvatarCache();                                     // while revokeObjectURL is still the stub
+    global.fetch = realFetch;
+    URL.createObjectURL = realCreate;
+    URL.revokeObjectURL = realRevoke;
+  });
+
+  it('shows the display name when one is set, marked as content, in both languages', () => {
+    signIn({ role: 'physician', can_audit: true, display_name: 'หมอเจเจ', full_name_th: 'ณภัทร ทดสอบ', full_name_en: 'Napat Test' });
+    shell();
+    const name = btn().querySelector('[data-content][title]')!;
+    expect(name).toHaveTextContent('หมอเจเจ');
+    expect(btn()).not.toHaveTextContent('ณภัทร');
+    expect(btn()).toHaveAccessibleName(/หมอเจเจ/);
+  });
+
+  it('staff without a display name keep the registered name (the other language when the reader\'s is empty), and its initials', () => {
+    signIn({ role: 'admin', full_name_th: '', full_name_en: 'Somchai Jaidee', display_name: null });
+    shell();
+    expect(btn()).toHaveTextContent('Somchai Jaidee');
+    expect(avatar()).toHaveTextContent(/^SJ$/);
+    expect(avatar()).toHaveAttribute('aria-hidden', 'true');
+    expect(avatar()).toHaveClass('bg-coral-active', 'text-primary-foreground');
+    expect(fetchMock).not.toHaveBeenCalled();             // no photo: nothing fetched
+  });
+
+  it('a blank display name falls back to the registered name', () => {
+    signIn({ role: 'admin', full_name_th: 'ผู้ดูแล', display_name: '   ' });
+    shell();
+    expect(btn()).toHaveTextContent('ผู้ดูแล');
+  });
+
+  it('initials: first and last word, one letter for a single word or a Thai name, skipping leading vowels', () => {
+    expect(initials('Somchai Jaidee')).toBe('SJ');
+    expect(initials('anna maria lopez')).toBe('AL');
+    expect(initials('Napat')).toBe('N');
+    expect(initials('เจเจ')).toBe('จ');
+    expect(initials('ไพโรจน์ ใจดี')).toBe('พ');
+    expect(initials('  ')).toBe('');
+  });
+
+  it('the email sits at the top of the menu, muted and marked as content', () => {
+    signIn({ role: 'auditor', email: 'auditor1@example.org' });
+    shell();
+    fireEvent.click(btn());
+    const menu = document.getElementById(btn().getAttribute('aria-controls')!)!;
+    const first = menu.firstElementChild as HTMLElement;
+    expect(first).toHaveTextContent('auditor1@example.org');
+    expect(first).toHaveAttribute('data-content');
+    expect(first).toHaveClass('text-muted-foreground');
+  });
+
+  it('a photo is fetched with the bearer token and shown as a blob URL, fetched again only when avatar_updated_at changes', async () => {
+    fetchMock.mockResolvedValue({ status: 200, blob: async () => new Blob(['x'], { type: 'image/jpeg' }) });
+    localStorage.setItem('clics_token', 'tok');
+    signIn({ role: 'physician', can_audit: true, avatar_updated_at: '2026-12-01T00:00:00Z' });
+    const { unmount } = shell();
+    await waitFor(() => expect(avatar()?.tagName).toBe('IMG'));
+    expect(avatar()).toHaveAttribute('src', 'blob:avatar-1');
+    expect(fetchMock).toHaveBeenCalledWith('/api/auth/me/avatar', { headers: { Authorization: 'Bearer tok' } });
+    unmount();
+    shell();                                                // a remount (collapse, drawer) reuses it
+    expect(avatar()).toHaveAttribute('src', 'blob:avatar-1');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('a new avatar_updated_at fetches again and revokes the old blob URL', async () => {
+    fetchMock.mockResolvedValue({ status: 200, blob: async () => new Blob(['x']) });
+    signIn({ role: 'physician', can_audit: true, avatar_updated_at: 't1' });
+    const { unmount } = shell();
+    await waitFor(() => expect(avatar()).toHaveAttribute('src', 'blob:avatar-1'));
+    unmount();
+    signIn({ role: 'physician', can_audit: true, avatar_updated_at: 't2' });
+    shell();
+    await waitFor(() => expect(avatar()).toHaveAttribute('src', 'blob:avatar-2'));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:avatar-1');
+  });
+
+  it('a 404 keeps the initials', async () => {
+    fetchMock.mockResolvedValue({ status: 404 });
+    signIn({ role: 'physician', can_audit: true, full_name_en: 'Napat Test', full_name_th: '', avatar_updated_at: 't1' });
+    shell();
+    await act(async () => {});
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(avatar()!.tagName).toBe('SPAN');
+    expect(avatar()).toHaveTextContent('NT');
   });
 });
 

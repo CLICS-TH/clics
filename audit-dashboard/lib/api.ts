@@ -132,6 +132,19 @@ export async function apiDownload(path: string, filename: string): Promise<{ err
   return {};
 }
 
+// The signed-in user's own profile photo (spec #564: `GET /auth/me/avatar`, 200 bytes or 404). A plain <img src>
+// cannot carry the bearer token, so the bytes come back as a Blob for a blob URL. null for no photo or any
+// failure: the caller shows initials, and a photo is never worth a sign-out redirect, so a 401 is not acted on.
+export async function fetchAvatar(): Promise<Blob | null> {
+  const token = getToken();
+  try {
+    const res = await fetch(`${BASE}/auth/me/avatar`, { headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
+    return res.status === 200 ? await res.blob() : null;
+  } catch {
+    return null;
+  }
+}
+
 // Paged fetch: returns the JSON array body plus the total row count from the
 // 'X-Total-Count' response header (see backend pagination contract). Falls back
 // to the page length when the header is missing/unparseable so callers can

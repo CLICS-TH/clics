@@ -15,6 +15,10 @@ export interface ClicsUser {
   linked_providers?: string[];
   /** Dual-role: a physician with can_audit=true also passes auditor gates. */
   can_audit?: boolean;
+  /** The name the physician chose to be shown (spec #564); null or absent = the registered name. Content. */
+  display_name?: string | null;
+  /** When the profile photo last changed (ISO time); null or absent = no photo (spec #564). */
+  avatar_updated_at?: string | null;
 }
 
 export function getUser(): ClicsUser | null {
