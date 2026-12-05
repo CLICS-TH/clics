@@ -194,6 +194,12 @@
             "sha256": "55d91dbd7ea083ea413bcdc561e4e98c270464e292dfb03e8d7abd79f41cbffe"
           }
         },
+        "chat_turn": {
+          "thai_reply_directive": {
+            "label": "chat-turn-prompt-67532d24",
+            "sha256": "67532d24670d80054ce39afbc239b522a639a47c6a82649afe152efffe83e96f"
+          }
+        },
         "criteria": {
           "label": "criteria-prompt-ce3ddf29",
           "sha256": "ce3ddf29eb4d5a1e8346a7d7d68d5cadba7310500525fbd68ed0c8049b782795"
@@ -365,5 +371,5 @@
     }
   },
   "schema": "clics-model-manifest/v1",
-  "sha256": "fd8b71014322db170349e21d64b0bc7c3e218295a58f7e72ca6a74510062f530"
+  "sha256": "d1f34e50460baf436eb3bd3fd835e96f71a1c167f0a99babd713be33cc069e39"
 }

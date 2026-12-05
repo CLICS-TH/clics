@@ -6,7 +6,7 @@ const { callAI, providerSupportsThinking, supportsThinking, isProviderDown } = r
 const { localOnly } = require('../lib/provider-policy');
 const { routeTurn } = require('../services/router');
 const { hasCitation, extractSocraticQuestion, extractReferences, extractEvidenceLevel, spliceEvidenceLine, placeEvidenceLine, thaiShare, stripNonProse, isLanguageMismatch, isThaiMessage } = require('../services/post-filter');
-const { chatSystemPrompt, EVIDENCE_RETRY_PROMPT } = require('../lib/prompts');
+const { chatSystemPrompt, EVIDENCE_RETRY_PROMPT, THAI_REPLY_DIRECTIVE } = require('../lib/prompts');
 const { shouldAssess, rescueExhausted, assessQualifying, rescueDecision, checkRescueReply, RESCUE_RETRY_PROMPT } = require('../services/rescue');
 const { formatDeidentified, stripArtifactDelimiters } = require('../lib/transcript');
 const { requestSignal } = require('../lib/request-signal');
@@ -214,8 +214,10 @@ function fencedText(raw, clean) {
 }
 
 // Every input here MUST already be PII-stripped by deidentifyTurn (see the route): this function only
-// assembles the prompt and masks nothing.
-function buildMessages(cleanHistory, cleanMessage, ragDocs, cleanChiefComplaint) {
+// assembles the prompt and masks nothing. `replyInThai` closes the current turn, and only that turn, with
+// THAI_REPLY_DIRECTIVE after the guidelines; history is rebuilt from what the backend stored, so it never
+// carries the directive. Off, the messages are byte-identical to those sent before it existed.
+function buildMessages(cleanHistory, cleanMessage, ragDocs, cleanChiefComplaint, { replyInThai = false } = {}) {
   // Ground every turn in the case the physician opened the session with, so the AI
   // never has to ask for patient details it was already given at creation.
   const cc = cleanChiefComplaint
@@ -231,7 +233,8 @@ function buildMessages(cleanHistory, cleanMessage, ragDocs, cleanChiefComplaint)
     role: m.role === 'physician' ? 'user' : 'assistant',
     content: stripArtifactDelimiters(m.content),
   }));
-  return [...history, { role: 'user', content: cc + cleanMessage + context }];
+  const directive = replyInThai ? `\n\n${THAI_REPLY_DIRECTIVE}` : '';
+  return [...history, { role: 'user', content: cc + cleanMessage + context + directive }];
 }
 
 // What the model LAST saw plus what it said, for the ONE call whose answer is returned — as a plain
@@ -287,8 +290,12 @@ router.post('/', async (req, res) => {
         answerDeidentified: cleanBoothAnswer, cache: booth_cache, language, signal,
       }));
     }
+    // The language guard's test (see the retry below), decided before the first call: a turn the physician wrote
+    // substantially in Thai asks for Thai at the end of what the model reads. On-prem, on the raw message; only
+    // the boolean is used.
+    const physicianWroteThai = language === 'th' && isThaiMessage(message);
     const ragDocs = await ragLookup(cleanMessage);
-    const messages = buildMessages(cleanHistory, cleanMessage, ragDocs, cleanChiefComplaint);
+    const messages = buildMessages(cleanHistory, cleanMessage, ragDocs, cleanChiefComplaint, { replyInThai: physicianWroteThai });
 
     // Socratic rescue (CREC082 PLE Instruction Sheet §4). Decided HERE, from the conversation, on
     // the turn it applies to — never from which episode this is or who the physician is.
@@ -470,7 +477,6 @@ router.post('/', async (req, res) => {
     //     DOES apply to a rescue turn: it asks for a rewrite, not a fresh answer, so it cannot make a
     //     rescue reply answer the question it is deliberately withholding.
     const needCitation = !rescuing && (!hasCitation(text) || (socratic && !extractSocraticQuestion(text)));
-    const physicianWroteThai = language === 'th' && isThaiMessage(message);
     const languageMismatch = physicianWroteThai && isLanguageMismatch(text, language);
     // RESCUE: a rescue reply with no question, more than the allowed questions, or a diagnosis/plan breaks
     // the rescue (rescue.js checkRescueReply). It gets the same single retry — a REWRITE into questions.

@@ -96,7 +96,7 @@ import {
 import {
   RIMPL_SYSTEM_PROMPT_NATURAL, RIMPL_SYSTEM_PROMPT_EXAMINER, RIMPL_SYSTEM_PROMPT_RESCUE, ARTIFACT_GUIDANCE,
   EVIDENCE_GUIDANCE, promptLabel, hasCitation, extractSocraticQuestion, extractEvidenceLevel, ANTHROPIC_MODEL,
-  ROUTER_VERSION, ROUTER_LABEL, ROUTER_RULES_SHA256, ROUTER_KEYWORDS_SHA256,
+  ROUTER_VERSION, ROUTER_LABEL, ROUTER_RULES_SHA256, ROUTER_KEYWORDS_SHA256, THAI_REPLY_DIRECTIVE,
 } from './rimpl.mjs';
 import { checkReply, summarize, printSummary, CHECKS_VERSION } from './checks.mjs';
 import { wilson, fmtRate } from './stats.mjs';
@@ -601,6 +601,9 @@ async function main() {
       bank_sha: bank.sha,
       bank_files: bank.files,
       prompt_versions: promptLabels(artifacts, evidenceMarker),
+      // The line chat.js closes a substantially-Thai turn with: user-turn text, so no prompt_versions label covers
+      // it (rimpl manifest expected.code.prompts.chat_turn.thai_reply_directive carries the same label).
+      thai_reply_directive: promptLabel('chat-turn', THAI_REPLY_DIRECTIVE),
       max_tokens: maxTokens,
       temperature: null,
       retry: retry ? `chat.js single corrective retry (citation/❓ + language guard, #109${evidenceMarker ? ' + evidence marker' : ''})` : 'off (--no-retry)',

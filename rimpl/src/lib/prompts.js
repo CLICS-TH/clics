@@ -440,7 +440,16 @@ function chatSystemPrompt({ socratic = false, artifacts = false, evidenceMarker 
     + (evidenceMarker ? EVIDENCE_GUIDANCE[socratic ? 'examiner' : 'natural'] : '');
 }
 
+// The closing line of a /chat turn the physician wrote substantially in Thai (routes/chat.js buildMessages, on the
+// language guard's own test: language 'th' AND post-filter isThaiMessage). It goes after the RAG guidelines, which
+// are English, so the last thing the model reads before answering asks for Thai: on prod 2026-12-05 (2 turns only), a
+// Thai turn's first draft was ~21% Thai and the language retry fired on both streamed Thai turns. Sent to the model
+// only, never stored or returned, and not part of any system prompt, so no chat prompt_version label moves. The
+// language retry stays as the backstop. Not a booth turn: the booth prompts set their own reply language.
+const THAI_REPLY_DIRECTIVE = 'ตอบเป็นภาษาไทย ศัพท์แพทย์ ชื่อยา และตัวย่อใช้ภาษาอังกฤษได้ (Reply in Thai; medical terms, drug names and abbreviations may stay in English.)';
+
 module.exports = {
+  THAI_REPLY_DIRECTIVE,
   RIMPL_SYSTEM_PROMPT, RIMPL_SYSTEM_PROMPT_NATURAL, RIMPL_SYSTEM_PROMPT_EXAMINER,
   RIMPL_SYSTEM_PROMPT_RESCUE, RIMPL_SYSTEM_PROMPT_BOOTH, RIMPL_SYSTEM_PROMPT_BOOTH_GRILL, RIMPL_SYSTEM_PROMPT_BOOTH_TYPED, chatSystemPrompt,
   RIMPL_SYSTEM_PROMPT_AUDIT_DISCUSS,

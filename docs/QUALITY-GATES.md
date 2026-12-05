@@ -88,7 +88,8 @@ Read these before interpreting any reply:
 
 **Run validity (otherwise the run is void, not failed).** The run uses the full 80-item bank with
 the retry on and temperature unset, as `chat.js` sends it. `provenance.models_reported` must contain
-exactly one model id, and every reply must carry the same `prompt_versions`. Call failures (transport
+exactly one model id, and every reply must carry the same `prompt_versions`; `provenance.thai_reply_directive`
+must be present and match the build being judged (see the void rule under C-3). Call failures (transport
 errors) must be ≤ 2/80; a run with more says the box is not ready and nothing about quality.
 
 ### C-0: deterministic checks (`checks_summary` in the report)
@@ -180,7 +181,12 @@ unflagged replies. The model is **GO for `chat`** only if all of the following h
 C-0 to C-2 must pass before C-3 is scheduled; a clinician's hours go to a candidate that has already
 passed screening. A model change, a prompt change (a new `chat-prompt-<sha>`), a server or
 quantisation change, or a Phase 4 production guard landing **voids every gate**, and the run is
-repeated.
+repeated. So does a change to the **Thai reply directive**, the fixed line `chat.js` adds at the end of
+a turn the physician wrote substantially in Thai (`THAI_REPLY_DIRECTIVE` in `rimpl/src/lib/prompts.js`).
+It sits in the user turn, so no `chat-prompt-<sha>` moves when it changes: compare the report's
+`provenance.thai_reply_directive` (`chat-turn-prompt-<sha>`) instead, which the model manifest also
+records under `expected.code.prompts.chat_turn`. The directive's introduction (2026-12) voids every
+chat gate run made before it, and a report with no `provenance.thai_reply_directive` predates it.
 
 ### Before `chat_evidence_marker` is switched on (CCME R5)
 
