@@ -13,8 +13,7 @@ const { hashToken } = require('../lib/invite-token');
 const { logEvent } = require('../lib/audit');
 const { pilotTestMode, peerCalibrationEnabled, identityVerificationRequired } = require('../lib/settings');
 const identity = require('../services/identity');
-const { parseDisplayName, inspectAvatar, byteaToHex, byteaFromHex,
-  MAX_DISPLAY_NAME_CODE_POINTS, MAX_AVATAR_BYTES, MAX_AVATAR_SIDE } = require('../lib/profile');
+const { parseDisplayName, inspectAvatar, byteaToHex, byteaFromHex } = require('../lib/profile');
 
 const router = Router();
 
@@ -196,20 +195,9 @@ router.get('/me', verifyJwt, async (req, res) => {
 // Any signed-in account, on its OWN row only (req.user.id). The display name is what the Portal shows
 // its owner; the registered names (full_name_th / full_name_en) are never written here. Neither the
 // name nor the photo is sent to the AI (ADR 0017) or returned by an auditor route.
-const DISPLAY_NAME_ERRORS = {
-  display_name_too_long: `ชื่อที่แสดงยาวได้ไม่เกิน ${MAX_DISPLAY_NAME_CODE_POINTS} ตัวอักษร / The display name can be at most ${MAX_DISPLAY_NAME_CODE_POINTS} characters.`,
-  display_name_invalid: 'ชื่อที่แสดงต้องไม่มีการขึ้นบรรทัดใหม่หรืออักขระควบคุม / The display name cannot contain a line break or a control character.',
-};
-const AVATAR_ERRORS = {
-  avatar_type: 'รูปต้องเป็นไฟล์ JPEG, PNG หรือ WebP / The photo must be a JPEG, PNG or WebP image.',
-  avatar_too_large: `รูปมีขนาดเกิน ${MAX_AVATAR_BYTES / 1024} KB / The photo is larger than ${MAX_AVATAR_BYTES / 1024} KB.`,
-  avatar_dimensions: `รูปต้องกว้างและสูงไม่เกิน ${MAX_AVATAR_SIDE} พิกเซล / The photo can be at most ${MAX_AVATAR_SIDE} pixels a side.`,
-  avatar_exif: 'รูปมีข้อมูล EXIF ซึ่งระบบไม่รับ / The photo carries EXIF data, which is not accepted.',
-};
-
 router.patch('/me/profile', verifyJwt, async (req, res) => {
   const parsed = parseDisplayName(req.body?.display_name);
-  if (!parsed.ok) return res.status(400).json({ error: DISPLAY_NAME_ERRORS[parsed.code], code: parsed.code });
+  if (!parsed.ok) return res.status(400).json({ error: parsed.error, code: parsed.code });
   const { error } = await supabase.from('professionals').update({ display_name: parsed.value }).eq('id', req.user.id);
   if (sendDbError(res, error)) return;
   res.json({ display_name: parsed.value });
@@ -217,7 +205,7 @@ router.patch('/me/profile', verifyJwt, async (req, res) => {
 
 router.put('/me/avatar', verifyJwt, async (req, res) => {
   const photo = inspectAvatar(req.body?.image);
-  if (!photo.ok) return res.status(400).json({ error: AVATAR_ERRORS[photo.code], code: photo.code });
+  if (!photo.ok) return res.status(400).json({ error: photo.error, code: photo.code });
   const updated_at = new Date().toISOString();
   const { error } = await supabase.from('profile_photos').upsert(
     { id: req.user.id, mime: photo.mime, bytes: byteaToHex(photo.bytes), updated_at }, { onConflict: 'id' });

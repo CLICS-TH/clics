@@ -15,16 +15,17 @@ const MAX_AVATAR_SIDE = 512;
 // is refused rather than silently trimmed away at the ends.
 const FORBIDDEN = /[\p{Cc}\p{Zl}\p{Zp}]/u;
 
-// { ok: true, value: string | null } | { ok: false, code }
+// { ok: true, value: string | null } | { ok: false, code, error }. The Portal shows its own line for each code
+// (physician-ui js/api.js SERVER_CODES); `error` is the API's English sentence.
 // null, blank or whitespace-only clears the name (the registered name shows again).
 function parseDisplayName(input) {
   if (input === null) return { ok: true, value: null };
-  if (typeof input !== 'string') return { ok: false, code: 'display_name_invalid' };
+  if (typeof input !== 'string') return { ok: false, code: 'display_name_invalid', error: 'The display name must be a string or null.' };
   const trimmed = input.trim();
   if (trimmed === '') return { ok: true, value: null };
-  if (FORBIDDEN.test(input)) return { ok: false, code: 'display_name_invalid' };
+  if (FORBIDDEN.test(input)) return { ok: false, code: 'display_name_invalid', error: 'The display name cannot contain a line break or a control character.' };
   // Code points, not UTF-16 units: a Thai vowel or tone mark is one code point, an emoji is one too.
-  if ([...trimmed].length > MAX_DISPLAY_NAME_CODE_POINTS) return { ok: false, code: 'display_name_too_long' };
+  if ([...trimmed].length > MAX_DISPLAY_NAME_CODE_POINTS) return { ok: false, code: 'display_name_too_long', error: `The display name can be at most ${MAX_DISPLAY_NAME_CODE_POINTS} characters.` };
   return { ok: true, value: trimmed };
 }
 
@@ -93,18 +94,18 @@ function webpInfo(b) {
 
 const INFO = { 'image/jpeg': jpegInfo, 'image/png': pngInfo, 'image/webp': webpInfo };
 
-// { ok: true, mime, bytes: Buffer } | { ok: false, code }
+// { ok: true, mime, bytes: Buffer } | { ok: false, code, error }
 // Checked in this order: type, size, dimensions, EXIF.
 function inspectAvatar(base64) {
-  if (typeof base64 !== 'string') return { ok: false, code: 'avatar_type' };
+  if (typeof base64 !== 'string') return { ok: false, code: 'avatar_type', error: 'The photo must be a JPEG, PNG or WebP image.' };
   const bytes = Buffer.from(base64, 'base64');
   const mime = detectMime(bytes);
-  if (!mime) return { ok: false, code: 'avatar_type' };
-  if (bytes.length > MAX_AVATAR_BYTES) return { ok: false, code: 'avatar_too_large' };
+  if (!mime) return { ok: false, code: 'avatar_type', error: 'The photo must be a JPEG, PNG or WebP image.' };
+  if (bytes.length > MAX_AVATAR_BYTES) return { ok: false, code: 'avatar_too_large', error: `The photo is larger than ${MAX_AVATAR_BYTES / 1024} KB.` };
   const info = INFO[mime](bytes);
-  if (!info || !info.width || !info.height) return { ok: false, code: 'avatar_type' };
-  if (info.width > MAX_AVATAR_SIDE || info.height > MAX_AVATAR_SIDE) return { ok: false, code: 'avatar_dimensions' };
-  if (info.exif) return { ok: false, code: 'avatar_exif' };
+  if (!info || !info.width || !info.height) return { ok: false, code: 'avatar_type', error: 'The photo must be a JPEG, PNG or WebP image.' };
+  if (info.width > MAX_AVATAR_SIDE || info.height > MAX_AVATAR_SIDE) return { ok: false, code: 'avatar_dimensions', error: `The photo can be at most ${MAX_AVATAR_SIDE} pixels a side.` };
+  if (info.exif) return { ok: false, code: 'avatar_exif', error: 'The photo carries EXIF data, which is not accepted.' };
   return { ok: true, mime, bytes };
 }
 
