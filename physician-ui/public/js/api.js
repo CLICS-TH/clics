@@ -40,6 +40,17 @@ const SERVER_CODES = {
   revoke_failed: { th: 'ปิดเซสชันบนเซิร์ฟเวอร์ไม่สำเร็จ', en: 'Could not end the session on the server.' },
   already_auditor: { th: 'คุณมีสิทธิ์ผู้ตรวจอยู่แล้ว', en: 'You already have auditor rights.' },
   invalid_input: { th: 'กรุณากรอกเลขประจำตัวประชาชนและเลขที่ใบอนุญาต', en: 'Enter your national ID number and your licence number.' },
+  // routes/auth.js: the profile console (spec #564); the wording matches js/profile-edit.js (#566)
+  display_name_too_long: { th: 'ชื่อที่แสดงยาวได้ไม่เกิน 60 ตัวอักษร', en: 'The display name can be at most 60 characters.' },
+  display_name_invalid: { th: 'ชื่อที่แสดงต้องอยู่ในบรรทัดเดียว และไม่มีอักขระควบคุม', en: 'The display name must be one line, with no control characters.' },
+  avatar_type: { th: 'รูปต้องเป็นไฟล์ JPEG, PNG หรือ WebP', en: 'The photo must be a JPEG, PNG or WebP file.' },
+  avatar_too_large: { th: 'รูปที่ย่อแล้วยังใหญ่เกินไป กรุณาเลือกรูปอื่น', en: 'The resized photo is still too large. Please choose another photo.' },
+  avatar_dimensions: { th: 'ขนาดภาพกว้างหรือสูงเกินกว่าที่รับได้ กรุณาเลือกรูปอื่น', en: 'The photo is too wide or too tall. Please choose another photo.' },
+  avatar_exif: { th: 'รูปยังมีข้อมูลกล้องหรือตำแหน่งติดอยู่ กรุณาเลือกรูปอื่น', en: 'The photo still carries camera or location data. Please choose another photo.' },
+  avatar_not_found: { th: 'ยังไม่มีรูปโปรไฟล์', en: 'No profile photo yet.' },
+  avatar_unreadable: { th: 'อ่านรูปโปรไฟล์ไม่ได้ กรุณาอัปโหลดใหม่', en: 'Could not read your profile photo. Please upload it again.' },
+  // index.js: a body over the 1 MB cap (413)
+  body_too_large: { th: 'ข้อมูลที่ส่งมีขนาดใหญ่เกินไป', en: 'What you sent is too large.' },
   // services/identity.js, sent by POST /auth/identity/national-id with a 500
   submit_failed: { th: 'ส่งไม่สำเร็จ กรุณาลองใหม่', en: 'Could not submit. Please try again.' },
   // routes/ples.js: starting a PLE

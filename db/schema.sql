@@ -69,6 +69,9 @@ create table public.professionals (
   council_id     uuid references public.councils(id),
   full_name_th   text not null,
   full_name_en   text not null,
+  -- The name the physician chose for the Portal to show them; null = the registered name. Never sent to the
+  -- AI (ADR 0017). See db/migration-profile-console.sql.
+  display_name   text,
   specialty      text,                              -- legacy free-text (dormant); specialty_id is the source of truth
   specialty_id   uuid references public.specialties(id),  -- structured specialty (under council)
   -- Position ladder (ตำแหน่ง): extern → intern → resident → fellowship → staff → gp (General Practitioner).
@@ -371,6 +374,17 @@ create table public.message_ratings (
   primary key (message_id, physician_id)
 );
 alter table public.message_ratings enable row level security;
+
+-- Profile photo (migration-profile-console.sql, #564): the owner's own photo, read by GET /auth/me (its time)
+-- and GET /auth/me/avatar (its bytes). Not in the account row, which every request reads whole. Deny-all to
+-- client roles (ADR 0007).
+create table public.profile_photos (
+  id         uuid primary key references public.professionals(id) on delete cascade,
+  mime       text not null check (mime in ('image/jpeg', 'image/png', 'image/webp')),
+  bytes      bytea not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.profile_photos enable row level security;
 
 -- Store one chat turn (physician + assistant) atomically, keyed or not; refuses a PLE that is no longer
 -- active (SQLSTATE CT409). The assistant row also takes the turn's middleware flags and a streamed
