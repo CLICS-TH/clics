@@ -6,6 +6,7 @@ const { Router } = require('express');
 const { z } = require('zod');
 const { startGuestSession, verifyGuestToken, consumeGuestPrompt, MAX_PROMPTS } = require('../lib/guest');
 const { rimplChat } = require('../services/rimpl-client');
+const { sseStream } = require('../lib/sse');
 
 const router = Router();
 
@@ -20,6 +21,9 @@ const GuestMessageSchema = z.object({
   message: z.string().min(1).max(5000),
   language: z.enum(['th', 'en']).default('th'),
   history: z.array(z.object({ role: z.string(), content: z.string().max(MAX_GUEST_TURN_CHARS) })).max(8).default([]),
+  // Asks for the reply as server-sent events (lib/sse.js), as POST /ples/:id/message does. Honoured only while
+  // the `chat_streaming` setting is on; otherwise the turn is answered in plain JSON as before.
+  stream: z.boolean().optional(),
 });
 
 function guestToken(req) {
@@ -54,17 +58,47 @@ router.post('/message', async (req, res) => {
     return res.status(403).json({ error: msg, reason: reserve.reason });
   }
 
-  const { message, language, history } = parsed.data;
+  const { message, language, history, stream } = parsed.data;
+
+  // A streamed turn. The Portal asks for one; the `chat_streaming` setting is the kill switch, required and read
+  // only for a turn that asks, so a plain guest turn never loads the database client. The stream opens lazily on
+  // the first event (lib/sse.js), after the prompt is counted, so every refusal above keeps its HTTP status. What
+  // reaches the guest is a whitelist, as in routes/ples.js: `status thinking` once, when rimpl admits the model call
+  // (its `status accepted`, never relayed itself) or at its first piece; then `delta` and `replace` as rimpl
+  // sent them; then the final body below as the `done` event. No other event, field or phase is relayed.
+  const sse = stream === true && await require('../lib/settings').chatStreamingEnabled() ? sseStream(res) : null;
+  const out = () => (sse ? sse.out() : res);
+  let thinkingShown = false;
+  const showThinking = () => {
+    if (thinkingShown) return;
+    thinkingShown = true;
+    sse.send('status', { phase: 'thinking' });
+  };
+  const relay = (name, data) => {
+    if (name === 'delta') {
+      if (typeof data?.text !== 'string') return;
+      showThinking();
+      sse.send('delta', { text: data.text });
+    } else if (name === 'replace') {
+      showThinking();
+      sse.send('replace', { reason: typeof data?.reason === 'string' ? data.reason : null });
+    } else if (name === 'status' && (data?.phase === 'accepted' || data?.phase === 'thinking')) {
+      showThinking();
+    }
+  };
+
   let rimplResponse;
   try {
-    rimplResponse = await rimplChat({ ple_id: verified.sessionId, history, message, language });
+    rimplResponse = await rimplChat(sse
+      ? { ple_id: verified.sessionId, history, message, language, stream: true, onEvent: relay }
+      : { ple_id: verified.sessionId, history, message, language });
   } catch (err) {
-    return res.status(502).json({ error: `RIMPL unavailable: ${err.message}` });
+    return out().status(502).json({ error: `RIMPL unavailable: ${err.message}` });
   }
 
   // Whitelisted for the same reason as routes/ples.js: rimpl's body carries provider / model /
-  // prompt_version, which no client needs to see.
-  res.json({
+  // prompt_version, which no client needs to see. The count travels here only, in the final event.
+  out().json({
     content: rimplResponse.content,
     refs: rimplResponse.refs,
     socratic_question: rimplResponse.socratic_question,

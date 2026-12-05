@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // Proves the public vm1 origin before the Vercel front ends redirect to it (deploy/vm1/README.md, cutover):
 // the backend's /health/deep under /api, the evaluator manifest against Railway's, the Portal and the
-// dashboard served from the same origin, and, with --stream, that one chat turn arrives as separate
-// server-sent events and not as one buffered body. No CORS row: the front ends call /api on their own origin.
-// Read-only unless --stream, which creates one PLE and spends one AI turn on SMOKE_PHYS_EMAIL/PW's account.
+// dashboard served from the same origin, and, with --stream, that one chat turn and one guest turn each arrive as
+// separate server-sent events and not as one buffered body. No CORS row: the front ends call /api on their own
+// origin. Read-only unless --stream, which spends two AI turns: it creates one PLE and spends one turn on
+// SMOKE_PHYS_EMAIL/PW's account, and starts one guest session and spends one of its prompts (nothing is stored
+// for a guest turn; the prompt counts against the hourly guest ceiling).
 //   node scripts/deploy/cutover-check.mjs [--site URL] [--base URL] [--railway URL] [--stream]
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -72,6 +74,20 @@ async function json(url, init) {
   return { status: r.status, headers: r.headers, body: await r.json().catch(() => null) };
 }
 
+// Read a streamed answer frame by frame, each with the time it arrived (ms since t0).
+async function readFrames(res, t0) {
+  const events = [];
+  const decoder = new TextDecoder();
+  let pending = '';
+  for await (const chunk of res.body) {
+    pending += decoder.decode(chunk, { stream: true });
+    const frames = pending.split('\n\n');
+    pending = frames.pop();
+    for (const f of frames) if (f.trim()) events.push({ at: performance.now() - t0, data: f });
+  }
+  return events;
+}
+
 async function streamedTurn(base) {
   const email = process.env.SMOKE_PHYS_EMAIL, password = process.env.SMOKE_PHYS_PW;
   if (!email || !password) return { ok: false, detail: 'set SMOKE_PHYS_EMAIL and SMOKE_PHYS_PW' };
@@ -86,16 +102,23 @@ async function streamedTurn(base) {
   if (!ple.id) return { ok: false, detail: 'POST /ples failed' };
   const t0 = performance.now();
   const res = await post(`/ples/${ple.id}/message`, { message: 'Hypothetical case: what is the first test you would order, and why?', language: 'en', stream: true }, login.access_token);
-  const events = [];
-  const decoder = new TextDecoder();
-  let pending = '';
-  for await (const chunk of res.body) {
-    pending += decoder.decode(chunk, { stream: true });
-    const frames = pending.split('\n\n');
-    pending = frames.pop();
-    for (const f of frames) if (f.trim()) events.push({ at: performance.now() - t0, data: f });
-  }
-  return streamVerdict(res.headers.get('content-type'), events);
+  return streamVerdict(res.headers.get('content-type'), await readFrames(res, t0));
+}
+
+// The guest trial's turn (#562), signed out: POST /guest/start, then one /guest/message asking to stream. Spends
+// one guest prompt and one AI turn; stores nothing.
+export async function guestStreamedTurn(base) {
+  const post = (p, body, token) => fetch(base + p, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const start = await post('/guest/start').catch(() => null);
+  const guest = start ? await start.json().catch(() => ({})) : {};
+  if (!guest.token) return { ok: false, detail: `POST /guest/start failed${start ? ` (HTTP ${start.status})` : ''}` };
+  const t0 = performance.now();
+  const res = await post('/guest/message', { message: 'Hypothetical case: what is the first test you would order for chest pain at rest, and why?', language: 'en', history: [], stream: true }, guest.token);
+  return streamVerdict(res.headers.get('content-type'), await readFrames(res, t0));
 }
 
 async function main() {
@@ -116,8 +139,10 @@ async function main() {
     const v = pageVerdict(r.status, r.headers.get('content-type'));
     row(name, r.error ? { ok: false, detail: `fetch failed: ${r.error.cause?.message || r.error.message}` } : v);
   }
-  if (args.includes('--stream')) row('streamed chat turn is not buffered', await streamedTurn(base));
-  else console.log('skip  streamed chat turn (run with --stream; it spends one AI turn)');
+  if (args.includes('--stream')) {
+    row('streamed chat turn is not buffered', await streamedTurn(base));
+    row('streamed guest turn is not buffered', await guestStreamedTurn(base));
+  } else console.log('skip  streamed chat and guest turns (run with --stream; it spends two AI turns and one guest prompt)');
   process.exit(rows.every((r) => r.ok) ? 0 : 1);
 }
 

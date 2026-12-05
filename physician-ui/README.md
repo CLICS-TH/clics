@@ -39,6 +39,8 @@ server's refusals) · `ple-new.html` (a redirect to `/dashboard`, kept for old l
 - **Shared Portal copy:** `portal-copy.js` (`window.portalCopy`: `bi()`, which is `clicsLang.pair()`, the refusal lines the start screen
   and the chat share, `readRefusal()`), loaded after `ui.js` on every signed-in page. Portal only: Booth
   does not load it, and `ui.js` stays free of Portal copy.
+- **Live reply:** `live-reply.js` (`window.liveReply`), the streamed-reply bubble and its thinking and
+  refining lines, shared by `ple-chat.js` and `guest-chat.js`.
 - **Per-page logic:** `dashboard.js`, `ple-chat.js`, `guest-chat.js`, `invite.js`, `reset.js`,
   `forgot.js`, `oauth-callback.js`.
 

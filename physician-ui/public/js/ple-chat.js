@@ -768,97 +768,7 @@ async function withTurnLock(fn) {
 }
 
 // ---- Streamed reply (backend setting chat_streaming) ----
-// Turns the typing bubble into the reply as its pieces arrive. `replace` means a post-check failed and a
-// corrected reply is coming: the text so far is cleared under a one-line note. The live text is shown as
-// sanitised markdown (markdownFragment, plain text if the libs did not load) and is hidden from screen
-// readers — the finished reply is announced once, as before, when renderMessage draws it. A clinical
-// artifact block is held back until the end (it opens in the side panel from the stored reply).
-//
-// The thinking indicator. One line, "กำลังคิด…" or "Thinking…", sits in the bubble under the dots from the moment
-// the turn is sent until its first visible text, in a streamed turn and in one answered whole alike, and it is
-// announced through #chatLive once per turn (liveReply is created once per turn, by deliverTurn). A
-// whitespace-only first piece keeps it (the bubble would be blank); `replace` takes it down. It names no model
-// or provider.
-//
-// `status` { phase: 'thinking' } (the backend sends it as soon as the turn is accepted, on every streamed
-// turn) means the turn is in and nothing is written yet. The line is already up, so it is neither drawn nor
-// announced again; the event takes down the "Still working…" line (armSlowNote), which is for a turn not yet
-// accepted, and brings the thinking line back if a `replace` had taken it down. done / an error / an abort
-// remove the whole bubble (deliverTurn), line and all. Any other phase, like any other event name, is ignored.
-const THINKING_COPY = { th: 'กำลังคิด…', en: 'Thinking…' };
-function typingNote(c) {
-  const n = document.createElement('div');
-  n.className = 'typing-note';
-  n.appendChild(pairOf(c));
-  return n;
-}
-function liveReply(bubble, disarmSlow) {
-  let text = '', body = null, note = null, thinking = null, frame = 0, announced = false;
-  const paint = () => {
-    frame = 0;
-    if (!body) return;
-    const stick = nearBottom();
-    const fence = text.search(/(^|\n):::/);
-    const shown = (fence >= 0 ? text.slice(0, fence) : text).trim();
-    const frag = shown ? markdownFragment(shown) : null;
-    body.replaceChildren();
-    if (frag) body.appendChild(frag); else body.textContent = shown;
-    if (stick) scrollToBottom();
-  };
-  const start = () => {
-    disarmSlow();
-    bubble.replaceChildren(aiChip());
-    bubble.classList.add('msg-streaming');
-    bubble.insertAdjacentHTML('beforeend', '<span class="sr-only">' + lang.pair('กำลังพิมพ์คำตอบ…', 'is writing a reply…') + '</span>');
-    body = document.createElement('div');
-    body.className = 'msg-stream-body';
-    body.setAttribute('aria-hidden', 'true');
-    body.setAttribute('data-content', '');
-    note = typingNote(copy('กำลังปรับคำตอบ…', 'Refining the answer…'));
-    note.hidden = true;
-    bubble.append(note);
-    if (thinking) bubble.append(thinking);   // kept until visible text arrives
-    bubble.append(body);
-  };
-  // accepted: the backend's `status thinking`. Without it this is the line going up as the turn is sent.
-  const showThinking = (accepted) => {
-    const stick = nearBottom();
-    if (accepted && !body) {
-      disarmSlow();
-      bubble.querySelectorAll('.typing-note:not(.typing-thinking)').forEach(n => n.remove());   // the "Still working…" line, if shown
-    }
-    if (!thinking) {   // already up: never drawn twice
-      thinking = typingNote(THINKING_COPY);
-      thinking.classList.add('typing-thinking');
-      if (body) bubble.insertBefore(thinking, body); else bubble.appendChild(thinking);
-    }
-    if (!announced) {   // once per turn, however many times the line comes back
-      announced = true;
-      announceChat(aiSpeakerLabel(), pick(THINKING_COPY));
-    }
-    if (stick) scrollToBottom();
-  };
-  const hideThinking = () => { if (thinking) { thinking.remove(); thinking = null; } };
-  const onEvent = (name, data) => {
-    if (name === 'delta' && data && typeof data.text === 'string') {
-      if (!body) start();
-      if (note) note.hidden = true;
-      if (/\S/.test(data.text)) hideThinking();
-      text += data.text;
-      if (!frame) frame = requestAnimationFrame(paint);
-    } else if (name === 'replace') {
-      if (!body) start();
-      hideThinking();
-      text = '';
-      note.hidden = false;
-      paint();
-    } else if (name === 'status' && data && data.phase === 'thinking') {
-      showThinking(true);
-    }
-  };
-  showThinking(false);   // from send, before the server has said anything
-  return { onEvent };
-}
+// The typing bubble becomes the reply as it arrives: js/live-reply.js (liveReply), shared with the guest chat.
 
 // ---- Lost-connection settle (client_turn_id) ----
 // The backend stores a chat turn only AFTER the AI answers (up to ~100 s), so a dropped connection or a
@@ -1169,7 +1079,7 @@ async function deliverTurn(message) {
   // the final answer below is handled exactly as a whole reply always was — the live text is a preview
   // that the stored reply then replaces, so refs, ❓, artifacts, Report and the rating all come from the stored
   // turn. A turn answered whole (plain JSON) keeps the indicator until that answer arrives.
-  const live = liveReply(loading, disarmSlow);
+  const live = liveReply(loading, { disarmSlow, nearBottom, scrollToBottom });
   if (stickLoading) scrollToBottom();
   const res = await api.sendMessage(pleId, turnKey ? { message, language, client_turn_id: turnKey } : { message, language }, live.onEvent);
   disarmSlow();
