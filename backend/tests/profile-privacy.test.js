@@ -7,7 +7,8 @@
 //   2. every exported function of services/rimpl-client.js, reached through the route or service that
 //      calls it in production, with global.fetch captured; no request URL, header or body may carry them.
 // Every professionals row the database answers carries the display name, and profile_photos answers with
-// the photo, so a route that spread an account row or joined the photo would show up here.
+// the photo, so a route that spread an account row or joined the photo would show up here. Each drive first
+// sets the name and the photo through PATCH /auth/me/profile and PUT /auth/me/avatar and checks they were stored.
 jest.mock('dotenv', () => ({ config: () => ({}) }));
 jest.mock('../src/lib/supabase', () => {
   const base = require('./helpers/supabase-mock').makeSupabaseMock();
@@ -185,6 +186,21 @@ afterEach(() => { global.fetch = realFetch; jest.restoreAllMocks(); });
 const auth = (r) => r.set('Authorization', 'Bearer test');
 const wire = (res) => JSON.stringify(res.body ?? null) + (res.text ?? '') + JSON.stringify(res.headers ?? {});
 
+// Before any surface is driven, the caller sets the display name and the photo through the profile routes
+// themselves, and the test proves both were stored. An absence guard alone passes wherever nothing was set; this
+// makes every drive below start from a name and a photo the backend really accepted. It sends nothing to RIMPL.
+async function setProfile() {
+  const name = await auth(request(app).patch('/auth/me/profile')).send({ display_name: NAME });
+  expect([name.status, name.body]).toEqual([200, { display_name: NAME }]);
+  expect(m.all('professionals', 'update').map((u) => [u.payload, u.eqs])).toContainEqual([{ display_name: NAME }, [['id', CALLER.id]]]);
+  const photo = await auth(request(app).put('/auth/me/avatar')).send({ image: PHOTO.toString('base64') });
+  expect(photo.status).toBe(200);
+  expect(m.find('profile_photos', 'upsert').payload).toMatchObject({ id: CALLER.id, mime: 'image/png', bytes: '\\x' + PHOTO.toString('hex') });
+  const me = await auth(request(app).get('/auth/me'));
+  expect(me.body.user).toMatchObject({ display_name: NAME, avatar_updated_at: '2026-12-01T00:00:00.000Z' });
+  expect(sent).toEqual([]);
+}
+
 // ---- 1. auditor responses ---------------------------------------------------------------------------
 // Each route, the request that drives it, the world it needs and the status its success path answers.
 const AUDITOR_DRIVES = {
@@ -231,6 +247,7 @@ describe('no auditor response carries the display name or the photo', () => {
 
   test.each(Object.keys(AUDITOR_DRIVES))('%s', async (route) => {
     const drive = AUDITOR_DRIVES[route];
+    await setProfile();
     drive.setup?.();
     const res = await drive.go();
     expect(res.status).toBe(drive.status);
@@ -315,6 +332,7 @@ describe('no request to RIMPL carries the display name or the photo', () => {
 
   test.each(Object.keys(RIMPL_DRIVES))('%s, through its production caller', async (fn) => {
     const drive = RIMPL_DRIVES[fn];
+    await setProfile();
     const res = await drive.go();
     expect(rimplClient.__called.has(fn)).toBe(true);
     const hits = sent.filter((s) => (drive.path.endsWith('/') ? s.path.startsWith(drive.path) : s.path === drive.path));

@@ -347,7 +347,8 @@ describe('the erase procedure', () => {
     };
     const out = await retention.execute({ confirm: retention.CONFIRM_PHRASE, actorId: SUPERADMIN.id });
     expect(out.ok).toBe(true);
-    expect(m.find('professionals', 'update').payload).toMatchObject({ display_name: null, full_name_th: null, full_name_en: null });
+    expect(m.all('professionals', 'update').map((u) => u.payload)).toContainEqual({ display_name: null });
+    expect(out.results).toContainEqual({ table: 'professionals', action: 'nullify', columns: ['display_name'], ok: true, error: null });
     expect(m.find('profile_photos', 'delete')).toBeDefined();
     expect(out.results.find((r) => r.table === 'profile_photos')).toMatchObject({ action: 'delete', ok: true });
   });

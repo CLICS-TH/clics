@@ -110,9 +110,16 @@ describe('what it does when it does run', () => {
     // Deleting it would cascade the PLEs it owns and destroy the study; clearing the name/email/
     // licence columns while keeping the pseudonym IS "ทำให้ไม่สามารถเชื่อมโยงกลับได้".
     expect(m.find('professionals', 'delete')).toBeUndefined();
-    const upd = m.find('professionals', 'update');
-    expect(upd.payload).toEqual({ full_name_th: null, full_name_en: null, display_name: null, email: null, license_number: null });
-    expect(upd.payload).not.toHaveProperty('pseudonym');   // the pseudonym survives
+    // Two statements: the display name clears on its own, so a refused registered-name update cannot keep it.
+    const upd = m.all('professionals', 'update');
+    expect(upd.map((u) => u.payload)).toEqual([
+      { full_name_th: null, full_name_en: null, email: null, license_number: null },
+      { display_name: null },
+    ]);
+    for (const u of upd) expect(u.payload).not.toHaveProperty('pseudonym');   // the pseudonym survives
+    // The groups cover exactly the columns the plan lists.
+    const prof = retention.IDENTITY_TARGETS.find((t) => t.table === 'professionals');
+    expect(prof.updates.flat().sort()).toEqual([...prof.columns].sort());
   });
 
   test('financial data is NOT swept — §8 puts it under accounting rules, a separate clock', async () => {

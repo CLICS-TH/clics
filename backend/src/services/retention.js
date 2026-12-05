@@ -51,9 +51,13 @@ const IDENTITY_TARGETS = [
   { table: 'invites',                action: 'delete',
     why: 'Invite rows carrying the invitee email address.' },
   { table: 'profile_photos',         action: 'delete',
-    why: 'The profile photo a physician chose for the Portal (#564): a picture of their face, with no research value.' },
+    why: 'The profile photo a physician chose for the Portal: a picture of their face, with no research value.' },
+  // `updates` splits the nullify into separate statements, each reported on its own. The display name is its own
+  // update so that it clears even when the registered-name update is refused (db/schema.sql has no `email` on
+  // professionals, and full_name_th/full_name_en are NOT NULL): one statement fails whole.
   { table: 'professionals',          action: 'nullify',
     columns: ['full_name_th', 'full_name_en', 'display_name', 'email', 'license_number'],
+    updates: [['full_name_th', 'full_name_en', 'email', 'license_number'], ['display_name']],
     why: 'The row itself STAYS: pseudonym, council, specialty and position are research variables, and deleting it would cascade the PLEs it owns. Only the name/display name/email/licence columns are cleared, which is exactly "ทำให้ไม่สามารถเชื่อมโยงกลับได้" — the pseudonym remains, and there is no longer anything it maps to.' },
 ];
 
@@ -117,16 +121,21 @@ async function execute({ confirm, actorId, force = false }) {
 
   const results = [];
   for (const t of IDENTITY_TARGETS) {
-    try {
-      const q = supabase.from(t.table);
-      // `not('id','is',null)` is a match-all predicate: PostgREST refuses an unfiltered delete or
-      // update, which is a guard worth keeping rather than working around with a raw statement.
-      const { error } = t.action === 'delete'
-        ? await q.delete().not('id', 'is', null)
-        : await q.update(Object.fromEntries(t.columns.map(c => [c, null]))).not('id', 'is', null);
-      results.push({ table: t.table, action: t.action, ok: !error, error: error?.message ?? null });
-    } catch (e) {
-      results.push({ table: t.table, action: t.action, ok: false, error: e.message });
+    // A delete is one statement; a nullify is one statement per group of `updates` (default: all its columns).
+    const steps = t.action === 'delete' ? [null] : (t.updates ?? [t.columns]);
+    for (const columns of steps) {
+      const step = columns ? { table: t.table, action: t.action, columns } : { table: t.table, action: t.action };
+      try {
+        const q = supabase.from(t.table);
+        // `not('id','is',null)` is a match-all predicate: PostgREST refuses an unfiltered delete or
+        // update, which is a guard worth keeping rather than working around with a raw statement.
+        const { error } = t.action === 'delete'
+          ? await q.delete().not('id', 'is', null)
+          : await q.update(Object.fromEntries(columns.map(c => [c, null]))).not('id', 'is', null);
+        results.push({ ...step, ok: !error, error: error?.message ?? null });
+      } catch (e) {
+        results.push({ ...step, ok: false, error: e.message });
+      }
     }
   }
   return { ok: results.every(r => r.ok), actorId, executed_at: new Date().toISOString(), results };
