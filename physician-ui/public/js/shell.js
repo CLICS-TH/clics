@@ -3,7 +3,15 @@
 // carries no top bar of its own. Signed out, nothing is built (the manual keeps its public bar).
 //
 // Built once, in this order: the skip link (the page's first Tab stop), the phone opener, the sidebar
-// (logo, new PLE, history search, PLE history by folder, section links, profile menu) and the drawer backdrop.
+// (logo, new PLE, history search, PLE history by folder, the profile button; the collapsed rail with its avatar
+// button; the profile console both open) and the drawer backdrop.
+//
+// The profile console (spec #564) is a dialog at the foot of the sidebar: the account email, the physician's
+// avatar and shown name, Edit profile (js/profile-edit.js, loaded when first pressed), the section links,
+// theme, view and language, the AI allowance, the account actions and Sign out. The shown name is the display
+// name the physician chose, else the registered name in the reader's language; it is stored data, never
+// translated. The profile button carries a usage ring: the allowance figure of js/usage.js, at a glance.
+// Neither the shown name nor the language is ever sent to the AI: nothing here talks to a chat route.
 // A history entry shows a title and "open" or "ended" only: scores, pass marks, counts and the study arm
 // never reach this file's output. Titles and complaints are the physician's own words: they are set as
 // text and marked data-content, never parsed as HTML.
@@ -56,6 +64,7 @@
     user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
     logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
     move: '<path d="M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H2"/><path d="m8 16 3-3-3-3"/><path d="M2 13h9"/>',
+    pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
   };
   function ic(name, size) {
     var s = size || 18;
@@ -105,7 +114,11 @@
       '<button type="button" class="shell-icon-btn" id="shellCollapse" aria-controls="shellSidebar"></button>' +
       '<a class="shell-logo" href="/dashboard" ' + labelAttrs('CLICS — หน้าเริ่มต้น', 'CLICS — start screen') + '>' + LOGO + '<span class="shell-wordmark" aria-hidden="true">CLICS</span></a>' +
     '</div>' +
-    '<div class="shell-rail"><a class="shell-icon-btn" id="shellRailNew" href="/dashboard" ' + labelAttrs('เริ่ม PLE ใหม่', 'New PLE') + '>' + ic('plus', 20) + '</a></div>' +
+    '<div class="shell-rail"><a class="shell-icon-btn" id="shellRailNew" href="/dashboard" ' + labelAttrs('เริ่ม PLE ใหม่', 'New PLE') + '>' + ic('plus', 20) + '</a>' +
+      // The rail's foot: the avatar with the usage ring around it, opening the same console.
+      '<div class="shell-rail-foot"><button type="button" class="shell-rail-profile" id="shellRailProfile" aria-haspopup="dialog" aria-expanded="false" aria-controls="shellProfileMenu">' +
+        '<span class="shell-avatar" id="shellRailAvatar"></span><span class="shell-ring shell-ring-around" id="shellRailRing" aria-hidden="true" hidden></span></button></div>' +
+    '</div>' +
     '<div class="shell-body">' +
       '<a class="btn btn-primary shell-new" id="shellNewPle" href="/dashboard">' + ic('plus', 18) + '<span>' + bi('เริ่ม PLE ใหม่', 'New PLE') + '</span></a>' +
       '<div class="shell-search" role="search"><input class="shell-field" id="shellSearch" type="search" autocomplete="off" ' +
@@ -121,18 +134,29 @@
         '<p class="shell-line error-msg" id="shellNotice" role="alert" hidden></p>' +
         '<div id="shellHistory" role="group" aria-labelledby="shellHistoryLabel"></div>' +
       '</div>' +
-      '<div class="shell-links" id="shellLinks">' +
-        '<a href="/lpdp">' + bi('ความก้าวหน้า', 'Progress') + '</a>' +
-        '<a href="/identity">' + bi('ยืนยันตัวตน', 'Identity') + '</a>' +
-        '<a href="/payment">' + bi('การรับเงิน', 'Payments') + '</a>' +
-        '<a href="/manual">' + bi('คู่มือ', 'Manual') + '</a>' +
-        '<a id="shellAuditorLink" hidden>' + bi('ตรวจประเมิน', 'Auditor console') + '</a>' +
-      '</div>' +
+      // The profile button: avatar, the shown name on one line, and the usage ring (one button, one tab stop).
       '<div class="shell-profile">' +
         '<button type="button" class="shell-text-btn shell-profile-btn" id="shellProfileBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="shellProfileMenu">' +
-          '<span class="shell-avatar">' + ic('user', 16) + '</span><span id="shellProfileBtnName"></span></button>' +
-        '<div class="shell-menu shell-profile-menu" id="shellProfileMenu" ' + labelAttrs('บัญชีและการตั้งค่า', 'Account and settings') + ' hidden>' +
-          '<div class="shell-profile-id"><b id="shellProfileName"></b><span id="shellProfileLine"></span></div>' +
+          '<span class="shell-avatar" id="shellProfileAvatar"></span><span class="shell-profile-btn-name" id="shellProfileBtnName"></span>' +
+          '<span class="shell-ring" id="shellProfileRing" aria-hidden="true" hidden></span></button>' +
+      '</div>' +
+    '</div>' +
+    // The profile console, in the spec's order. A child of the sidebar, not of its body, so the collapsed rail
+    // (whose body is hidden) opens it too; placed beside the button that opened it (placeConsole).
+    '<div class="shell-menu shell-profile-menu" id="shellProfileMenu" ' + labelAttrs('บัญชีและการตั้งค่า', 'Account and settings') + ' hidden>' +
+          '<p class="shell-console-email" id="shellProfileEmail"></p>' +
+          '<div class="shell-profile-id"><span class="shell-avatar shell-avatar-lg" id="shellConsoleAvatar"></span>' +
+            '<div class="shell-profile-who"><b id="shellProfileName"></b><span id="shellProfileLine"></span></div></div>' +
+          '<button type="button" class="shell-menu-item" id="shellEditProfile">' + ic('pen', 18) + '<span>' + bi('แก้ไขโปรไฟล์', 'Edit profile') + '</span></button>' +
+          '<hr class="shell-menu-sep" />' +
+          '<div class="shell-links" id="shellLinks">' +
+            '<a href="/lpdp">' + bi('ความก้าวหน้า', 'Progress') + '</a>' +
+            '<a href="/identity">' + bi('ยืนยันตัวตน', 'Identity') + '</a>' +
+            '<a href="/payment">' + bi('การรับเงิน', 'Payments') + '</a>' +
+            '<a href="/manual">' + bi('คู่มือ', 'Manual') + '</a>' +
+            '<a id="shellAuditorLink" hidden>' + bi('ตรวจประเมิน', 'Auditor console') + '</a>' +
+          '</div>' +
+          '<hr class="shell-menu-sep" />' +
           // js/boot.js mounts the theme and layout-view toggles here.
           '<div class="shell-menu-block shell-toggles" id="shellToggles"></div>' +
           // The language switch: js/lang.js presses the page's language and answers the clicks.
@@ -148,8 +172,6 @@
           '<div class="shell-menu-block" id="shellAuditorRequest" hidden></div>' +
           '<hr class="shell-menu-sep" />' +
           '<button type="button" class="shell-menu-item" id="logoutBtn">' + ic('logout', 18) + '<span>' + bi('ออกจากระบบ', 'Sign out') + '</span></button>' +
-        '</div>' +
-      '</div>' +
     '</div>');
   var backdrop = el('div', { class: 'shell-backdrop', id: 'shellBackdrop' });
   var menu = el('div', { class: 'shell-menu', id: 'shellMenu', role: 'menu', hidden: '' });
@@ -162,12 +184,128 @@
   var historyHost = $('shellHistory');
   var collapseBtn = $('shellCollapse');
   var profileBtn = $('shellProfileBtn');
+  var railProfile = $('shellRailProfile');
   var profileMenu = $('shellProfileMenu');
   var search = $('shellSearch');
 
   Array.prototype.forEach.call(aside.querySelectorAll('#shellLinks a[href]'), function (a) {
     if (a.getAttribute('href') === path) a.setAttribute('aria-current', 'page');
   });
+
+  // ---- the account: shown name, initials, avatar, usage ----
+  // The name the Portal shows: the display name the physician chose, else the registered name in the reader's
+  // language (the other language's when that one is missing). Stored data, never translated.
+  function shownName(u, l) {
+    u = u || user;
+    var chosen = typeof u.display_name === 'string' ? u.display_name.trim() : '';
+    if (chosen) return chosen;
+    return (l || lang.get()) === 'en' ? (u.full_name_en || u.full_name_th || '') : (u.full_name_th || u.full_name_en || '');
+  }
+  // The letter of a word an avatar shows: its first letter or digit, past a Thai leading vowel (เ แ โ ใ ไ).
+  function firstLetter(word) {
+    var chars = Array.from(word || '');
+    for (var i = 0; i < chars.length; i++) {
+      var c = chars[i];
+      if (/[\u0E01-\u0E2E]/.test(c)) return c;
+      if (/[\u0E2F-\u0E5B]/.test(c)) continue;
+      if (/[\p{L}\p{N}]/u.test(c)) return c.toUpperCase();
+    }
+    return '';
+  }
+  // Initials of the shown name: the first and last word's letters; one letter for a one-word or Thai name.
+  function initials(name) {
+    var words = String(name || '').trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return '';
+    if (words.length === 1 || /[\u0E00-\u0E7F]/.test(name)) return firstLetter(words[0]);
+    return firstLetter(words[0]) + firstLetter(words[words.length - 1]);
+  }
+
+  // The photo: GET /auth/me/avatar with the bearer token (an <img src> cannot carry it), kept as a blob URL and
+  // fetched again only when the account's avatar_updated_at changes. No photo (404, or none on the account):
+  // initials.
+  var API_BASE = window.CLICS_API_URL || 'http://localhost:3001';
+  var avatar = { updatedAt: null, url: null };
+  function dropAvatar() { if (avatar.url) URL.revokeObjectURL(avatar.url); avatar.url = null; }
+  function syncAvatar() {
+    var want = user.avatar_updated_at || null;
+    if (want === avatar.updatedAt) return;
+    avatar.updatedAt = want;
+    if (!want) { dropAvatar(); renderFrame(); return; }
+    fetch(API_BASE + '/auth/me/avatar', { headers: { Authorization: 'Bearer ' + stored('clics_token') }, cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.blob() : null; })
+      .catch(function () { return null; })
+      .then(function (blob) {
+        if (avatar.updatedAt !== want) return;   // a newer photo was asked for meanwhile
+        dropAvatar();
+        if (blob && blob.size) avatar.url = URL.createObjectURL(blob);
+        renderFrame();
+      });
+  }
+  function avatarInto(host) {
+    var name = shownName();
+    var key = avatar.url ? 'photo:' + avatar.url : 'name:' + name;
+    if (host.dataset.drawn === key) return;
+    host.dataset.drawn = key;
+    host.textContent = '';
+    host.classList.toggle('has-photo', !!avatar.url);
+    if (avatar.url) { host.removeAttribute('data-content'); host.append(el('img', { src: avatar.url, alt: '' })); }
+    else if (initials(name)) content(host, initials(name));
+    else { host.removeAttribute('data-content'); host.innerHTML = ic('user', 16); }
+  }
+
+  // The usage ring: the allowance figure of js/usage.js (usageLevel) as an arc, coloured as its meter is. No
+  // number inside: text that small would be under the text floor. The figure and state are said in the
+  // button's accessible name and tooltip instead (usageWords).
+  function ringSvg(size, pct) {
+    var c = size / 2, r = (size - 4) / 2, len = 2 * Math.PI * r, on = (len * pct / 100).toFixed(2);
+    return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 ' + size + ' ' + size + '" aria-hidden="true" focusable="false">' +
+      '<circle class="shell-ring-track" cx="' + c + '" cy="' + c + '" r="' + r + '" fill="none" stroke-width="1.5"/>' +
+      '<circle class="shell-ring-fill" cx="' + c + '" cy="' + c + '" r="' + r + '" fill="none" stroke-width="3.5" stroke-dasharray="' + on + ' ' + len.toFixed(2) + '" transform="rotate(-90 ' + c + ' ' + c + ')"/></svg>';
+  }
+  function usageWords(got) {
+    if (got.level === 'full') return { th: 'ใช้โควตา AI ครบแล้ว (' + got.pct + '%)', en: 'AI allowance used up (' + got.pct + '%)' };
+    if (got.level === 'warn') return { th: 'ใช้โควตา AI ไปแล้ว ' + got.pct + '% ใกล้ครบแล้ว', en: got.pct + '% of AI allowance used, nearly full' };
+    return { th: 'ใช้โควตา AI ไปแล้ว ' + got.pct + '%', en: got.pct + '% of AI allowance used' };
+  }
+  function ringInto(host, got, size) {
+    host.hidden = !got;
+    if (!got) { host.textContent = ''; host.removeAttribute('data-level'); return; }
+    var key = got.level + ':' + got.pct;
+    if (host.dataset.drawn === key) return;
+    host.dataset.drawn = key;
+    host.setAttribute('data-level', got.level);
+    host.setAttribute('data-pct', String(got.pct));
+    host.innerHTML = ringSvg(size, got.pct);
+  }
+  function tip(node, th, en) {
+    if (th == null) { node.removeAttribute('title'); node.removeAttribute('data-title-th'); node.removeAttribute('data-title-en'); return; }
+    node.setAttribute('data-title-th', th);
+    node.setAttribute('data-title-en', en);
+    node.title = lang.pick(th, en);
+  }
+  // The profile button, the rail's avatar button and the console header, from the account as it stands.
+  function renderAccount() {
+    var got = window.usageLevel ? window.usageLevel(user) : null;
+    var words = got && usageWords(got);
+    var nameTh = shownName(user, 'th'), nameEn = shownName(user, 'en');
+    var name = shownName();
+    [profileBtn, railProfile].forEach(function (b) {
+      var th = nameTh || 'บัญชี', en = nameEn || 'Account';
+      label(b, words ? th + ', ' + words.th : th, words ? en + ', ' + words.en : en);
+      if (words) tip(b, words.th, words.en); else tip(b, null);
+    });
+    if (name) { content($('shellProfileBtnName'), name); content($('shellProfileName'), name); }
+    else { $('shellProfileBtnName').removeAttribute('data-content'); $('shellProfileBtnName').innerHTML = bi('บัญชี', 'Account'); $('shellProfileName').textContent = ''; }
+    [$('shellProfileAvatar'), $('shellRailAvatar'), $('shellConsoleAvatar')].forEach(avatarInto);
+    ringInto($('shellProfileRing'), got, 24);
+    ringInto($('shellRailRing'), got, 42);
+    var email = $('shellProfileEmail');
+    if (user.email) content(email, user.email); else email.textContent = '';
+    email.hidden = !user.email;
+    var meter = $('shellUsage');
+    if (got && window.renderUsageBar) window.renderUsageBar(meter, { compact: true, user: user });
+    else meter.textContent = '';
+  }
 
   // ---- data ----
   // A PLE with no stored title and no complaint is named by this file, with its date: interface text, a pair.
@@ -413,10 +551,12 @@
 
     var profileOpen = !!state.openMenu && state.openMenu.kind === 'profile';
     profileMenu.hidden = !profileOpen;
-    // It holds toggles, a meter and buttons, so it is a small dialog, not a menu of items; the button says so
-    // (aria-haspopup="dialog"). The role is set only while it is open, as the phone drawer's is.
+    // It holds links, toggles, a meter and buttons, so it is a small dialog, not a menu of items; its buttons
+    // say so (aria-haspopup="dialog"). The role is set only while it is open, as the phone drawer's is.
     if (profileOpen) profileMenu.setAttribute('role', 'dialog'); else profileMenu.removeAttribute('role');
-    profileBtn.setAttribute('aria-expanded', String(profileOpen));
+    profileBtn.setAttribute('aria-expanded', String(profileOpen && state.openMenu.from !== 'rail'));
+    railProfile.setAttribute('aria-expanded', String(profileOpen && state.openMenu.from === 'rail'));
+    if (profileOpen) placeConsole();
     $('shellFolderForm').hidden = !state.folderForm;
     $('shellNewFolder').setAttribute('aria-expanded', String(state.folderForm));
     var notice = $('shellNotice');
@@ -424,9 +564,7 @@
     if (said) notice.replaceChildren(window.serverCopy.pair(said)); else notice.textContent = '';
     notice.hidden = !said;
 
-    var name = user.full_name_th || user.full_name_en || '';
-    if (name) { content($('shellProfileBtnName'), name); content($('shellProfileName'), name); }
-    else { $('shellProfileBtnName').innerHTML = bi('บัญชี', 'Account'); $('shellProfileName').textContent = ''; }
+    renderAccount();
     // The specialty is the name the account holds; the position is this file's word for it.
     var line = $('shellProfileLine');
     var position = user.position ? POSITION[user.position] : null;
@@ -446,9 +584,28 @@
   }
 
   // ---- menus ----
+  // The console opens beside the button that opened it: above the profile button, across the sidebar's width;
+  // right of the rail's avatar button, its foot level with the button's. Never taller than the room it has: it
+  // scrolls inside (a phone at 320x568 included), so Sign out is always reachable.
+  function placeConsole() {
+    var t = trigger(state.openMenu);
+    if (!t) return;
+    var r = t.getBoundingClientRect(), a = aside.getBoundingClientRect(), vh = window.innerHeight, s = profileMenu.style;
+    if (state.openMenu.from === 'rail') {
+      s.left = Math.round(r.right + 8) + 'px';
+      s.width = Math.round(Math.min(300, window.innerWidth - r.right - 16)) + 'px';
+      s.bottom = Math.round(Math.max(8, vh - r.bottom)) + 'px';
+      s.maxHeight = Math.round(Math.max(120, r.bottom - 8)) + 'px';
+    } else {
+      s.left = Math.round(a.left + 8) + 'px';
+      s.width = Math.round(Math.max(0, a.width - 16)) + 'px';
+      s.bottom = Math.round(vh - r.top + 4) + 'px';
+      s.maxHeight = Math.round(Math.max(120, r.top - 12)) + 'px';
+    }
+  }
   function trigger(m) {
     if (!m) return null;
-    if (m.kind === 'profile') return profileBtn;
+    if (m.kind === 'profile') return m.from === 'rail' ? railProfile : profileBtn;
     return Array.prototype.find.call(historyHost.querySelectorAll('[data-menu="' + m.kind + '"]'), function (b) { return b.dataset.id === m.id; }) || null;
   }
   function closeMenu(returnFocus) {
@@ -466,9 +623,8 @@
     if (first) first.focus();
   }
   var auditorAsked = false;
-  function openProfile() {
-    openMenu({ kind: 'profile' });
-    if (window.renderUsageBar) window.renderUsageBar($('shellUsage'), { compact: true });
+  function openProfile(from) {
+    openMenu({ kind: 'profile', from: from });
     if (!auditorAsked) { auditorAsked = true; auditorRequest(); }
   }
 
@@ -677,9 +833,22 @@
     main.scrollIntoView({ block: 'start' });
   });
 
-  // ---- profile menu ----
-  profileBtn.addEventListener('click', function () {
-    if (state.openMenu && state.openMenu.kind === 'profile') closeMenu(true); else openProfile();
+  // ---- profile console ----
+  [[profileBtn, 'button'], [railProfile, 'rail']].forEach(function (pair) {
+    pair[0].addEventListener('click', function () {
+      if (state.openMenu && state.openMenu.kind === 'profile') closeMenu(true); else openProfile(pair[1]);
+    });
+  });
+  window.addEventListener('resize', function () { if (state.openMenu && state.openMenu.kind === 'profile') placeConsole(); });
+  // Edit profile: a dialog over the page (js/profile-edit.js, fetched the first time). It closes the console,
+  // and focus goes back to the button that opened the console when the dialog closes.
+  var editScript = null;
+  $('shellEditProfile').addEventListener('click', async function () {
+    var back = trigger(state.openMenu) || profileBtn;
+    closeMenu(false);
+    if (!window.clicsProfileEdit) { editScript = editScript || addScript('/js/profile-edit.js'); await editScript; }
+    if (!window.clicsProfileEdit) { editScript = null; window.toast(lang.pick('เปิดหน้าแก้ไขโปรไฟล์ไม่สำเร็จ', 'Could not open Edit profile'), 'error'); back.focus(); return; }
+    window.clicsProfileEdit.open({ user: user, photo: avatar.url, shownName: shownName, initials: initials, returnFocus: back });
   });
   $('logoutBtn').addEventListener('click', function (e) { e.preventDefault(); window.clicsSignOut(); });
 
@@ -694,6 +863,17 @@
     if (e.key === 'Escape') {
       if (m) { e.preventDefault(); closeMenu(true); }
       else if (isMobile() && state.drawerOpen) { e.preventDefault(); setDrawer(false); }
+      return;
+    }
+    // The open console keeps Tab inside it, forwards and backwards (a focus that sits outside, on the button
+    // that opened it, enters at the near end).
+    if (e.key === 'Tab' && m && m.kind === 'profile') {
+      var inside = focusables(profileMenu);
+      if (!inside.length) return;
+      var k = inside.indexOf(document.activeElement);
+      if (k === -1) { e.preventDefault(); inside[e.shiftKey ? inside.length - 1 : 0].focus(); }
+      else if (e.shiftKey && k === 0) { e.preventDefault(); inside[inside.length - 1].focus(); }
+      else if (!e.shiftKey && k === inside.length - 1) { e.preventDefault(); inside[0].focus(); }
       return;
     }
     if (m && m.kind !== 'profile' && menu.contains(document.activeElement)) {
@@ -716,9 +896,10 @@
   document.addEventListener('click', function (e) {
     var m = state.openMenu;
     if (!m || !e.target.isConnected) return;
-    var inside = m.kind === 'profile' ? profileMenu.contains(e.target) || profileBtn.contains(e.target)
+    var inside = m.kind === 'profile' ? profileMenu.contains(e.target) || profileBtn.contains(e.target) || railProfile.contains(e.target)
       : menu.contains(e.target) || !!e.target.closest('[data-menu]');
-    if (!inside && !e.target.closest('.modal-overlay')) closeMenu(false);
+    // The console gives focus back to its button, as Escape does; an entry menu leaves it where the click put it.
+    if (!inside && !e.target.closest('.modal-overlay')) closeMenu(m.kind === 'profile');
   });
 
   // ---- account: /auth/me refreshes the cached user, and decides the Google link ----
@@ -728,6 +909,7 @@
     user = Object.assign({}, user, u);
     store('clics_user', JSON.stringify(user));
     render();
+    syncAvatar();
     if (!(Array.isArray(u.linked_providers) && u.linked_providers.indexOf('google') !== -1)) offerGoogleLink();
     return u;
   });
@@ -804,10 +986,29 @@
     if (linked) { sessionStorage.removeItem('clics_link_msg'); window.toast(lang.pick('เชื่อมบัญชี Google สำเร็จ', 'Google account linked.'), 'success'); }
   } catch (e) {}
 
-  // A switch of language redraws what was picked for the language then: the dated title of an untitled PLE.
+  // A switch of language redraws what was picked for the language then: the dated title of an untitled PLE, and
+  // the registered name shown when no display name is set.
   window.addEventListener('clics:langchange', render);
 
-  window.clicsShell = { me: me, reload: load };
+  // After a chat turn the chat page hands over the account's usage (js/ple-chat.js refreshUsage): the ring and
+  // the console's meter follow it. Nothing here polls.
+  window.addEventListener('clics:usage', function (e) {
+    if (!e.detail) return;
+    user = Object.assign({}, user, e.detail);
+    store('clics_user', JSON.stringify(user));
+    renderFrame();
+  });
+  // A saved profile (js/profile-edit.js): the button, the rail and the console show it without a reload.
+  window.addEventListener('clics:profile', function (e) {
+    if (!e.detail) return;
+    user = Object.assign({}, user, e.detail);
+    store('clics_user', JSON.stringify(user));
+    renderFrame();
+    syncAvatar();
+  });
+
+  window.clicsShell = { me: me, reload: load, user: function () { return user; }, shownName: shownName };
   render();
+  syncAvatar();
   load();
 })();

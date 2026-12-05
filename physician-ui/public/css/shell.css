@@ -132,13 +132,14 @@ html[data-mobile] .shell-opener {
 }
 .shell-entry .shell-field { flex: 1 1 auto; min-width: 0; }
 
-/* ---- section links ---- */
-.shell-links { flex: none; display: flex; flex-direction: column; padding: 8px; border-top: 1px solid var(--hairline); }
+/* ---- section links: in the profile console (spec #564), plain links ---- */
+.shell-links { display: flex; flex-direction: column; }
 .shell-links a {
   display: flex; align-items: center; min-height: 44px; padding: 0 10px 0 9px; border-left: 3px solid transparent;
   border-radius: var(--r-md); color: var(--ink); text-decoration: none;
 }
-.shell-links a:hover { background: var(--surface-card); }
+.shell-links a:hover, .shell-links a:focus-visible { background: var(--surface-soft); }
+.shell-links a[aria-current="page"] { background: var(--surface-soft); }
 .shell-links a:active { text-decoration: underline; }
 
 /* ---- menus: the entry menu (fixed, placed by js) and the profile menu (above its button) ---- */
@@ -161,17 +162,42 @@ html[data-mobile] .shell-opener {
 .shell-menu-title { padding: 6px 12px; font-weight: 600; color: var(--muted); }
 
 .shell-profile { position: relative; flex: none; padding: 8px; border-top: 1px solid var(--hairline); }
-.shell-profile-btn { width: 100%; justify-content: flex-start; }
-.shell-profile-btn > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* The profile button: avatar, the shown name on one line (cut with an ellipsis), the usage ring at its right. */
+.shell-profile-btn { width: 100%; justify-content: flex-start; gap: 10px; min-height: 48px; }
+.shell-profile-btn-name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* The avatar: the photo, or the shown name's initials in a token colour (--on-primary on --coral-active: 5.0:1
+   light, 8.9:1 dark). Initials are stored data (data-content), at the Thai text floor. */
 .shell-avatar {
-  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px;
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; overflow: hidden;
   border-radius: 50%; background: var(--coral-active); color: var(--on-primary);
+  font-family: var(--font-body); font-size: 16px; font-weight: 600; line-height: 1; letter-spacing: 0;
 }
 .shell-avatar svg { width: 16px; height: 16px; }
-.shell-profile-menu { position: absolute; left: 8px; right: 8px; bottom: calc(100% - 4px); max-width: none; max-height: min(78vh, 560px); }
-.shell-profile-id { padding: 6px 12px 8px; overflow-wrap: anywhere; }
-.shell-profile-id b { display: block; font-weight: 600; }
-.shell-profile-id span { color: var(--muted); }
+.shell-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.shell-avatar-lg { width: 44px; height: 44px; font-size: 18px; }
+/* The usage ring: an arc of the allowance used, in the meter's colours as text tokens, each >= 3:1 on the
+   sidebar in both themes (light: 6.4 green, 6.0 amber, 9.6 red on --surface-soft; dark: 10.9, 11.6, 8.6). */
+.shell-ring { flex: none; display: inline-flex; width: 24px; height: 24px; }
+.shell-ring[hidden] { display: none; }
+.shell-ring svg { display: block; }
+.shell-ring-track { stroke: var(--field-border); }
+.shell-ring[data-level="ok"] .shell-ring-fill { stroke: var(--success-text); }
+.shell-ring[data-level="warn"] .shell-ring-fill { stroke: var(--warning-text); }
+.shell-ring[data-level="full"] .shell-ring-fill { stroke: var(--error-text); }
+
+/* The profile console: a dialog beside the button that opened it (js/shell.js placeConsole sets its place and
+   its height); it scrolls inside when the room is short. */
+.shell-profile-menu { position: fixed; z-index: 60; max-width: none; min-width: 0; max-height: calc(100dvh - 16px); overscroll-behavior: contain; }
+.shell-console-email { margin: 0; padding: 6px 12px 2px; color: var(--muted); overflow-wrap: anywhere; }
+.shell-console-email[hidden] { display: none; }
+.shell-profile-id { display: flex; align-items: center; gap: 12px; padding: 6px 12px 8px; min-width: 0; }
+.shell-profile-who { display: flex; flex-direction: column; min-width: 0; }
+/* A long shown name wraps to two lines, then an ellipsis. */
+.shell-profile-id b {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+  font-weight: 600; overflow-wrap: anywhere;
+}
+.shell-profile-who > span { color: var(--muted); overflow-wrap: anywhere; }
 .shell-menu-block { padding: 6px 12px; }
 .shell-menu-sep { height: 1px; margin: 6px 0; background: var(--hairline); border: 0; }
 /* boot.js's theme and view toggles, here at the text floor with their labels always shown. */
@@ -189,9 +215,17 @@ html[data-mobile] .shell-opener {
 .shell-profile-menu .error-msg { overflow-wrap: anywhere; }
 .shell-profile-menu .error-msg:empty { display: none; }
 
-/* ---- collapsed (desktop): a rail with the expand button and new PLE ---- */
+/* ---- collapsed (desktop): a rail with the expand button and new PLE, and the avatar button at its foot ---- */
 .shell-rail { display: none; padding: 0 8px; }
-html[data-shell="collapsed"]:not([data-mobile]) .shell-rail { display: block; }
+html[data-shell="collapsed"]:not([data-mobile]) .shell-rail { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.shell-rail-foot { margin-top: auto; padding: 8px 0; }
+/* 44px: the avatar, with the usage ring around it. */
+.shell-rail-profile {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px;
+  padding: 0; cursor: pointer; background: none; border: 1px solid transparent; border-radius: 50%; color: var(--ink);
+}
+.shell-rail-profile:hover { background: var(--surface-card); border-color: var(--hairline); }
+.shell-ring-around { position: absolute; inset: 0; width: 42px; height: 42px; margin: auto; pointer-events: none; }
 html[data-shell="collapsed"]:not([data-mobile]) .shell-sidebar { width: var(--shell-rail); }
 html[data-shell="collapsed"]:not([data-mobile]) .shell-body,
 html[data-shell="collapsed"]:not([data-mobile]) .shell-logo { display: none; }
@@ -208,8 +242,7 @@ html[data-mobile].shell-drawer-open, html[data-mobile].shell-drawer-open body { 
 /* A phone is short: the whole drawer body scrolls, and the profile button stays at its foot. */
 html[data-mobile] .shell-body { overflow-y: auto; overscroll-behavior: contain; }
 html[data-mobile] .shell-history { flex: none; min-height: 0; overflow: visible; }
-html[data-mobile] .shell-links { margin-top: auto; }
-html[data-mobile] .shell-profile { position: sticky; bottom: 0; background: var(--surface-soft); }
+html[data-mobile] .shell-profile { position: sticky; bottom: 0; margin-top: auto; background: var(--surface-soft); }
 
 @media (prefers-reduced-motion: reduce) {
   html[data-mobile] .shell-sidebar, html[data-mobile].shell-drawer-open .shell-sidebar, .shell-caret { transition: none; }
@@ -280,3 +313,27 @@ html[data-mobile] .start-screen { min-height: 0; justify-content: flex-start; }
 .consent-chk { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; padding: 8px 0; cursor: pointer; }
 .consent-chk input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--coral-active); }
 .consent-card .btn { width: 100%; min-height: 44px; font-size: var(--fs-body-th); }
+
+/* ===== Edit profile dialog (js/profile-edit.js), over any shell page. Every line and control is at the Thai
+   body floor and a 44px target; on a phone it takes the full width. ===== */
+.profile-card { max-width: 460px; }
+.profile-photo { display: flex; align-items: center; gap: 16px; margin: 6px 0 18px; flex-wrap: wrap; }
+.profile-avatar { width: 72px; height: 72px; font-size: 28px; }
+.profile-photo-actions { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.profile-photo-actions .btn, .profile-card .modal-actions .btn { min-height: 44px; font-size: var(--fs-body-th); }
+.profile-photo-actions .btn[hidden] { display: none; }
+.profile-label { display: block; margin-bottom: 6px; font-size: var(--fs-body-th); font-weight: 600; color: var(--ink); }
+.profile-field {
+  width: 100%; min-height: 44px; padding: 9px 12px; font-family: var(--font-body); font-size: 16px;
+  color: var(--ink); background: var(--canvas); border: 1px solid var(--field-border); border-radius: var(--r-md); outline: none;
+}
+.profile-field:focus { border-color: var(--coral); box-shadow: 0 0 0 3px var(--coral-ring); }
+.profile-meta { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 6px 2px 0; }
+.profile-hint { font-size: var(--fs-body-th); color: var(--muted); line-height: 1.5; }
+.profile-count { flex: none; font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1.9; }
+.profile-count.is-over { color: var(--error-text); }
+.profile-error { margin: 12px 0 0; font-size: var(--fs-body-th); line-height: 1.6; overflow-wrap: anywhere; }
+.profile-error[hidden] { display: none; }
+.profile-card .modal-actions { margin-top: 20px; }
+html[data-mobile] .profile-overlay { padding: 0; }
+html[data-mobile] .profile-card { max-width: none; width: 100%; border-radius: 0; padding: 22px 16px; max-height: 100dvh; }

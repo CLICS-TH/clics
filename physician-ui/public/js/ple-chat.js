@@ -629,8 +629,16 @@ function addActions(div, rawText, what) {
   if (bar.childElementCount) div.appendChild(bar);
 }
 
-function refreshUsage() {
-  if (typeof renderUsageBar === 'function') renderUsageBar(document.getElementById('usageBar'), { mini: true });
+// The allowance after a turn: one /auth/me read (no timer), drawn in the page's meter and handed to the sidebar
+// shell as a `clics:usage` event (its usage ring and console meter, js/shell.js). The event carries the usage
+// fields alone.
+async function refreshUsage() {
+  let me = null;
+  try { me = await api.me(); } catch {}
+  const u = me && me.user;
+  if (!u) return;
+  if (typeof renderUsageBar === 'function') renderUsageBar(document.getElementById('usageBar'), { mini: true, user: u });
+  if (typeof usageFields === 'function') window.dispatchEvent(new CustomEvent('clics:usage', { detail: usageFields(u) }));
 }
 
 // The case card: the chief complaint this PLE was started with, at the top of the conversation and scrolling
