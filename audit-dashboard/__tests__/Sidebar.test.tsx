@@ -329,7 +329,8 @@ describe('profile identity (#564)', () => {
     const { unmount } = shell();
     await waitFor(() => expect(avatar()?.tagName).toBe('IMG'));
     expect(avatar()).toHaveAttribute('src', 'blob:avatar-1');
-    expect(fetchMock).toHaveBeenCalledWith('/api/auth/me/avatar', { headers: { Authorization: 'Bearer tok' } });
+    // Never from the HTTP cache, as the Portal's twin (physician-ui/public/js/api.js fetchAvatar).
+    expect(fetchMock).toHaveBeenCalledWith('/api/auth/me/avatar', { headers: { Authorization: 'Bearer tok' }, cache: 'no-store' });
     unmount();
     shell();                                                // a remount (collapse, drawer) reuses it
     expect(avatar()).toHaveAttribute('src', 'blob:avatar-1');

@@ -138,7 +138,7 @@ export async function apiDownload(path: string, filename: string): Promise<{ err
 export async function fetchAvatar(): Promise<Blob | null> {
   const token = getToken();
   try {
-    const res = await fetch(`${BASE}/auth/me/avatar`, { headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
+    const res = await fetch(`${BASE}/auth/me/avatar`, { headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) }, cache: 'no-store' });
     return res.status === 200 ? await res.blob() : null;
   } catch {
     return null;

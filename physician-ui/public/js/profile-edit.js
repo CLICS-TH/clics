@@ -119,7 +119,7 @@
         '<input class="profile-field" id="profileName" type="text" autocomplete="nickname" spellcheck="false" />' +
         '<div class="profile-meta"><span class="profile-hint" id="profileHint">' +
           bi('เว้นว่างไว้เพื่อใช้ชื่อที่ลงทะเบียน', 'Leave it empty to use your registered name') + '</span>' +
-          '<span class="profile-count" id="profileCount" aria-live="polite"></span></div>' +
+          '<span class="profile-count" id="profileCount"></span></div>' +
         '<p class="error-msg profile-error" id="profileError" role="alert" hidden></p>' +
         '<div class="modal-actions">' +
           '<button type="button" class="btn btn-ghost" id="profileCancel">' + bi('ยกเลิก', 'Cancel') + '</button>' +

@@ -137,7 +137,7 @@ Press Esc, or anywhere outside the console, to close it.
 Press [[~ Edit profile]] in the profile console.
 
 1. To add or change your photo, press [[~ Choose photo]] and pick a JPEG, PNG or WebP picture of up to 10 MB. The system crops it to a square from the centre, makes it smaller, and leaves out the camera and location data the file carried. [[~ Remove photo]] takes your photo away, and your initials show instead.
-2. In [[~ Display name]], type the name you want the system to show, up to 60 characters; the counter beside the field shows how many you have used. Leave it empty to use your registered name.
+2. In [[~ Display name]], type the name you want the system to show, up to 60 characters, where each Thai vowel sign and tone mark counts as a character of its own; the counter beside the field shows how many you have used. Leave it empty to use your registered name.
 3. Press [[Save]], or [[~ Cancel]] to leave without changing anything.
 
 The name you choose shows on the profile button, in the profile console and in the start screen's greeting. Your registered name stays as it is for identity checks and payments.

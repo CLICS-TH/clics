@@ -22,9 +22,14 @@ greeting.innerHTML = bi('สวัสดี, ', 'Hello, ');
 const greetingName = document.createElement('span');
 greetingName.setAttribute('data-content', '');
 greeting.append(greetingName);
-function greet() { greetingName.textContent = window.clicsShell.shownName(window.clicsShell.user()); }
+// Without the shell (js/shell.js failed to load), the registered name the session holds, as before #564.
+const shell = window.clicsShell;
+function greet() {
+  greetingName.textContent = shell ? shell.shownName(shell.user())
+    : lang.pick(user.full_name_th || user.full_name_en || '', user.full_name_en || user.full_name_th || '');
+}
 greet();
-window.clicsShell.me.then(greet);
+if (shell) shell.me.then(greet);
 window.addEventListener('clics:profile', greet);
 window.addEventListener('clics:langchange', greet);
 

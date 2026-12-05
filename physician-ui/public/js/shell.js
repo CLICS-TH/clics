@@ -145,7 +145,7 @@
     // (whose body is hidden) opens it too; placed beside the button that opened it (placeConsole).
     '<div class="shell-menu shell-profile-menu" id="shellProfileMenu" ' + labelAttrs('บัญชีและการตั้งค่า', 'Account and settings') + ' hidden>' +
           '<p class="shell-console-email" id="shellProfileEmail"></p>' +
-          '<div class="shell-profile-id"><span class="shell-avatar shell-avatar-lg" id="shellConsoleAvatar"></span>' +
+          '<div class="shell-profile-id"><span class="shell-avatar shell-avatar-lg" id="shellConsoleAvatar" aria-hidden="true"></span>' +
             '<div class="shell-profile-who"><b id="shellProfileName"></b><span id="shellProfileLine"></span></div></div>' +
           '<button type="button" class="shell-menu-item" id="shellEditProfile">' + ic('pen', 18) + '<span>' + bi('แก้ไขโปรไฟล์', 'Edit profile') + '</span></button>' +
           '<hr class="shell-menu-sep" />' +
@@ -842,11 +842,12 @@
   });
   window.addEventListener('resize', function () { if (state.openMenu && state.openMenu.kind === 'profile') placeConsole(); });
   // Edit profile: a dialog over the page (js/profile-edit.js, fetched the first time). It closes the console,
-  // and focus goes back to the button that opened the console when the dialog closes.
+  // focus waits on the button that opened the console while the script loads (not on <body>), and goes back to
+  // that button when the dialog closes.
   var editScript = null;
   $('shellEditProfile').addEventListener('click', async function () {
     var back = trigger(state.openMenu) || profileBtn;
-    closeMenu(false);
+    closeMenu(true);
     if (!window.clicsProfileEdit) { editScript = editScript || addScript('/js/profile-edit.js'); await editScript; }
     if (!window.clicsProfileEdit) { editScript = null; window.toast(lang.pick('เปิดหน้าแก้ไขโปรไฟล์ไม่สำเร็จ', 'Could not open Edit profile'), 'error'); back.focus(); return; }
     window.clicsProfileEdit.open({ user: user, photo: avatar.url, shownName: shownName, initials: initials, returnFocus: back });
