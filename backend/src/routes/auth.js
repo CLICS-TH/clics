@@ -13,6 +13,7 @@ const { hashToken } = require('../lib/invite-token');
 const { logEvent } = require('../lib/audit');
 const { pilotTestMode, peerCalibrationEnabled, identityVerificationRequired } = require('../lib/settings');
 const identity = require('../services/identity');
+const { parseDisplayName, inspectAvatar, byteaToHex, byteaFromHex } = require('../lib/profile');
 
 const router = Router();
 
@@ -179,8 +180,68 @@ router.get('/me', verifyJwt, async (req, res) => {
   // specialty_name_* powers the nav-bar label; linked_providers drives the "Link Google" affordance.
   const enriched = await attachSpecialty(req.user);
   const linked_providers = await linkedProviders(req.user.id);
+  // The photo's time only, never its bytes: the front-end refetches GET /auth/me/avatar when it changes.
+  const { data: photo, error: photoErr } = await supabase.from('profile_photos')
+    .select('updated_at').eq('id', req.user.id).maybeSingle();
+  if (sendDbError(res, photoErr)) return;
   res.json({ user: { ...enriched, usage_limit_effective_usd, auditor_usage_limit_effective_usd,
-    usage_limit_effective_tokens, auditor_usage_limit_effective_tokens, linked_providers } });
+    usage_limit_effective_tokens, auditor_usage_limit_effective_tokens, linked_providers,
+    display_name: req.user.display_name ?? null,
+    avatar_updated_at: photo?.updated_at ? new Date(photo.updated_at).toISOString() : null } });
+});
+
+// ---- Profile console (#564): display name + profile photo -----------------------------------
+// Any signed-in account, on its OWN row only (req.user.id). The display name is what the Portal shows
+// its owner; the registered names (full_name_th / full_name_en) are never written here. Neither the
+// name nor the photo is sent to the AI (ADR 0017) or returned by an auditor route.
+const DISPLAY_NAME_ERRORS = {
+  display_name_too_long: 'ชื่อที่แสดงยาวได้ไม่เกิน 60 ตัวอักษร / The display name can be at most 60 characters.',
+  display_name_invalid: 'ชื่อที่แสดงต้องไม่มีการขึ้นบรรทัดใหม่หรืออักขระควบคุม / The display name cannot contain a line break or a control character.',
+};
+const AVATAR_ERRORS = {
+  avatar_type: 'รูปต้องเป็นไฟล์ JPEG, PNG หรือ WebP / The photo must be a JPEG, PNG or WebP image.',
+  avatar_too_large: 'รูปมีขนาดเกิน 200 KB / The photo is larger than 200 KB.',
+  avatar_dimensions: 'รูปต้องกว้างและสูงไม่เกิน 512 พิกเซล / The photo can be at most 512 pixels a side.',
+  avatar_exif: 'รูปมีข้อมูล EXIF ซึ่งระบบไม่รับ / The photo carries EXIF data, which is not accepted.',
+};
+
+router.patch('/me/profile', verifyJwt, async (req, res) => {
+  const parsed = parseDisplayName(req.body?.display_name);
+  if (!parsed.ok) return res.status(400).json({ error: DISPLAY_NAME_ERRORS[parsed.code], code: parsed.code });
+  const { error } = await supabase.from('professionals').update({ display_name: parsed.value }).eq('id', req.user.id);
+  if (sendDbError(res, error)) return;
+  res.json({ display_name: parsed.value });
+});
+
+router.put('/me/avatar', verifyJwt, async (req, res) => {
+  const photo = inspectAvatar(req.body?.image);
+  if (!photo.ok) return res.status(400).json({ error: AVATAR_ERRORS[photo.code], code: photo.code });
+  const updated_at = new Date().toISOString();
+  const { error } = await supabase.from('profile_photos').upsert(
+    { id: req.user.id, mime: photo.mime, bytes: byteaToHex(photo.bytes), updated_at }, { onConflict: 'id' });
+  if (sendDbError(res, error)) return;
+  res.json({ avatar_updated_at: updated_at });
+});
+
+router.get('/me/avatar', verifyJwt, async (req, res) => {
+  const { data, error } = await supabase.from('profile_photos')
+    .select('mime, bytes').eq('id', req.user.id).maybeSingle();
+  if (sendDbError(res, error)) return;
+  if (!data) return res.status(404).json({ error: 'No profile photo.', code: 'avatar_not_found' });
+  const bytes = byteaFromHex(data.bytes);
+  if (!bytes) {
+    console.error('[auth] profile photo bytes unreadable for the caller');
+    return res.status(500).json({ error: 'Could not read the profile photo.', code: 'avatar_unreadable' });
+  }
+  res.set('Content-Type', data.mime);
+  res.set('Cache-Control', 'private, no-store');
+  res.send(bytes);
+});
+
+router.delete('/me/avatar', verifyJwt, async (req, res) => {
+  const { error } = await supabase.from('profile_photos').delete().eq('id', req.user.id);
+  if (sendDbError(res, error)) return;
+  res.status(204).end();
 });
 
 // ---- Payment details (compensation payout, CLICS §12) ----------------------------------------

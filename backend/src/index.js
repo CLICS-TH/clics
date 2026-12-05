@@ -91,6 +91,9 @@ app.use('/oversight', require('./routes/oversight')); // Tier-3 analyst + Tier-4
 app.use((req, res) => res.status(404).json({ error: 'Not found' }));
 // eslint-disable-next-line no-unused-vars -- Express needs the 4-arg signature to treat this as an error handler
 app.use((err, req, res, _next) => {
+  // A body over the 1mb cap is the client's fault and says so: 413, not a 500 (the profile photo
+  // contract, #564, relies on it).
+  if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Request body too large', code: 'body_too_large' });
   const status = err.type === 'entity.parse.failed' || err.status === 400 ? 400 : 500;
   if (status === 500) console.error('[error]', err.message);
   res.status(status).json({ error: status === 400 ? 'Invalid request body' : (IS_PROD ? 'Internal server error' : err.message) });

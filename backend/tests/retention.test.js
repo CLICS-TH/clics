@@ -111,7 +111,7 @@ describe('what it does when it does run', () => {
     // licence columns while keeping the pseudonym IS "ทำให้ไม่สามารถเชื่อมโยงกลับได้".
     expect(m.find('professionals', 'delete')).toBeUndefined();
     const upd = m.find('professionals', 'update');
-    expect(upd.payload).toEqual({ full_name_th: null, full_name_en: null, email: null, license_number: null });
+    expect(upd.payload).toEqual({ full_name_th: null, full_name_en: null, display_name: null, email: null, license_number: null });
     expect(upd.payload).not.toHaveProperty('pseudonym');   // the pseudonym survives
   });
 
