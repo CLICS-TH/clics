@@ -82,7 +82,7 @@ For transparency: during the pilot, scores are **research data** used to calibra
 
 ## identity | Verifying your professional identity
 
-The research protocol requires your identity to be verified before your first episode, using your national ID together with your medical licence number. Press [[~ Identity]] in the sidebar.
+The research protocol requires your identity to be verified before your first episode, using your national ID together with your medical licence number. Open the profile console (your name at the bottom left of the sidebar) and press [[~ Identity]].
 
 1. Enter your [[National ID (13 digits)]] — the number is checked for validity as you type
 2. Enter your [[Medical licence number]]
@@ -102,7 +102,7 @@ When identity verification is switched on, you cannot start a new episode until 
 
 ## dashboard | Finding your way around
 
-After signing in you land on the **start screen**, where a new PLE begins. Every signed-in page carries the same **sidebar** on the left, and everything else is reached from it.
+After signing in you land on the **start screen**, where a new PLE begins. Every signed-in page carries the same **sidebar** on the left. The sidebar holds your PLEs; the other pages and your account settings are in the **profile console**, which your name at the bottom left of the sidebar opens.
 
 ### The sidebar
 
@@ -113,10 +113,34 @@ From top to bottom:
 - **History** — under [[~ History]] are all your PLEs, grouped by folder and marked [[~ Open]] or [[~ Ended]]. Press one to go back to it. Scores are not shown here; they are on the result and progress pages.
 - **A PLE's menu** — the three-dot button beside each PLE offers [[~ Rename]], [[~ Move to folder]] and [[~ Delete]]. Deleting asks you to confirm and cannot be undone.
 - **Folders** — press [[~ New folder]], type a name, then [[~ Create]]. A folder's own three-dot button offers [[~ Rename]] and [[~ Delete folder]]. Deleting a folder keeps its PLEs and moves them to [[~ Uncategorized]], which is also where a new PLE starts.
-- **Section links** — [[~ Progress]] · [[~ Identity]] · [[~ Payments]] · [[~ Manual]]. If your account also has the auditor role, [[~ Auditor console]] appears below them and opens the audit dashboard.
-- **Profile menu** — your name at the bottom left opens it: the colour theme (system, light or dark), the layout view (automatic, phone or computer), [[~ Language]] with its TH and EN buttons, how much of your AI allowance you have used as a percentage, and [[~ Sign out]]. If your account is not yet linked to Google, [[~ Link Google account]] appears here too. If you do not have the auditor role, [[~ Request auditor role]] is here as well.
+- **Profile button** — at the bottom left: your photo (or your initials if you have not added one), your name, and a small ring showing how much of your AI allowance you have used. The ring is green, turns amber from 80% and red when the allowance is used up. Rest the pointer on the button to see the percentage. Press the button to open the profile console.
 
-On a phone the sidebar stays closed: the menu button at the top left opens it as a drawer over the page. On a computer the button at the top of the sidebar collapses it to a narrow strip and expands it again, and your choice is remembered.
+On a phone the sidebar stays closed: the menu button at the top left opens it as a drawer over the page, with the profile button at its foot. On a computer the button at the top of the sidebar collapses it to a narrow strip and expands it again, and your choice is remembered. The narrow strip keeps your photo, with the same ring around it, at the bottom: press it to open the same profile console.
+
+### The profile console
+
+From top to bottom:
+
+- Your email address.
+- Your photo, your name, and your specialty and position under it.
+- [[~ Edit profile]] — your photo and the name the system shows (see below).
+- Links to the other pages: [[~ Progress]] · [[~ Identity]] · [[~ Payments]] · [[~ Manual]]. If your account also has the auditor role, [[~ Auditor console]] appears below them and opens the audit dashboard.
+- The colour theme (system, light or dark), the layout view (automatic, phone or computer), then [[~ Language]] with its TH and EN buttons.
+- How much of your AI allowance you have used, as a bar and a percentage.
+- [[~ Link Google account]] if your account is not yet linked to Google, and [[~ Request auditor role]] if you do not have the auditor role.
+- [[~ Sign out]].
+
+Press Esc, or anywhere outside the console, to close it.
+
+### Changing your photo and the name shown
+
+Press [[~ Edit profile]] in the profile console.
+
+1. To add or change your photo, press [[~ Choose photo]] and pick a JPEG, PNG or WebP picture of up to 10 MB. The system crops it to a square from the centre, makes it smaller, and leaves out the camera and location data the file carried. [[~ Remove photo]] takes your photo away, and your initials show instead.
+2. In [[~ Display name]], type the name you want the system to show, up to 60 characters; the counter beside the field shows how many you have used. Leave it empty to use your registered name.
+3. Press [[Save]], or [[~ Cancel]] to leave without changing anything.
+
+The name you choose shows on the profile button, in the profile console and in the start screen's greeting. Your registered name stays as it is for identity checks and payments.
 
 ::: warn Three things the screen does not warn you about in advance
 The system does not flag these in advance, and each of them is easy to mistake for a fault.
@@ -130,7 +154,7 @@ The system does not flag these in advance, and each of them is easy to mistake f
 
 ### Starting a new episode
 
-The start screen greets you by name and has one box.
+The start screen greets you by the name you set in [[~ Edit profile]], or by your registered name if you set none, and has one box.
 
 1. Press [[New PLE]] in the sidebar (after signing in you are already there)
 2. Type the [[Chief complaint]] in the box, up to 500 characters — for example "a patient presenting with chest pain". **Use a hypothetical case; never a patient's name.**
@@ -235,7 +259,7 @@ Say how the patient's age or comorbidity changes your decision · never accept a
 
 ### Tracking your progress
 
-Press [[~ Progress]] in the sidebar to see your PIS-7 scores over time, with your latest score and the change against the one before (▲/▼).
+Press [[~ Progress]] in the profile console to see your PIS-7 scores over time, with your latest score and the change against the one before (▲/▼).
 
 ![The progress chart](img/progress.png "The progress page — your PIS-7 score over time")
 
@@ -243,7 +267,7 @@ An episode still awaiting expert review does not yet appear on the chart.
 
 ### Receiving compensation
 
-Press [[~ Payments]] in the sidebar to enter your bank details. You are compensated per completed episode during the pilot.
+Press [[~ Payments]] in the profile console to enter your bank details. You are compensated per completed episode during the pilot.
 
 1. Enter the [[Account name]]
 2. Enter the [[Bank]]

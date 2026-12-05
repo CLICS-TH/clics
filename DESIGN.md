@@ -155,11 +155,33 @@ Every signed-in page of both apps sits in one shell: a left sidebar and the page
 per app and mounted once; no page draws its own top bar.
 
 - Top to bottom: the logo; the primary action (new PLE in the Portal); search and history (the Portal's PLE
-  list, folders kept); section links; the profile menu, pinned to the bottom left.
-- The profile menu holds the account controls: theme, language, AI usage (Portal), sign out.
+  list, folders kept); section links (dashboard only); the profile button, pinned to the bottom left.
+- The profile button shows the avatar (the photo, else initials on a token colour) and the shown name on one
+  line with an ellipsis: the display name, else the registered name in the reader's language. Stored data,
+  never translated.
+- Portal: the sidebar body holds only the physician's cases. The section links (Progress, Identity, Payments,
+  Manual, and the auditor console link only for an account that can audit) live in the profile console.
+- Portal profile console, a dialog opened by the profile button, in this order: email; avatar, shown name
+  (two lines at most, then an ellipsis) and specialty · position; Edit profile; divider; the section links
+  (the current page carries `aria-current`); divider; theme and view toggles, then the language switch; the
+  AI allowance meter; Link Google and Request auditor role, under their own conditions; divider; Sign out. Tab
+  is trapped inside; Escape or an outside click closes it and returns focus to its button. It scrolls inside
+  when taller than the viewport, so Sign out is always reachable.
+- Portal usage ring: about 24px at the right of the profile button and part of it (one tab stop). The same
+  figure and thresholds as the allowance meter: green below 80%, amber from 80%, red when full. No number
+  inside (it would fall below the text floor); the percentage and state are in the button's accessible name
+  and tooltip. It follows the account after each chat turn without polling.
+- Portal Edit profile: a centred dialog (full width on a phone) with the photo (Choose photo, Remove photo),
+  the Display name field (registered name as placeholder, a counter n/60, empty means the registered name)
+  and Save / Cancel. A chosen photo is centre-cropped to a square and re-encoded as a 256px JPEG in the
+  browser, which drops its camera and location data. Focus is trapped; Escape closes it. A save updates the
+  button, the console and the start screen's greeting without a reload.
+- Dashboard profile menu: the email on top, then theme, view, language, the way back to the Portal (dual-role
+  accounts) and sign out. No usage ring (the auditor allowance is a separate pool) and no edit dialog.
 - A history entry shows only what identifies the case: title, folder, open or ended. Never a score, a criteria
   result, a token count or a study arm.
-- Collapsible on desktop; the collapsed state is remembered on the device. At phone width the sidebar is an
+- Collapsible on desktop; the collapsed state is remembered on the device. The Portal's collapsed rail keeps a
+  44px avatar button with the usage ring around it at its foot, opening the same console. At phone width the sidebar is an
   overlay drawer over the page: it traps focus, closes on Escape and on a backdrop tap, and returns focus to
   the control that opened it.
 - The shell has one `main` landmark and a skip link to it. Role decides which links are drawn; it never
