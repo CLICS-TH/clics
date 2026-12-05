@@ -4,8 +4,8 @@
 //
 // The display name is the name the Portal shows its owner. It never reaches the AI (ADR 0017).
 // The photo is checked by its CONTENT, never by a declared type: the browser crops it to a square,
-// shrinks it and re-encodes it as JPEG (which drops EXIF), and the server refuses anything that did
-// not come out that way.
+// shrinks it and re-encodes it as JPEG (which drops EXIF); the server still checks type, size, sides
+// and JPEG EXIF itself, since any client can call the route.
 
 const MAX_DISPLAY_NAME_CODE_POINTS = 60;
 const MAX_AVATAR_BYTES = 200 * 1024;

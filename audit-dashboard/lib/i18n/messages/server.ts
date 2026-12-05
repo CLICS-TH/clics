@@ -36,6 +36,10 @@ export const server = {
       th: 'รายการคำเชิญที่มีอีเมลของผู้ได้รับเชิญ',
       en: 'Invite rows carrying the invitee email address.',
     },
+    profile_photos: {
+      th: 'รูปโปรไฟล์ที่แพทย์เลือกใช้ใน Portal (#564): เป็นภาพใบหน้า ไม่มีคุณค่าต่อการวิจัย',
+      en: 'The profile photo a physician chose for the Portal (#564): a picture of their face, with no research value.',
+    },
     professionals: {
       th: 'แถวข้อมูลยังอยู่: นามแฝง สภา สาขา และตำแหน่งเป็นตัวแปรวิจัย และการลบแถวจะลบ PLE ที่แถวนี้เป็นเจ้าของไปด้วย จึงล้างเฉพาะคอลัมน์ชื่อ อีเมล และเลขใบอนุญาต ซึ่งตรงกับ “ทำให้ไม่สามารถเชื่อมโยงกลับได้” นามแฝงยังอยู่ แต่ไม่มีสิ่งใดให้เชื่อมโยงถึงอีก',
       en: 'The row itself stays: pseudonym, council, specialty and position are research variables, and deleting it would cascade the PLEs it owns. Only the name, email and licence columns are cleared, which is exactly what the consent form means by making the data impossible to link back: the pseudonym remains, and there is no longer anything it maps to.',
