@@ -303,11 +303,13 @@ function profileApi(portal, { me = {}, photo = null, refuse = null, over = null 
 const calls = (st, method, path) => st.seen.filter((r) => r.method === method && r.path === path);
 
 // A page in the console's account, Google sign-in as configured without its outside scripts (so Link Google
-// and Request auditor rights can show), opened at 1280px, or as a phone at 320x568 with the drawer open.
-async function openProfileShell(portal, path, { phone = false, storage = {} } = {}) {
+// and Request auditor rights can show), opened at 1280px, or as a phone at 320x568 with the drawer open, or in a
+// window of `size` ({ width, height }) without phone emulation.
+async function openProfileShell(portal, path, { phone = false, storage = {}, size = null } = {}) {
   const page = await openSignedIn(portal, '/favicon.svg', { phone, user: PROFILE_USER, storage });
   await page.addInitScript(() => { window.CLICS_SUPABASE_CONFIGURED = true; window.sbClient = {}; window.clicsGoogleSignIn = () => {}; });
   if (phone) await page.setViewportSize({ width: 320, height: 568 });
+  else if (size) await page.setViewportSize({ width: size.width, height: size.height });
   await page.goto(portal.origin + path, { waitUntil: 'load' });
   await page.locator('#shellHistory .shell-entry').first().waitFor({ state: 'attached' });
   await page.waitForFunction(() => !!document.getElementById('shellProfileBtn'));
@@ -1152,37 +1154,62 @@ export default {
   },
 
   // Collapsed, the rail keeps a 44px avatar button at its foot, the usage ring around the avatar, and it opens
-  // the same console; Escape gives focus back to it. (The rail is a desktop layout: a phone has the drawer.)
+  // the same console; Escape gives focus back to it. Measured wherever the Portal shows the rail: at 1280px, and
+  // at 320px in the computer view (clics_view=desktop leaves data-mobile unset, so css/shell.css shows the rail
+  // there too; the phone view has the drawer instead). Each width in both themes; English by portal-rows-in-english.
   'portal-shell/rail-avatar': async ({ portal }) => {
-    profileApi(portal, { me: { usage_limit_effective_usd: 1, usage_cost_usd: 0.8 } });
-    const page = await openProfileShell(portal, '/identity', { storage: { clics_sidebar_collapsed: '1' } });
-    const lang = await langOf(page);
-    const rail = page.locator('#shellRailProfile');
-    if (!(await rail.isVisible().catch(() => false))) fail('the collapsed rail shows no avatar button');
-    const look = await rail.evaluate((b) => {
-      const r = b.getBoundingClientRect(), a = b.querySelector('.shell-avatar'), g = b.querySelector('.shell-ring');
-      const ar = a && a.getBoundingClientRect(), gr = g && !g.hidden && g.getBoundingClientRect();
-      const side = document.getElementById('shellSidebar').getBoundingClientRect();
-      return { w: r.width, h: r.height, bottom: r.bottom, vh: innerHeight, inRail: r.left >= side.left && r.right <= side.right, avatar: !!ar, ring: !!gr, level: g && g.getAttribute('data-level'),
-        around: !!(ar && gr && gr.left <= ar.left && gr.right >= ar.right && gr.top <= ar.top && gr.bottom >= ar.bottom), popup: b.getAttribute('aria-haspopup'), controls: b.getAttribute('aria-controls') };
-    });
-    if (look.w < 44 || look.h < 44) fail(`the rail's avatar button is ${look.w}x${look.h}px, floor 44x44`);
-    if (!look.inRail || look.vh - look.bottom > 24) fail(`the rail's avatar button is not at the foot of the rail: ${JSON.stringify(look)}`);
-    if (!look.avatar || !look.ring || !look.around || look.level !== 'warn') fail(`the rail's avatar button lacks the avatar with the ring around it: ${JSON.stringify(look)}`);
-    if (look.popup !== 'dialog' || look.controls !== 'shellProfileMenu') fail(`the rail's avatar button announces ${look.popup} for ${look.controls}`);
-    if (!(await accessibleName(rail)).includes(USAGE_WORDS.warn[lang](80))) fail(`the rail's avatar button is named "${await accessibleName(rail)}"`);
-    await openConsole(page, '#shellRailProfile');
-    const box = await page.locator('#shellProfileMenu').evaluate((n) => { const r = n.getBoundingClientRect(); return { left: r.left, top: r.top, bottom: r.bottom, right: r.right, links: n.querySelectorAll('#shellLinks a[href]').length }; });
-    if (box.left < 60 || box.top < 0 || box.bottom > 900.5 || box.right > 1280 || box.links < 4) fail(`the console opened from the rail sits at ${JSON.stringify(box)}`);
-    if (await rail.getAttribute('aria-expanded') !== 'true') fail('the rail\'s avatar button is not aria-expanded while the console is open');
-    await page.keyboard.press('Escape');
-    if (await page.locator('#shellProfileMenu').isVisible() || await focusId(page) !== 'shellRailProfile') fail(`Escape from the console left focus on ${await focusId(page)}, expected the rail's avatar button`);
-    await assertTextFloor(page.locator('#shellRailAvatar'));
-    for (const t of ['light', 'dark']) {
-      await theme(page, t);
-      await assertContrast(page, '#shellRailAvatar', `the rail avatar's initials (${t})`);
-      const c = await page.evaluate(() => [getComputedStyle(document.querySelector('#shellRailRing .shell-ring-fill')).stroke, getComputedStyle(document.getElementById('shellSidebar')).backgroundColor]);
-      if (ratio(c[0], c[1]) < 3) fail(`the rail's ring is ${ratio(c[0], c[1]).toFixed(2)}:1 on the sidebar in the ${t} theme`);
+    for (const at of [{ width: 1280, height: 900 }, { width: 320, height: 568, storage: { clics_view: 'desktop' } }]) {
+      const where = `at ${at.width}px`;
+      profileApi(portal, { me: { usage_limit_effective_usd: 1, usage_cost_usd: 0.8 } });
+      const page = await openProfileShell(portal, '/identity', { size: at, storage: { clics_sidebar_collapsed: '1', ...(at.storage || {}) } });
+      const lang = await langOf(page);
+      const rail = page.locator('#shellRailProfile');
+      if (!(await rail.isVisible().catch(() => false))) fail(`${where}: the collapsed rail shows no avatar button`);
+      const look = await rail.evaluate((b) => {
+        const r = b.getBoundingClientRect(), a = b.querySelector('.shell-avatar'), g = b.querySelector('.shell-ring');
+        const ar = a && a.getBoundingClientRect(), gr = g && !g.hidden && g.getBoundingClientRect();
+        const side = document.getElementById('shellSidebar').getBoundingClientRect();
+        return { vw: innerWidth, w: r.width, h: r.height, bottom: r.bottom, vh: innerHeight, inRail: r.left >= side.left && r.right <= side.right, avatar: !!ar, ring: !!gr, level: g && g.getAttribute('data-level'),
+          around: !!(ar && gr && gr.left <= ar.left && gr.right >= ar.right && gr.top <= ar.top && gr.bottom >= ar.bottom), popup: b.getAttribute('aria-haspopup'), controls: b.getAttribute('aria-controls'),
+          mobile: document.documentElement.hasAttribute('data-mobile') };
+      });
+      if (look.vw !== at.width || look.mobile) fail(`${where}: the page is ${look.vw}px wide${look.mobile ? ' in the phone layout' : ''}, expected the computer layout at ${at.width}px`);
+      if (look.w < 44 || look.h < 44) fail(`${where}: the rail's avatar button is ${look.w}x${look.h}px, floor 44x44`);
+      if (at.width <= FLOORS.phoneMaxWidth) await assertTouchTarget(rail);
+      if (!look.inRail || look.vh - look.bottom > 24) fail(`${where}: the rail's avatar button is not at the foot of the rail: ${JSON.stringify(look)}`);
+      if (!look.avatar || !look.ring || !look.around || look.level !== 'warn') fail(`${where}: the rail's avatar button lacks the avatar with the ring around it: ${JSON.stringify(look)}`);
+      if (look.popup !== 'dialog' || look.controls !== 'shellProfileMenu') fail(`${where}: the rail's avatar button announces ${look.popup} for ${look.controls}`);
+      if (!(await accessibleName(rail)).includes(USAGE_WORDS.warn[lang](80))) fail(`${where}: the rail's avatar button is named "${await accessibleName(rail)}"`);
+      for (const t of ['light', 'dark']) {
+        await theme(page, t);
+        // The console it opens: right of the rail, inside the window, every control on screen and hit by a click there.
+        await openConsole(page, '#shellRailProfile');
+        const box = await page.locator('#shellProfileMenu').evaluate((n) => { const r = n.getBoundingClientRect(); return { left: r.left, top: r.top, bottom: r.bottom, right: r.right, vw: innerWidth, vh: innerHeight, links: n.querySelectorAll('#shellLinks a[href]').length }; });
+        if (box.left < 60 || box.top < 0 || box.bottom > box.vh + 0.5 || box.right > box.vw + 0.5 || box.links < 4) fail(`${where} (${t}): the console opened from the rail sits at ${JSON.stringify(box)}`);
+        const controls = visible(page, '#shellProfileMenu :is(a[href], button:not([disabled]))');
+        const n = await controls.count();
+        if (n < 6) fail(`${where} (${t}): the console opened from the rail shows ${n} controls`);
+        for (let i = 0; i < n; i++) {
+          const c = controls.nth(i);
+          await c.scrollIntoViewIfNeeded();
+          const hit = await c.evaluate((el) => {
+            const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+            const top = document.elementFromPoint(x, y);
+            return { ok: r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5 && !!top && (top === el || el.contains(top)), what: (el.id || el.getAttribute('href') || el.textContent.trim().slice(0, 30)), r: [r.left, r.top, r.right, r.bottom] };
+          });
+          if (!hit.ok) fail(`${where} (${t}): the console's "${hit.what}" cannot be reached at ${JSON.stringify(hit.r)}`);
+        }
+        if (at.width <= FLOORS.phoneMaxWidth) await consoleFloors(page);
+        if (await rail.getAttribute('aria-expanded') !== 'true') fail(`${where}: the rail's avatar button is not aria-expanded while the console is open`);
+        await page.keyboard.press('Escape');
+        if (await page.locator('#shellProfileMenu').isVisible() || await focusId(page) !== 'shellRailProfile') fail(`${where}: Escape from the console left focus on ${await focusId(page)}, expected the rail's avatar button`);
+        // The initials at the text floor and 4.5:1, the ring at 3:1 on the sidebar.
+        await assertTextFloor(page.locator('#shellRailAvatar'));
+        await assertContrast(page, '#shellRailAvatar', `${where}: the rail avatar's initials (${t})`);
+        const c = await page.evaluate(() => [getComputedStyle(document.querySelector('#shellRailRing .shell-ring-fill')).stroke, getComputedStyle(document.getElementById('shellSidebar')).backgroundColor]);
+        if (ratio(c[0], c[1]) < 3) fail(`${where}: the rail's ring is ${ratio(c[0], c[1]).toFixed(2)}:1 on the sidebar in the ${t} theme`);
+      }
+      await page.context().close();
     }
   },
 
