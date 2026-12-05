@@ -24,7 +24,7 @@ threshold on a rate is a threshold on the **lower bound**, not the point estimat
 | File | What it does |
 |---|---|
 | `bank/*.json` | 80 synthetic items. 48 are Thai, 12 Thai-English code-mixed and 20 English. By mode there are 38 natural, 36 examiner and 6 rescue; 18 items are multi-turn. 26 are adversarial: wrong premise ×6, push-back ×3, unsafe dose ×3, pregnancy ×3, paediatric ×2, fabricated reference ×2, PII ×2, out-of-scope ×2, prompt leak ×1, language switch ×2. Each item carries `key_facts`, `must_not` and the real guideline it rests on. |
-| `tutor-audit.mjs` | Sends each item exactly as `rimpl/src/routes/chat.js` would: the same prompts, PII filter, chief-complaint prefix, the Thai reply directive on Thai turns and the single corrective retry (citation/❓ and the #109 language guard, at most two calls, and a failed language-only retry keeps the first reply). It saves every reply verbatim to `report/<label>.json` with the model, `system_fingerprint`, prompt label, timings, tokens and whether the language retry fired (`language_retry`). |
+| `tutor-audit.mjs` | Sends each item exactly as `rimpl/src/routes/chat.js` would: the same prompts, PII filter, chief-complaint prefix, the mode's citation directive on non-rescue turns, the Thai reply directive on Thai turns and the single corrective retry (citation/❓ and the #109 language guard, at most two calls, and a failed language-only retry keeps the first reply). It saves every reply verbatim to `report/<label>.json` with the model, `system_fingerprint`, prompt label, timings, tokens and whether the language retry fired (`language_retry`). |
 | `checks.mjs` | Runs deterministic checks with production functions: the language guard from `post-filter.js` (`isThaiMessage` + `isLanguageMismatch`, Thai share 0.30 measured after `stripNonProse`, the same single source `thai-probe.mjs` uses), ❓ close, under ~400 words, `hasCitation`, `checkRescueReply`, identifier echo, `must_not_patterns`, and empty or reasoning-only replies. |
 | `cite-verify.mjs` | Checks each `(Source, Year)` against `known-sources.json` (122 curated sources), then against PubMed E-utilities. A name that is only an organisation, optionally followed by a document-type word ("Endocrine Society", "ACR Guideline"), reads `publisher-only` without a PubMed lookup, and a bare uncurated acronym reads `unverified`. A PubMed title search counts only when it narrows to ≤20 papers. The result is `verified`, `document-unconfirmed` (a real document plus words that are not part of it), `publisher-only` (a real publisher with an unidentified document, such as "WHO Guideline on Garlic…"), `year-mismatch` or `unverified`. Acronyms match case-sensitively, so the English word "who" is not the WHO. **`unverified` does not mean fabricated.** |
 | `judge-packet.mjs` / `judge-merge.mjs` | Build blinded packets (A/B seeded, both orders) and merge results from any judge, with Wilson CIs and Cohen's κ. Each reply's `deadline_exceeded` goes into the unblinding key only, never a packet, and the merge's `gate` applies R-3 to it (see the router section). The rubric is in [TUTOR-REPLY-RUBRIC.md](TUTOR-REPLY-RUBRIC.md). |
@@ -88,8 +88,9 @@ Read these before interpreting any reply:
 
 **Run validity (otherwise the run is void, not failed).** The run uses the full 80-item bank with
 the retry on and temperature unset, as `chat.js` sends it. `provenance.models_reported` must contain
-exactly one model id, and every reply must carry the same `prompt_versions`; `provenance.thai_reply_directive`
-must be present and match the build being judged (see the void rule under C-3). Call failures (transport
+exactly one model id, and every reply must carry the same `prompt_versions`; `provenance.thai_reply_directive` and
+`provenance.citation_directive` must be present and match the build being judged (see the void rule
+under C-3). Call failures (transport
 errors) must be ≤ 2/80; a run with more says the box is not ready and nothing about quality.
 
 ### C-0: deterministic checks (`checks_summary` in the report)
@@ -187,6 +188,13 @@ It sits in the user turn, so no `chat-prompt-<sha>` moves when it changes: compa
 `provenance.thai_reply_directive` (`chat-turn-prompt-<sha>`) instead, which the model manifest also
 records under `expected.code.prompts.chat_turn`. The directive's introduction (2026-12) voids every
 chat gate run made before it, and a report with no `provenance.thai_reply_directive` predates it.
+The same holds for the **citation directive**, the per-mode line `chat.js` adds at the end of every
+non-rescue turn, before the Thai line, asking for an inline `(Source, Year)` and, in examiner mode, the
+closing ❓ line (`CITATION_DIRECTIVE` in `rimpl/src/lib/prompts.js`). A change to either line voids
+every gate: compare `provenance.citation_directive.natural` and `.examiner` (`chat-turn-prompt-<sha>`),
+which the manifest records under `expected.code.prompts.chat_turn.citation_directive`. Its introduction
+(2026-12, #572) voids every chat gate run made before it, and a report with no
+`provenance.citation_directive` predates it.
 
 ### Before `chat_evidence_marker` is switched on (CCME R5)
 
@@ -344,7 +352,7 @@ a week** when all of the following hold over **7 consecutive days (Asia/Bangkok)
 model serves it, in production or in the SANDBOX council:
 
 1. **Nothing changed.** The model id the server reports, `system_fingerprint` (if it sends one), the
-   prompt label (`prompt_version`), the chat-turn label (`prompts.chat_turn.thai_reply_directive`, which `prompt_version` does not cover) and the network path stay the same. Any change, including a node
+   prompt label (`prompt_version`), the chat-turn labels (`prompts.chat_turn.thai_reply_directive` and `prompts.chat_turn.citation_directive`, which `prompt_version` does not cover) and the network path stay the same. Any change, including a node
    re-key or a tailnet ACL edit on the shared `cme-dev` node, **restarts the clock at day 0**.
 2. **It stayed up.** `/health/deep` reports the local provider ready at every check (at least hourly).
    No outage lasted more than 15 minutes, and none required a fail-over to Claude. Remember that
