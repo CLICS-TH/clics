@@ -14,13 +14,24 @@ const pilotBlock = document.getElementById('pilotBlock');
 const { bi, REFUSAL_COPY, readRefusal } = window.portalCopy;   // js/portal-copy.js
 const lang = window.clicsLang;                                   // js/lang.js
 
-// The greeting: the page's word, then the name as the account holds it.
+// The greeting: the page's word, then the shown name (js/shell.js shownName): the display name the physician
+// chose, else the registered name in the reader's language. Stored data, never translated. It follows a saved
+// profile (`clics:profile`), the /auth/me answer and a switch of language, without a reload.
 const greeting = document.getElementById('greeting');
 greeting.innerHTML = bi('สวัสดี, ', 'Hello, ');
 const greetingName = document.createElement('span');
 greetingName.setAttribute('data-content', '');
-greetingName.textContent = user.full_name_th || user.full_name_en || '';
 greeting.append(greetingName);
+// Without the shell (js/shell.js failed to load), the registered name the session holds, as before #564.
+const shell = window.clicsShell;
+function greet() {
+  greetingName.textContent = shell ? shell.shownName(shell.user())
+    : lang.pick(user.full_name_th || user.full_name_en || '', user.full_name_en || user.full_name_th || '');
+}
+greet();
+if (shell) shell.me.then(greet);
+window.addEventListener('clics:profile', greet);
+window.addEventListener('clics:langchange', greet);
 
 // ---- Informed consent (human-subjects study): no PLE can be created until it is saved ----
 // The wording below is the approved text, each line marked with its id in physician-ui/protected-text.json
