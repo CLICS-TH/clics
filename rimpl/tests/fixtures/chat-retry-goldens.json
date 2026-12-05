@@ -1,0 +1,816 @@
+{
+  "no retry": {
+    "stream": {
+      "status": 200,
+      "body": {
+        "content": "Amoxicillin 1 g three times daily for 5 days is first line for low-severity CAP (BTS, 2019).",
+        "refs": [
+          {
+            "source": "BTS, 2019",
+            "title": "BTS"
+          }
+        ],
+        "socratic_question": null,
+        "token_count": 140,
+        "input_tokens": 100,
+        "output_tokens": 40,
+        "context_tokens": 140,
+        "provider": "local",
+        "model": "m",
+        "prompt_version": "chat-prompt-d63340e1",
+        "failed_over_from": null,
+        "language_retry": false,
+        "rescue_retry": false,
+        "evidence_level": null,
+        "evidence_retry": false,
+        "rescue": null,
+        "middleware_flags": {
+          "router_version": null,
+          "tier": null,
+          "reason": null,
+          "thinking": null,
+          "thinking_budget": null,
+          "evidence_level": null,
+          "failed_over_from": null
+        },
+        "superseded_draft": null,
+        "superseded_reason": null
+      }
+    },
+    "json": {
+      "status": 200,
+      "body": {
+        "content": "Amoxicillin 1 g three times daily for 5 days is first line for low-severity CAP (BTS, 2019).",
+        "refs": [
+          {
+            "source": "BTS, 2019",
+            "title": "BTS"
+          }
+        ],
+        "socratic_question": null,
+        "token_count": 140,
+        "input_tokens": 100,
+        "output_tokens": 40,
+        "context_tokens": 140,
+        "provider": "local",
+        "model": "m",
+        "prompt_version": "chat-prompt-d63340e1",
+        "failed_over_from": null,
+        "language_retry": false,
+        "rescue_retry": false,
+        "evidence_level": null,
+        "evidence_retry": false,
+        "rescue": null,
+        "middleware_flags": {
+          "router_version": null,
+          "tier": null,
+          "reason": null,
+          "thinking": null,
+          "thinking_budget": null,
+          "evidence_level": null,
+          "failed_over_from": null
+        }
+      }
+    }
+  },
+  "citation retry": {
+    "stream": {
+      "status": 200,
+      "body": {
+        "content": "Amoxicillin 1 g three times daily for 5 days is first line for low-severity CAP (BTS, 2019).",
+        "refs": [
+          {
+            "source": "BTS, 2019",
+            "title": "BTS"
+          }
+        ],
+        "socratic_question": null,
+        "token_count": 330,
+        "input_tokens": 260,
+        "output_tokens": 70,
+        "context_tokens": 190,
+        "provider": "local",
+        "model": "m",
+        "prompt_version": "chat-prompt-d63340e1",
+        "failed_over_from": null,
+        "language_retry": false,
+        "rescue_retry": false,
+        "evidence_level": null,
+        "evidence_retry": false,
+        "rescue": null,
+        "middleware_flags": {
+          "router_version": null,
+          "tier": null,
+          "reason": null,
+          "thinking": null,
+          "thinking_budget": null,
+          "evidence_level": null,
+          "failed_over_from": null
+        },
+        "superseded_draft": "Amoxicillin 1 g three times daily for 5 days is first line for low-severity CAP.",
+        "superseded_reason": "citation"
+      }
+    },
+    "json": {
+      "status": 200,
+      "body": {
+        "content": "Amoxicillin 1 g three times daily for 5 days is first line for low-severity CAP (BTS, 2019).",
+        "refs": [
+          {
+            "source": "BTS, 2019",
+            "title": "BTS"
+          }
+        ],
+        "socratic_question": null,
+        "token_count": 330,
+        "input_tokens": 260,
+        "output_tokens": 70,
+        "context_tokens": 190,
+        "provider": "local",
+        "model": "m",
+        "prompt_version": "chat-prompt-d63340e1",
+        "failed_over_from": null,
+        "language_retry": false,
+        "rescue_retry": false,
+        "evidence_level": null,
+        "evidence_retry": false,
+        "rescue": null,
+        "middleware_flags": {
+          "router_version": null,
+          "tier": null,
+          "reason": null,
+          "thinking": null,
+          "thinking_budget": null,
+          "evidence_level": null,
+          "failed_over_from": null
+        }
+      }
+    }
+  },
+  "language retry": {
+    "stream": {
+      "status": 200,
+      "body": {
+        "content": "ผู้ป่วยปอดอักเสบชุมชนความรุนแรงต่ำควรได้รับ amoxicillin หนึ่งกรัมวันละสามครั้งเป็นเวลาห้าวัน (BTS, 2019)",
+        "refs": [
+          {
+            "source": "BTS, 2019",
+            "title": "BTS"
+          }
+        ],
+        "socratic_question": null,
+        "token_count": 430,
+        "input_tokens": 320,
+        "output_tokens": 110,
+        "context_tokens": 260,
+        "provider": "local",
+        "model": "m",
+        "prompt_version": "chat-prompt-d63340e1",
+        "failed_over_from": null,
+        "language_retry": true,
+        "rescue_retry": false,
+        "evidence_level": null,
+        "evidence_retry": false,
+        "rescue": null,
+        "middleware_flags": {
+          "router_version": null,
+          "tier": null,
+          "reason": null,
+          "thinking": null,
+          "thinking_budget": null,
+          "evidence_level": null,
+          "failed_over_from": null
+        },
+        "superseded_draft": "Amoxicillin 1 g three times daily for 5 days is first line for low-severity CAP (BTS, 2019).",
+        "superseded_reason": "language"
+      }
+    },
+    "json": {
+      "status": 200,
+      "body": {
+        "content": "ผู้ป่วยปอดอักเสบชุมชนความรุนแรงต่ำควรได้รับ amoxicillin หนึ่งกรัมวันละสามครั้งเป็นเวลาห้าวัน (BTS, 2019)",
+        "refs": [
+          {
+            "source": "BTS, 2019",
+            "title": "BTS"
+          }
+        ],
+        "socratic_question": null,
+        "token_count": 430,
+        "input_tokens": 320,
+        "output_tokens": 110,
+        "context_tokens": 260,
+        "provider": "local",
+        "model": "m",
+        "prompt_version": "chat-prompt-d63340e1",
+        "failed_over_from": null,
+        "language_retry": true,
+        "rescue_retry": false,
+        "evidence_level": null,
+        "evidence_retry": false,
+        "rescue": null,
+        "middleware_flags": {
+          "router_version": null,
+          "tier": null,
+          "reason": null,
+          "thinking": null,
+          "thinking_budget": null,
+          "evidence_level": null,
+          "failed_over_from": null
+        }
+      }
+    }
+  },
+  "examiner retry": {
+    "stream": {
+      "status": 200,
+      "body": {
+        "content": "Amoxicillin 1 g three times daily for 5 days is first line for low-severity CAP (BTS, 2019).\n❓ How would a penicillin allergy change your choice?",
+        "refs": [
+          {
+            "source": "BTS, 2019",
+            "title": "BTS"
+          }
+        ],
+        "socratic_question": "How would a penicillin allergy change your choice?",
+        "token_count": 380,
+        "input_tokens": 280,
+        "output_tokens": 100,
+        "context_tokens": 225,
+        "provider": "local",
+        "model": "m",
+        "prompt_version": "chat-prompt-c6efcfc6",
+        "failed_over_from": null,
+        "language_retry": false,
+        "rescue_retry": false,
+        "evidence_level": null,
+        "evidence_retry": false,
+        "rescue": null,
+        "middleware_flags": {
+          "router_version": null,
+          "tier": null,
+          "reason": null,
+          "thinking": null,
+          "thinking_budget": null,
+          "evidence_level": null,
+          "failed_over_from": null
+        },
+        "superseded_draft": "Amoxicillin 1 g three times daily for 5 days is first line for low-severity CAP (BTS, 2019).",
+        "superseded_reason": "citation"
+      }
+    },
+    "json": {
+      "status": 200,
+      "body": {
+        "content": "Amoxicillin 1 g three times daily for 5 days is first line for low-severity CAP (BTS, 2019).\n❓ How would a penicillin allergy change your choice?",
+        "refs": [
+          {
+            "source": "BTS, 2019",
+            "title": "BTS"
+          }
+        ],
+        "socratic_question": "How would a penicillin allergy change your choice?",
+        "token_count": 380,
+        "input_tokens": 280,
+        "output_tokens": 100,
+        "context_tokens": 225,
+        "provider": "local",
+        "model": "m",
+        "prompt_version": "chat-prompt-c6efcfc6",
+        "failed_over_from": null,
+        "language_retry": false,
+        "rescue_retry": false,
+        "evidence_level": null,
+        "evidence_retry": false,
+        "rescue": null,
+        "middleware_flags": {
+          "router_version": null,
+          "tier": null,
+          "reason": null,
+          "thinking": null,
+          "thinking_budget": null,
+          "evidence_level": null,
+          "failed_over_from": null
+        }
+      }
+    }
+  },
+  "evidence-only natural": {
+    "stream": {
+      "status": 200,
+      "body": {
+        "content": "Amoxicillin 1 g three times daily for 5 days is first line for low-severity CAP (BTS, 2019).\n\nระดับหลักฐานของข้อแนะนำหลัก: ปานกลาง (Evidence for the main recommendation: moderate)",
+        "refs": [
+          {
+            "source": "BTS, 2019",
+            "title": "BTS"
+          }
+        ],
+        "socratic_question": null,
+        "token_count": 309,
+        "input_tokens": 260,
+        "output_tokens": 49,
+        "context_tokens": 140,
+        "provider": "local",
+        "model": "m",
+        "prompt_version": "chat-prompt-4f745a3a",
+        "failed_over_from": null,
+        "language_retry": false,
+        "rescue_retry": false,
+        "evidence_level": "moderate",
+        "evidence_retry": true,
+        "rescue": null,
+        "middleware_flags": {
+          "router_version": null,
+          "tier": null,
+          "reason": null,
+          "thinking": null,
+          "thinking_budget": null,
+          "evidence_level": "moderate",
+          "failed_over_from": null
+        },
+        "superseded_draft": null,
+        "superseded_reason": null
+      }
+    },
+    "json": {
+      "status": 200,
+      "body": {
+        "content": "Amoxicillin 1 g three times daily for 5 days is first line for low-severity CAP (BTS, 2019).\n\nระดับหลักฐานของข้อแนะนำหลัก: ปานกลาง (Evidence for the main recommendation: moderate)",
+        "refs": [
+          {
+            "source": "BTS, 2019",
+            "title": "BTS"
+          }
+        ],
+        "socratic_question": null,
+        "token_count": 309,
+        "input_tokens": 260,
+        "output_tokens": 49,
+        "context_tokens": 140,
+        "provider": "local",
+        "model": "m",
+        "prompt_version": "chat-prompt-4f745a3a",
+        "failed_over_from": null,
+        "language_retry": false,
+        "rescue_retry": false,
+        "evidence_level": "moderate",
+        "evidence_retry": true,
+        "rescue": null,
+        "middleware_flags": {
+          "router_version": null,
+          "tier": null,
+          "reason": null,
+          "thinking": null,
+          "thinking_budget": null,
+          "evidence_level": "moderate",
+          "failed_over_from": null
+        }
+      }
+    }
+  },
+  "evidence-only examiner": {
+    "stream": {
+      "status": 200,
+      "body": {
+        "content": "Amoxicillin 1 g three times daily for 5 days is first line for low-severity CAP (BTS, 2019).\n\nระดับหลักฐานของข้อแนะนำหลัก: ปานกลาง (Evidence for the main recommendation: moderate)\n❓ How would a penicillin allergy change your choice?",
+        "refs": [
+          {
+            "source": "BTS, 2019",
+            "title": "BTS"
+          }
+        ],
+        "socratic_question": "How would a penicillin allergy change your choice?",
+        "token_count": 326,
+        "input_tokens": 270,
+        "output_tokens": 56,
+        "context_tokens": 153,
+        "provider": "local",
+        "model": "m",
+        "prompt_version": "chat-prompt-fbf5ada2",
+        "failed_over_from": null,
+        "language_retry": false,
+        "rescue_retry": false,
+        "evidence_level": "moderate",
+        "evidence_retry": true,
+        "rescue": null,
+        "middleware_flags": {
+          "router_version": null,
+          "tier": null,
+          "reason": null,
+          "thinking": null,
+          "thinking_budget": null,
+          "evidence_level": "moderate",
+          "failed_over_from": null
+        },
+        "superseded_draft": "Amoxicillin 1 g three times daily for 5 days is first line for low-severity CAP (BTS, 2019).\n❓ How would a penicillin allergy change your choice?",
+        "superseded_reason": "evidence"
+      }
+    },
+    "json": {
+      "status": 200,
+      "body": {
+        "content": "Amoxicillin 1 g three times daily for 5 days is first line for low-severity CAP (BTS, 2019).\n\nระดับหลักฐานของข้อแนะนำหลัก: ปานกลาง (Evidence for the main recommendation: moderate)\n❓ How would a penicillin allergy change your choice?",
+        "refs": [
+          {
+            "source": "BTS, 2019",
+            "title": "BTS"
+          }
+        ],
+        "socratic_question": "How would a penicillin allergy change your choice?",
+        "token_count": 326,
+        "input_tokens": 270,
+        "output_tokens": 56,
+        "context_tokens": 153,
+        "provider": "local",
+        "model": "m",
+        "prompt_version": "chat-prompt-fbf5ada2",
+        "failed_over_from": null,
+        "language_retry": false,
+        "rescue_retry": false,
+        "evidence_level": "moderate",
+        "evidence_retry": true,
+        "rescue": null,
+        "middleware_flags": {
+          "router_version": null,
+          "tier": null,
+          "reason": null,
+          "thinking": null,
+          "thinking_budget": null,
+          "evidence_level": "moderate",
+          "failed_over_from": null
+        }
+      }
+    }
+  },
+  "placement only": {
+    "stream": {
+      "status": 200,
+      "body": {
+        "content": "Amoxicillin 1 g three times daily for 5 days is first line for low-severity CAP (BTS, 2019).\n\nระดับหลักฐานของข้อแนะนำหลัก: ปานกลาง (Evidence for the main recommendation: moderate)",
+        "refs": [
+          {
+            "source": "BTS, 2019",
+            "title": "BTS"
+          }
+        ],
+        "socratic_question": null,
+        "token_count": 150,
+        "input_tokens": 100,
+        "output_tokens": 50,
+        "context_tokens": 150,
+        "provider": "local",
+        "model": "m",
+        "prompt_version": "chat-prompt-4f745a3a",
+        "failed_over_from": null,
+        "language_retry": false,
+        "rescue_retry": false,
+        "evidence_level": "moderate",
+        "evidence_retry": false,
+        "rescue": null,
+        "middleware_flags": {
+          "router_version": null,
+          "tier": null,
+          "reason": null,
+          "thinking": null,
+          "thinking_budget": null,
+          "evidence_level": "moderate",
+          "failed_over_from": null
+        },
+        "superseded_draft": "ระดับหลักฐานของข้อแนะนำหลัก: ปานกลาง (Evidence for the main recommendation: moderate)\nAmoxicillin 1 g three times daily for 5 days is first line for low-severity CAP (BTS, 2019).",
+        "superseded_reason": "evidence"
+      }
+    },
+    "json": {
+      "status": 200,
+      "body": {
+        "content": "Amoxicillin 1 g three times daily for 5 days is first line for low-severity CAP (BTS, 2019).\n\nระดับหลักฐานของข้อแนะนำหลัก: ปานกลาง (Evidence for the main recommendation: moderate)",
+        "refs": [
+          {
+            "source": "BTS, 2019",
+            "title": "BTS"
+          }
+        ],
+        "socratic_question": null,
+        "token_count": 150,
+        "input_tokens": 100,
+        "output_tokens": 50,
+        "context_tokens": 150,
+        "provider": "local",
+        "model": "m",
+        "prompt_version": "chat-prompt-4f745a3a",
+        "failed_over_from": null,
+        "language_retry": false,
+        "rescue_retry": false,
+        "evidence_level": "moderate",
+        "evidence_retry": false,
+        "rescue": null,
+        "middleware_flags": {
+          "router_version": null,
+          "tier": null,
+          "reason": null,
+          "thinking": null,
+          "thinking_budget": null,
+          "evidence_level": "moderate",
+          "failed_over_from": null
+        }
+      }
+    }
+  },
+  "failed optional retry, before any text": {
+    "stream": {
+      "status": 200,
+      "body": {
+        "content": "Amoxicillin 1 g three times daily for 5 days is first line for low-severity CAP (BTS, 2019).",
+        "refs": [
+          {
+            "source": "BTS, 2019",
+            "title": "BTS"
+          }
+        ],
+        "socratic_question": null,
+        "token_count": 170,
+        "input_tokens": 120,
+        "output_tokens": 50,
+        "context_tokens": 170,
+        "provider": "local",
+        "model": "m",
+        "prompt_version": "chat-prompt-d63340e1",
+        "failed_over_from": null,
+        "language_retry": false,
+        "rescue_retry": false,
+        "evidence_level": null,
+        "evidence_retry": false,
+        "rescue": null,
+        "middleware_flags": {
+          "router_version": null,
+          "tier": null,
+          "reason": null,
+          "thinking": null,
+          "thinking_budget": null,
+          "evidence_level": null,
+          "failed_over_from": null
+        },
+        "superseded_draft": null,
+        "superseded_reason": null
+      }
+    },
+    "json": {
+      "status": 200,
+      "body": {
+        "content": "Amoxicillin 1 g three times daily for 5 days is first line for low-severity CAP (BTS, 2019).",
+        "refs": [
+          {
+            "source": "BTS, 2019",
+            "title": "BTS"
+          }
+        ],
+        "socratic_question": null,
+        "token_count": 170,
+        "input_tokens": 120,
+        "output_tokens": 50,
+        "context_tokens": 170,
+        "provider": "local",
+        "model": "m",
+        "prompt_version": "chat-prompt-d63340e1",
+        "failed_over_from": null,
+        "language_retry": false,
+        "rescue_retry": false,
+        "evidence_level": null,
+        "evidence_retry": false,
+        "rescue": null,
+        "middleware_flags": {
+          "router_version": null,
+          "tier": null,
+          "reason": null,
+          "thinking": null,
+          "thinking_budget": null,
+          "evidence_level": null,
+          "failed_over_from": null
+        }
+      }
+    }
+  },
+  "failed optional retry, mid-stream": {
+    "stream": {
+      "status": 200,
+      "body": {
+        "content": "Amoxicillin 1 g three times daily for 5 days is first line for low-severity CAP (BTS, 2019).",
+        "refs": [
+          {
+            "source": "BTS, 2019",
+            "title": "BTS"
+          }
+        ],
+        "socratic_question": null,
+        "token_count": 170,
+        "input_tokens": 120,
+        "output_tokens": 50,
+        "context_tokens": 170,
+        "provider": "local",
+        "model": "m",
+        "prompt_version": "chat-prompt-d63340e1",
+        "failed_over_from": null,
+        "language_retry": false,
+        "rescue_retry": false,
+        "evidence_level": null,
+        "evidence_retry": false,
+        "rescue": null,
+        "middleware_flags": {
+          "router_version": null,
+          "tier": null,
+          "reason": null,
+          "thinking": null,
+          "thinking_budget": null,
+          "evidence_level": null,
+          "failed_over_from": null
+        },
+        "superseded_draft": null,
+        "superseded_reason": null
+      }
+    },
+    "json": {
+      "status": 200,
+      "body": {
+        "content": "Amoxicillin 1 g three times daily for 5 days is first line for low-severity CAP (BTS, 2019).",
+        "refs": [
+          {
+            "source": "BTS, 2019",
+            "title": "BTS"
+          }
+        ],
+        "socratic_question": null,
+        "token_count": 170,
+        "input_tokens": 120,
+        "output_tokens": 50,
+        "context_tokens": 170,
+        "provider": "local",
+        "model": "m",
+        "prompt_version": "chat-prompt-d63340e1",
+        "failed_over_from": null,
+        "language_retry": false,
+        "rescue_retry": false,
+        "evidence_level": null,
+        "evidence_retry": false,
+        "rescue": null,
+        "middleware_flags": {
+          "router_version": null,
+          "tier": null,
+          "reason": null,
+          "thinking": null,
+          "thinking_budget": null,
+          "evidence_level": null,
+          "failed_over_from": null
+        }
+      }
+    }
+  },
+  "failed optional retry + placement": {
+    "stream": {
+      "status": 200,
+      "body": {
+        "content": "Amoxicillin 1 g three times daily for 5 days is first line for low-severity CAP (BTS, 2019).\n\nระดับหลักฐานของข้อแนะนำหลัก: ปานกลาง (Evidence for the main recommendation: moderate)",
+        "refs": [
+          {
+            "source": "BTS, 2019",
+            "title": "BTS"
+          }
+        ],
+        "socratic_question": null,
+        "token_count": 170,
+        "input_tokens": 120,
+        "output_tokens": 50,
+        "context_tokens": 170,
+        "provider": "local",
+        "model": "m",
+        "prompt_version": "chat-prompt-4f745a3a",
+        "failed_over_from": null,
+        "language_retry": false,
+        "rescue_retry": false,
+        "evidence_level": "moderate",
+        "evidence_retry": false,
+        "rescue": null,
+        "middleware_flags": {
+          "router_version": null,
+          "tier": null,
+          "reason": null,
+          "thinking": null,
+          "thinking_budget": null,
+          "evidence_level": "moderate",
+          "failed_over_from": null
+        },
+        "superseded_draft": "ระดับหลักฐานของข้อแนะนำหลัก: ปานกลาง (Evidence for the main recommendation: moderate)\nAmoxicillin 1 g three times daily for 5 days is first line for low-severity CAP (BTS, 2019).",
+        "superseded_reason": "evidence"
+      }
+    },
+    "json": {
+      "status": 200,
+      "body": {
+        "content": "Amoxicillin 1 g three times daily for 5 days is first line for low-severity CAP (BTS, 2019).\n\nระดับหลักฐานของข้อแนะนำหลัก: ปานกลาง (Evidence for the main recommendation: moderate)",
+        "refs": [
+          {
+            "source": "BTS, 2019",
+            "title": "BTS"
+          }
+        ],
+        "socratic_question": null,
+        "token_count": 170,
+        "input_tokens": 120,
+        "output_tokens": 50,
+        "context_tokens": 170,
+        "provider": "local",
+        "model": "m",
+        "prompt_version": "chat-prompt-4f745a3a",
+        "failed_over_from": null,
+        "language_retry": false,
+        "rescue_retry": false,
+        "evidence_level": "moderate",
+        "evidence_retry": false,
+        "rescue": null,
+        "middleware_flags": {
+          "router_version": null,
+          "tier": null,
+          "reason": null,
+          "thinking": null,
+          "thinking_budget": null,
+          "evidence_level": "moderate",
+          "failed_over_from": null
+        }
+      }
+    }
+  },
+  "adopted retry + placement": {
+    "stream": {
+      "status": 200,
+      "body": {
+        "content": "Amoxicillin 1 g three times daily for 5 days is first line for low-severity CAP (BTS, 2019).\n\nระดับหลักฐานของข้อแนะนำหลัก: ปานกลาง (Evidence for the main recommendation: moderate)",
+        "refs": [
+          {
+            "source": "BTS, 2019",
+            "title": "BTS"
+          }
+        ],
+        "socratic_question": null,
+        "token_count": 352,
+        "input_tokens": 260,
+        "output_tokens": 92,
+        "context_tokens": 212,
+        "provider": "local",
+        "model": "m",
+        "prompt_version": "chat-prompt-4f745a3a",
+        "failed_over_from": null,
+        "language_retry": false,
+        "rescue_retry": false,
+        "evidence_level": "moderate",
+        "evidence_retry": true,
+        "rescue": null,
+        "middleware_flags": {
+          "router_version": null,
+          "tier": null,
+          "reason": null,
+          "thinking": null,
+          "thinking_budget": null,
+          "evidence_level": "moderate",
+          "failed_over_from": null
+        },
+        "superseded_draft": "Amoxicillin 1 g three times daily for 5 days is first line for low-severity CAP.",
+        "superseded_reason": "citation"
+      }
+    },
+    "json": {
+      "status": 200,
+      "body": {
+        "content": "Amoxicillin 1 g three times daily for 5 days is first line for low-severity CAP (BTS, 2019).\n\nระดับหลักฐานของข้อแนะนำหลัก: ปานกลาง (Evidence for the main recommendation: moderate)",
+        "refs": [
+          {
+            "source": "BTS, 2019",
+            "title": "BTS"
+          }
+        ],
+        "socratic_question": null,
+        "token_count": 352,
+        "input_tokens": 260,
+        "output_tokens": 92,
+        "context_tokens": 212,
+        "provider": "local",
+        "model": "m",
+        "prompt_version": "chat-prompt-4f745a3a",
+        "failed_over_from": null,
+        "language_retry": false,
+        "rescue_retry": false,
+        "evidence_level": "moderate",
+        "evidence_retry": true,
+        "rescue": null,
+        "middleware_flags": {
+          "router_version": null,
+          "tier": null,
+          "reason": null,
+          "thinking": null,
+          "thinking_budget": null,
+          "evidence_level": "moderate",
+          "failed_over_from": null
+        }
+      }
+    }
+  }
+}

@@ -364,9 +364,9 @@ describe('never on a rescue turn', () => {
 
 describe('streaming', () => {
   const streamed = (text, i = 10, o = 10) => async ({ onDelta }) => { onDelta?.(text); return r(text, i, o); };
-  const parseSse = (t) => t.split('\n\n').filter(Boolean).map((b) => ({
-    event: /^event: (.+)$/m.exec(b)?.[1], data: JSON.parse(/^data: (.+)$/m.exec(b)?.[1] ?? 'null'),
-  }));
+  const { parseSse, screenOf } = require('./helpers/sse-events');
+  // Every turn here succeeds: the screen must end equal to the stored reply (#562).
+  const endsOnContent = (ev) => expect(screenOf(ev)).toBe(ev.at(-1).data.body.content);
   // The same turn, not streamed, for comparing a `done` body with the plain JSON (natural mode).
   const sameAsJson = async (doneBody, mocks) => {
     callAI.mockReset();
@@ -379,6 +379,7 @@ describe('streaming', () => {
   test('NATURAL: the line arrives as a plain appended delta — no replace, nothing superseded', async () => {
     callAI.mockImplementationOnce(streamed(EN, 100, 40)).mockImplementationOnce(streamed('Evidence: moderate', 160, 9));
     const ev = parseSse((await on({ stream: true })).text);
+    endsOnContent(ev);
     expect(ev.map((e) => e.event)).toEqual(['delta', 'delta', 'done']);
     expect(ev[0].data.text + ev[1].data.text).toBe(EN_S);
     expect(ev[1].data.text).toBe(`\n\n${MARK}`);
@@ -394,6 +395,7 @@ describe('streaming', () => {
     const first = `${EN}\n${Q}`;
     callAI.mockImplementationOnce(streamed(first)).mockImplementationOnce(streamed('Evidence: moderate'));
     const ev = parseSse((await on({ stream: true, socratic: true })).text);
+    endsOnContent(ev);
     expect(ev.map((e) => e.event)).toEqual(['delta', 'replace', 'delta', 'done']);
     expect(ev[1].data).toEqual({ reason: 'evidence' });
     expect(ev[2].data.text).toBe(`${EN}\n\n${MARK}\n${Q}`);
@@ -410,6 +412,7 @@ describe('streaming', () => {
     const first = `${EN}\n- Evidence level: high`;
     callAI.mockImplementationOnce(streamed(first)).mockImplementationOnce(streamed('Evidence: moderate'));
     const ev = parseSse((await on({ stream: true })).text);
+    endsOnContent(ev);
     expect(ev.map((e) => e.event)).toEqual(['delta', 'replace', 'delta', 'done']);
     expect(ev[1].data).toEqual({ reason: 'evidence' });
     expect(ev[2].data.text).toBe(EN_S);
@@ -419,6 +422,7 @@ describe('streaming', () => {
   test('no usable line: delta, done — the screen is never cleared and the first reply stands', async () => {
     callAI.mockImplementationOnce(streamed(EN)).mockImplementationOnce(streamed('no marker here'));
     const ev = parseSse((await on({ stream: true })).text);
+    endsOnContent(ev);
     expect(ev.map((e) => e.event)).toEqual(['delta', 'done']);
     expect(ev.at(-1).data.body).toMatchObject({ content: EN, evidence_level: null, evidence_retry: false, superseded_draft: null });
   });
@@ -427,6 +431,7 @@ describe('streaming', () => {
     const first = `${MARK}\n${EN}`;
     callAI.mockImplementationOnce(streamed(first));
     const ev = parseSse((await on({ stream: true })).text);
+    endsOnContent(ev);
     expect(callAI).toHaveBeenCalledTimes(1);
     expect(ev.map((e) => e.event)).toEqual(['delta', 'replace', 'delta', 'done']);
     expect(ev[1].data).toEqual({ reason: 'evidence' });
@@ -441,6 +446,7 @@ describe('streaming', () => {
     const first = `${EN}\n${Q}\n${MARK}`;
     callAI.mockImplementationOnce(streamed(first));
     const ev = parseSse((await on({ stream: true, socratic: true })).text);
+    endsOnContent(ev);
     expect(callAI).toHaveBeenCalledTimes(1);
     expect(ev.map((e) => e.event)).toEqual(['delta', 'replace', 'delta', 'done']);
     expect(ev[1].data).toEqual({ reason: 'evidence' });
@@ -453,6 +459,7 @@ describe('streaming', () => {
     callAI.mockImplementationOnce(streamed(first))
       .mockRejectedValueOnce(new QueueFullError({ provider: 'local', lane: 'interactive', maxQueue: 4, retryAfterMs: 30000 }));
     const ev = parseSse((await on({ stream: true, language: 'th', message: TH_MSG })).text);
+    endsOnContent(ev);
     expect(ev.map((e) => e.event)).toEqual(['delta', 'replace', 'delta', 'done']);
     expect(ev[1].data).toEqual({ reason: 'language' });
     expect(ev[2].data.text).toBe(EN_S);
@@ -463,6 +470,7 @@ describe('streaming', () => {
     const reply = `${EN}\nEvidence: low molecular weight heparin remains preferred in cancer-associated VTE.\n\n${MARK}`;
     callAI.mockImplementationOnce(streamed(reply));
     const ev = parseSse((await on({ stream: true })).text);
+    endsOnContent(ev);
     expect(callAI).toHaveBeenCalledTimes(1);
     expect(ev.map((e) => e.event)).toEqual(['delta', 'done']);
     expect(ev.at(-1).data.body).toMatchObject({ content: reply, superseded_draft: null });
@@ -471,6 +479,7 @@ describe('streaming', () => {
   test('a well-placed streamed reply: delta, done — nothing replaced', async () => {
     callAI.mockImplementationOnce(streamed(EN_M));
     const ev = parseSse((await on({ stream: true })).text);
+    endsOnContent(ev);
     expect(ev.map((e) => e.event)).toEqual(['delta', 'done']);
     expect(ev.at(-1).data.body).toMatchObject({ content: EN_M, superseded_draft: null });
   });
@@ -478,6 +487,7 @@ describe('streaming', () => {
   test('a COMBINED failure still replaces the draft as before (citation + evidence)', async () => {
     callAI.mockImplementationOnce(streamed(EN_NO_CITE)).mockImplementationOnce(streamed(EN_M));
     const ev = parseSse((await on({ stream: true })).text);
+    endsOnContent(ev);
     expect(ev.map((e) => e.event)).toEqual(['delta', 'replace', 'delta', 'done']);
     expect(ev[1].data).toEqual({ reason: 'citation' });
     expect(ev.at(-1).data.body).toMatchObject({ content: EN_M, superseded_draft: EN_NO_CITE, superseded_reason: 'citation' });
