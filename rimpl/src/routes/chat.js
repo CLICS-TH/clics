@@ -684,6 +684,9 @@ router.post('/', async (req, res) => {
       model,
       // Which instructions produced this reply: the hash of the system prompt actually sent on the
       // returned call (mode prompt, rescue prompt if the rescue took over, plus artifact guidance).
+      // It hashes the system prompt only: the Thai reply directive appended to a Thai turn's user
+      // message is not in it, and is carried by the manifest entry
+      // `prompts.chat_turn.thai_reply_directive`.
       prompt_version: promptLabel('chat', systemPrompt),
       // Set only when the primary provider was down and CHAT_FAILOVER_PROVIDER answered instead
       // (services/ai.js; dormant — unset — by default). Null on every ordinary turn. The citation
