@@ -300,8 +300,10 @@ async function apiFetch(path, options = {}) {
   try {
     return withHttpStatus(await res.json(), res.status);
   } catch {
-    // The status still tells a refusal apart: a proxy's HTML 413 is "too large to send" (js/profile-edit.js).
-    return withHttpStatus({ error: 'bad_response', code: 'bad_response' }, res.status);
+    const bad = { error: 'bad_response', code: 'bad_response' };
+    // Only a 413 keeps its status here: a proxy's HTML 413 is "too large to send" (js/profile-edit.js). Any
+    // other non-JSON answer stays status-less, so serverCopy.mayRetry still offers Retry on it.
+    return res.status === 413 ? withHttpStatus(bad, 413) : bad;
   }
 }
 
@@ -385,10 +387,25 @@ async function publicFetch(path, options = {}) {
   return { ok: res.ok, status: res.status, body };
 }
 
+// The signed-in user's own photo (spec #564: GET /auth/me/avatar, 200 bytes or 404) as a Blob: an <img src>
+// cannot carry the bearer token. Resolves { status, blob }: 200 with the blob, 404 for no photo, any other status
+// (0 when no answer came) for a failure the caller may try again. A 401 is not acted on: a photo is never worth
+// a sign-out redirect, and the page's /auth/me meets an expired session anyway.
+async function fetchAvatar() {
+  const token = getToken();
+  try {
+    const res = await fetch(`${BASE}/auth/me/avatar`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: 'no-store', signal: timeoutSignal() });
+    return { status: res.status, blob: res.status === 200 ? await res.blob() : null };
+  } catch {
+    return { status: 0, blob: null };
+  }
+}
+
 window.api = {
   login: (email, password) => apiFetch('/auth/login', { method: 'POST', body: { email, password } }),
   logout: () => { clearChatTurnState(); return apiFetch('/auth/logout', { method: 'POST' }); },
   me: () => apiFetch('/auth/me'),
+  avatar: fetchAvatar,
   // Link a Google account to the signed-in (password/invited) user — posts the Google session token
   // with the user's existing CLICS bearer token. Returns { ok, linked_providers } or { error }.
   linkGoogle: (access_token) => apiFetch('/auth/link-google', { method: 'POST', body: { access_token } }),

@@ -330,7 +330,7 @@ html[data-mobile] .start-screen { min-height: 0; justify-content: flex-start; }
 .profile-field:focus { border-color: var(--coral); box-shadow: 0 0 0 3px var(--coral-ring); }
 .profile-meta { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 6px 2px 0; }
 .profile-hint { font-size: var(--fs-body-th); color: var(--muted); line-height: 1.5; }
-.profile-count { flex: none; font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1.9; }
+.profile-count { flex: none; font-size: var(--fs-body-th); font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1.5; }
 .profile-count.is-over { color: var(--error-text); }
 .profile-error { margin: 12px 0 0; font-size: var(--fs-body-th); line-height: 1.6; overflow-wrap: anywhere; }
 .profile-error[hidden] { display: none; }

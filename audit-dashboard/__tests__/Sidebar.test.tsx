@@ -16,7 +16,13 @@ jest.mock('@/components/ViewportProvider', () => ({
 import { AppShell } from '@/components/AppShell';
 import { NAV, type NavRole } from '@/lib/nav';
 import { resetSidebarCache } from '@/lib/client-store';
-import { initials, resetAvatarCache } from '@/lib/profile';
+import { initials, forgetAvatar } from '@/lib/profile';
+import { readFileSync } from 'fs';
+import { join } from 'path';
+
+const INITIALS_CASES: [string, string][] = JSON.parse(
+  readFileSync(join(__dirname, '../../scripts/conventions/fixtures/initials-cases.json'), 'utf8'),
+).cases;
 
 const signIn = (u: Record<string, unknown>) =>
   localStorage.setItem('clics_user', JSON.stringify({ id: 'u1', email: 'a@b.c', full_name_th: 'ผู้ใช้ ทดสอบ', full_name_en: 'User', ...u }));
@@ -24,7 +30,7 @@ const signIn = (u: Record<string, unknown>) =>
 beforeEach(() => {
   localStorage.clear();
   resetSidebarCache();
-  resetAvatarCache();
+  forgetAvatar();
   signIn({ role: 'admin' });
   mockPath = '/admin/ples';
   mockMobile = false;
@@ -265,7 +271,7 @@ describe('profile identity (#564)', () => {
     URL.revokeObjectURL = jest.fn();
   });
   afterEach(() => {
-    resetAvatarCache();                                     // while revokeObjectURL is still the stub
+    act(() => forgetAvatar());                          // while revokeObjectURL is still the stub
     global.fetch = realFetch;
     URL.createObjectURL = realCreate;
     URL.revokeObjectURL = realRevoke;
@@ -296,12 +302,12 @@ describe('profile identity (#564)', () => {
     expect(btn()).toHaveTextContent('ผู้ดูแล');
   });
 
-  it('initials: first and last word, one letter for a single word or a Thai name, skipping leading vowels', () => {
-    expect(initials('Somchai Jaidee')).toBe('SJ');
-    expect(initials('anna maria lopez')).toBe('AL');
-    expect(initials('Napat')).toBe('N');
-    expect(initials('เจเจ')).toBe('จ');
-    expect(initials('ไพโรจน์ ใจดี')).toBe('พ');
+  // The cases the Portal's twin (physician-ui/public/js/shell.js) is checked on too (portal-shell/initials).
+  it.each(INITIALS_CASES)('initials of %j are %j: first and last word, one letter for a single word or a Thai name', (name, want) => {
+    expect(initials(name)).toBe(want);
+  });
+
+  it('initials of a blank name are empty', () => {
     expect(initials('  ')).toBe('');
   });
 
@@ -341,6 +347,22 @@ describe('profile identity (#564)', () => {
     await waitFor(() => expect(avatar()).toHaveAttribute('src', 'blob:avatar-2'));
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:avatar-1');
+  });
+
+  it('Sign out revokes the held photo\'s blob URL', async () => {
+    fetchMock.mockResolvedValue({ status: 200, blob: async () => new Blob(['x']) });
+    signIn({ role: 'physician', can_audit: true, avatar_updated_at: 't1' });
+    shell();
+    await waitFor(() => expect(avatar()).toHaveAttribute('src', 'blob:avatar-1'));
+    const realLocation = window.location;
+    Object.defineProperty(window, 'location', { configurable: true, value: { href: '', replace: jest.fn() } });
+    try {
+      openProfile();
+      fireEvent.click(screen.getByRole('button', { name: /ออกจากระบบ/ }));
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:avatar-1');
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: realLocation });
+    }
   });
 
   it('a 404 keeps the initials', async () => {

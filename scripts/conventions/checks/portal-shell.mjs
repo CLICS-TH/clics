@@ -3,12 +3,15 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { json, PORTAL_PAGES, PUBLIC } from '../lib/portal.mjs';
-import { assertControlFloors, assertTextFloor, assertTouchTarget } from '../lib/floors.mjs';
+import { assertControlFloors, assertTextFloor, assertTouchTarget, FLOORS } from '../lib/floors.mjs';
 import { jpegFacts } from '../fixtures/jpeg.mjs';
 import { makeExifPhoto } from '../fixtures/make-exif-photo.mjs';
 
 // The stacked-label detector portal-language uses too (its unit controls: scripts/conventions/portal-language.test.mjs).
 const { stackedInText } = await import(pathToFileURL(join(PUBLIC, '..', '..', 'scripts', 'conventions', 'portal-language-detect.mjs')).href);
+
+// The initials rule's cases, shared with the dashboard's jest test of its twin (audit-dashboard/lib/profile.ts).
+const INITIALS_CASES = JSON.parse(readFileSync(new URL('../fixtures/initials-cases.json', import.meta.url), 'utf8')).cases;
 
 // The ids of the protected lines (physician-ui/protected-text.json): a data-protected mark counts only with one.
 const PROTECTED_IDS = JSON.parse(readFileSync(join(PUBLIC, '..', 'protected-text.json'), 'utf8')).texts.flatMap((t) => t.lines.map((l) => l.id));
@@ -1093,6 +1096,16 @@ export default {
         await theme(page, t);
         const c = await page.evaluate(() => [getComputedStyle(document.querySelector('#shellProfileBtn .shell-ring-fill')).stroke, getComputedStyle(document.getElementById('shellSidebar')).backgroundColor]);
         if (ratio(c[0], c[1]) < 3) fail(`at ${pct}% the ring is ${ratio(c[0], c[1]).toFixed(2)}:1 on the sidebar in the ${t} theme, floor 3:1`);
+        // And on the button's own hover background (the sidebar's where the hover paints nothing).
+        await page.hover('#shellProfileBtn');
+        await settle(350);
+        const h = await page.evaluate(() => {
+          const bg = getComputedStyle(document.getElementById('shellProfileBtn')).backgroundColor;
+          const clear = /^rgba\(.*,\s*0\)$/.test(bg) || bg === 'transparent';
+          return [getComputedStyle(document.querySelector('#shellProfileBtn .shell-ring-fill')).stroke, clear ? getComputedStyle(document.getElementById('shellSidebar')).backgroundColor : bg];
+        });
+        if (ratio(h[0], h[1]) < 3) fail(`at ${pct}% the ring is ${ratio(h[0], h[1]).toFixed(2)}:1 on the hovered profile button (${h[1]}) in the ${t} theme, floor 3:1`);
+        await page.mouse.move(0, 0);
       }
       await theme(page, 'light');
       await openConsole(page);
@@ -1106,23 +1119,31 @@ export default {
     await chat.locator('#shellProfileBtn .shell-ring[data-level="ok"][data-pct="10"]').waitFor();
     await chat.locator('#sendBtn:not([disabled])').waitFor();
     await chat.evaluate(() => { window.__sameChat = true; });
+    await settle(500);
+    const meBeforeTurn = calls(st, 'GET', '/auth/me').length;
     st.me.usage_cost_usd = 0.85;
     await chat.fill('#input', 'ผู้ป่วยมีไข้สามวัน');
     await chat.click('#sendBtn');
     await chat.locator('#shellProfileBtn .shell-ring[data-level="warn"][data-pct="85"]').waitFor({ timeout: 8000 }).catch(() => fail('after a chat turn the ring did not move to 85% (amber)'));
     if (!(await chat.evaluate(() => window.__sameChat))) fail('the ring moved by a reload');
+    await settle(1000);
+    const turnMe = calls(st, 'GET', '/auth/me').length - meBeforeTurn;
+    if (turnMe > 1) fail(`one chat turn asked /auth/me ${turnMe} times, expected at most once`);
     const posted = calls(st, 'POST', '/ples/p-open/message');
     if (posted.length !== 1) fail(`the chat turn was posted ${posted.length} time(s)`);
     // (Its `language` is the message's own script, js/ple-chat.js, not the interface language.)
     if (/หมอโจ้ทดสอบ/.test(JSON.stringify(posted[0].body)) || /"display_name"|"ui_lang"|"interface_language"/.test(JSON.stringify(posted[0].body))) fail(`the chat turn carries the display name: ${JSON.stringify(posted[0].body)}`);
-    // Idle: no polling.
-    const idle = await openProfileShell(portal, '/dashboard');
-    await settle(1500);
-    const before = calls(st, 'GET', '/auth/me').length;
-    await settle(5000);
-    const after = calls(st, 'GET', '/auth/me').length;
-    if (after !== before) fail(`an idle start screen asked /auth/me ${after - before} more time(s) in 5 s`);
-    await idle.context().close();
+    await chat.context().close();
+    // Idle: no polling, on the start screen and on an open PLE's chat page.
+    for (const [path, what] of [['/dashboard', 'start screen'], ['/ple-chat?id=p-open', 'chat page']]) {
+      const idle = await openProfileShell(portal, path);
+      await settle(1500);
+      const before = calls(st, 'GET', '/auth/me').length;
+      await settle(5000);
+      const after = calls(st, 'GET', '/auth/me').length;
+      if (after !== before) fail(`an idle ${what} asked /auth/me ${after - before} more time(s) in 5 s`);
+      await idle.context().close();
+    }
     // 320px: the button with its ring, against both floors.
     profileApi(portal, { me: { usage_limit_effective_usd: 1, usage_cost_usd: 0.8 } });
     const phone = await openProfileShell(portal, '/identity', { phone: true });
@@ -1250,7 +1271,9 @@ export default {
     if (w < 320 - 0.5) fail(`at 320px the Edit profile dialog is ${w}px wide, expected the full width`);
     await assertControlFloors(visible(phone, '.profile-card :is(button, input:not([type="file"]))'));
     await assertTextFloor(phone.locator('.profile-card :is(h2, .profile-label, .profile-hint)'));
-    await assertTextFloor(phone.locator('#profileCount'), { micro: true });
+    // The counter is digits, which the text floor measures at 12px; it sits at the body size, as the hint beside it.
+    const sizes = await phone.evaluate(() => ['profileCount', 'profileHint'].map((id) => parseFloat(getComputedStyle(document.getElementById(id)).fontSize)));
+    if (sizes[0] < FLOORS.thaiBody || sizes[0] !== sizes[1]) fail(`the counter is ${sizes[0]}px beside a ${sizes[1]}px hint, expected the body size (>= ${FLOORS.thaiBody}px) of the hint`);
     await assertOneLanguage(phone.locator('.profile-card'), 'the Edit profile dialog');
     await phone.keyboard.press('Escape');
     if (await focusId(phone) !== 'shellProfileBtn') fail(`at 320px Escape left focus on ${await focusId(phone)}`);
@@ -1302,6 +1325,13 @@ export default {
       if (calls(st, 'PUT', '/auth/me/avatar').length !== puts) fail(`${file.name} was uploaded`);
       await page.keyboard.press('Escape');
     }
+    // Judged by content, not the declared type: a real JPEG whose MIME type is empty is taken into the preview.
+    await openEdit(page);
+    await page.setInputFiles('#profileFile', { ...(await photoFile(portal)), name: 'photo', mimeType: '' });
+    await page.locator('#profilePhoto img').waitFor({ timeout: 5000 }).catch(() => fail('a real JPEG with an empty MIME type was not taken into the preview'));
+    if (await page.locator('#profileError:not([hidden])').count()) fail(`a real JPEG with an empty MIME type reads "${await errorLine(page)}"`);
+    await page.keyboard.press('Escape');
+    await page.locator('.profile-card').waitFor({ state: 'detached' });
     // The line at 320px and in both themes.
     refusal = { path: '/auth/me/profile', method: 'PATCH', status: 400, body: { error: 'Refused', code: 'display_name_invalid' } };
     const phone = await openProfileShell(portal, '/identity', { phone: true });
@@ -1343,7 +1373,9 @@ export default {
   // avatar_updated_at changes. With no photo, initials show in a token colour whose letters pass 4.5:1.
   'portal-shell/avatar-fetch': async ({ portal }) => {
     const photo = (await photoFile(portal)).buffer;
-    const st = profileApi(portal, { me: { avatar_updated_at: '2026-12-01T00:00:00.000Z' }, photo });
+    let failGet = false;   // the photo's GET answers 500 while set
+    const st = profileApi(portal, { me: { avatar_updated_at: '2026-12-01T00:00:00.000Z' }, photo,
+      refuse: (req, path) => (failGet && req.method === 'GET' && path === '/auth/me/avatar' ? { status: 500, body: { error: 'Internal error' } } : null) });
     const page = await openProfileShell(portal, '/identity');
     await page.locator('#shellProfileAvatar img').waitFor({ timeout: 5000 }).catch(() => fail('a stored photo does not show in the profile button'));
     const img = await page.locator('#shellProfileAvatar img').evaluate((i) => ({ src: i.src, w: i.naturalWidth }));
@@ -1367,6 +1399,22 @@ export default {
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('clics:profile', { detail: { avatar_updated_at: '2026-12-02T00:00:00.000Z' } })));
     await page.waitForFunction((old) => { const i = document.querySelector('#shellProfileAvatar img'); return i && i.src !== old; }, img.src, { timeout: 5000 }).catch(() => fail('a new avatar_updated_at did not show a new photo'));
     if (gets().length !== 2) fail(`a new avatar_updated_at fetched the photo ${gets().length - 1} time(s), expected once`);
+    // A failed fetch (500) keeps the photo shown and asks nothing more on its own; the next /auth/me-driven render
+    // (a chat turn's clics:usage) asks again and shows the new photo.
+    const shownSrc = () => page.evaluate(() => { const i = document.querySelector('#shellProfileAvatar img'); return i ? i.src : null; });
+    const before = await shownSrc();
+    failGet = true;
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('clics:profile', { detail: { avatar_updated_at: '2026-12-02T12:00:00.000Z' } })));
+    await settle(600);
+    if (gets().length !== 3) fail(`a new avatar_updated_at whose fetch fails was fetched ${gets().length - 2} time(s), expected once`);
+    if (await shownSrc() !== before) fail(`a failed photo fetch replaced the photo shown with ${JSON.stringify(await shownSrc())}`);
+    await settle(1500);
+    if (gets().length !== 3) fail(`a failed photo fetch was tried again ${gets().length - 3} time(s) with no new render`);
+    failGet = false;
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('clics:usage', { detail: { usage_cost_usd: 0.31 } })));
+    await page.waitForFunction((old) => { const i = document.querySelector('#shellProfileAvatar img'); return i && i.src !== old; }, before, { timeout: 5000 })
+      .catch(() => fail('after a failed photo fetch, the next /auth/me-driven render did not fetch and show the photo'));
+    if (gets().length !== 4) fail(`the retry after a failed photo fetch fetched ${gets().length - 3} time(s), expected once`);
     // No photo: initials, the stored name's, in the token colour, never fetched.
     const initialsOf = { th: 'พ', en: 'TP' };
     for (const [me, how] of [[{ avatar_updated_at: null }, 'with no photo'], [{ avatar_updated_at: '2026-12-03T00:00:00.000Z' }, 'with a photo the server no longer has (404)']]) {
@@ -1385,5 +1433,14 @@ export default {
         await p.context().close();
       }
     }
+    // The initials rule, on the cases its twin in the dashboard (audit-dashboard/lib/profile.ts) is tested on.
+    profileApi(portal, { me: { avatar_updated_at: null } });
+    const named = await openProfileShell(portal, '/identity');
+    for (const [name, want] of INITIALS_CASES) {
+      await named.evaluate((n) => window.dispatchEvent(new CustomEvent('clics:profile', { detail: { display_name: n } })), name);
+      const got = (await named.locator('#shellProfileAvatar').textContent()).trim();
+      if (got !== want) fail(`the shown name ${JSON.stringify(name)} shows the initials ${JSON.stringify(got)}, expected ${JSON.stringify(want)} (scripts/conventions/fixtures/initials-cases.json)`);
+    }
+    await named.context().close();
   },
 };

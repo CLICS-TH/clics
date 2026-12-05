@@ -201,45 +201,46 @@
     if (chosen) return chosen;
     return (l || lang.get()) === 'en' ? (u.full_name_en || u.full_name_th || '') : (u.full_name_th || u.full_name_en || '');
   }
-  // The letter of a word an avatar shows: its first letter or digit, past a Thai leading vowel (เ แ โ ใ ไ).
+  // Initials, one rule in two places: this and audit-dashboard/lib/profile.ts `initials` are twins, checked on
+  // the same cases (scripts/conventions/fixtures/initials-cases.json). A word's letter is its first letter
+  // (\p{L}) that is neither a Thai prepositive vowel (U+0E40-U+0E44, written before the consonant it follows in
+  // speech) nor a combining mark; digits do not count. The first and last word's letters, upper-cased; one letter
+  // for a single word or a Thai name (Thai script as audit-dashboard/lib/i18n/thai.ts THAI_RANGE counts it).
   function firstLetter(word) {
     var chars = Array.from(word || '');
     for (var i = 0; i < chars.length; i++) {
-      var c = chars[i];
-      if (/[\u0E01-\u0E2E]/.test(c)) return c;
-      if (/[\u0E2F-\u0E5B]/.test(c)) continue;
-      if (/[\p{L}\p{N}]/u.test(c)) return c.toUpperCase();
+      if (/\p{L}/u.test(chars[i]) && !/[\u0E40-\u0E44\p{M}]/u.test(chars[i])) return chars[i];
     }
     return '';
   }
-  // Initials of the shown name: the first and last word's letters; one letter for a one-word or Thai name.
   function initials(name) {
     var words = String(name || '').trim().split(/\s+/).filter(Boolean);
     if (!words.length) return '';
-    if (words.length === 1 || /[\u0E00-\u0E7F]/.test(name)) return firstLetter(words[0]);
-    return firstLetter(words[0]) + firstLetter(words[words.length - 1]);
+    var first = firstLetter(words[0]);
+    if (words.length === 1 || /[\u0E01-\u0E3A\u0E40-\u0E4E]/.test(name)) return first.toUpperCase();
+    return (first + firstLetter(words[words.length - 1])).toUpperCase();
   }
 
-  // The photo: GET /auth/me/avatar with the bearer token (an <img src> cannot carry it), kept as a blob URL and
-  // fetched again only when the account's avatar_updated_at changes. No photo (404, or none on the account):
-  // initials.
-  var API_BASE = window.CLICS_API_URL || 'http://localhost:3001';
-  var avatar = { updatedAt: null, url: null };
+  // The photo: GET /auth/me/avatar (window.api.avatar, js/api.js), kept as a blob URL and fetched again only when
+  // the account's avatar_updated_at changes. No photo (404, or none on the account): initials. A failed fetch
+  // keeps the photo shown and leaves avatar.updatedAt as it was, so the next /auth/me-driven render asks again.
+  var avatar = { updatedAt: null, url: null, pending: null };
   function dropAvatar() { if (avatar.url) URL.revokeObjectURL(avatar.url); avatar.url = null; }
   function syncAvatar() {
     var want = user.avatar_updated_at || null;
-    if (want === avatar.updatedAt) return;
-    avatar.updatedAt = want;
-    if (!want) { dropAvatar(); renderFrame(); return; }
-    fetch(API_BASE + '/auth/me/avatar', { headers: { Authorization: 'Bearer ' + stored('clics_token') }, cache: 'no-store' })
-      .then(function (r) { return r.ok ? r.blob() : null; })
-      .catch(function () { return null; })
-      .then(function (blob) {
-        if (avatar.updatedAt !== want) return;   // a newer photo was asked for meanwhile
-        dropAvatar();
-        if (blob && blob.size) avatar.url = URL.createObjectURL(blob);
-        renderFrame();
-      });
+    if (want === avatar.updatedAt) { avatar.pending = null; return; }
+    if (!want) { avatar.pending = null; avatar.updatedAt = null; dropAvatar(); renderFrame(); return; }
+    if (avatar.pending === want) return;
+    avatar.pending = want;
+    window.api.avatar().then(function (got) {
+      if (avatar.pending !== want) return;   // a newer photo, or none, was asked for meanwhile
+      avatar.pending = null;
+      if (got.status === 200 && got.blob && got.blob.size) { dropAvatar(); avatar.url = URL.createObjectURL(got.blob); }
+      else if (got.status === 404) dropAvatar();
+      else return;                           // no answer, or a failure: keep what shows, try at the next render
+      avatar.updatedAt = want;
+      renderFrame();
+    });
   }
   function avatarInto(host) {
     var name = shownName();
@@ -997,6 +998,7 @@
     user = Object.assign({}, user, e.detail);
     store('clics_user', JSON.stringify(user));
     renderFrame();
+    syncAvatar();   // a photo whose fetch failed earlier is asked for again; otherwise nothing is fetched
   });
   // A saved profile (js/profile-edit.js): the button, the rail and the console show it without a reload.
   window.addEventListener('clics:profile', function (e) {

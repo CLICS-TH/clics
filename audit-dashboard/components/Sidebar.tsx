@@ -19,7 +19,7 @@ import { ClicsLogo } from './ClicsLogo';
 import { RoleBadge } from './RoleBadge';
 import { LanguageToggle, ThemeToggle, ViewportToggle, MENU_ROW } from './Toggles';
 import { contentProps } from '@/lib/i18n/content';
-import { initials, shownName, useAvatarUrl } from '@/lib/profile';
+import { forgetAvatar, initials, shownName, useAvatarUrl } from '@/lib/profile';
 import { withBasePath } from '@/lib/base-path';
 
 // Square icon controls: 44px at every width, so the touch floor holds wherever the sidebar is shown.
@@ -30,6 +30,7 @@ const ICON_BTN = 'inline-flex size-11 shrink-0 items-center justify-center round
 function signOut() {
   const token = getToken();
   clearSession();
+  forgetAvatar();   // the photo held for this page is the signed-out account's
   revokeSession(token);
   window.location.href = PORTAL.logout;
 }

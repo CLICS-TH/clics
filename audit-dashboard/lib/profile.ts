@@ -14,10 +14,12 @@ export function shownName(user: Pick<ClicsUser, 'display_name' | 'full_name_th' 
   return user.display_name?.trim() || pickStored(lang, user.full_name_th, user.full_name_en);
 }
 
-// Thai prepositive vowels (U+0E40-U+0E44) are written before the consonant they follow in speech, so an initial
-// skips them; combining marks (Thai vowel signs and tone marks among them) never stand alone.
+// Initials, one rule in two places: this and physician-ui/public/js/shell.js `initials` are twins, checked on the
+// same cases (scripts/conventions/fixtures/initials-cases.json). A word's letter is its first letter (\p{L}) that
+// is neither a Thai prepositive vowel (U+0E40-U+0E44, written before the consonant it follows in speech) nor a
+// combining mark; digits do not count.
 const SKIP = /[\u0E40-\u0E44\p{M}]/u;
-const LETTER = /[\p{L}\p{N}]/u;
+const LETTER = /\p{L}/u;
 
 const firstLetter = (word: string) => Array.from(word).find((c) => LETTER.test(c) && !SKIP.test(c)) ?? '';
 
@@ -71,7 +73,8 @@ export function useAvatarUrl(updatedAt: string | null | undefined): string | nul
   return url;
 }
 
-/** Tests only: forget the held photo so each case starts with none. */
-export function resetAvatarCache() {
+/** Forget the held photo and revoke its URL: on sign-out (components/Sidebar.tsx), and between tests. */
+export function forgetAvatar() {
   drop();
+  emit();
 }

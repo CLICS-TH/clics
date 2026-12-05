@@ -1,0 +1,15 @@
+{
+  "_about": "The initials rule's cases, shared by its twin implementations: audit-dashboard/lib/profile.ts (audit-dashboard/__tests__/Sidebar.test.tsx) and physician-ui/public/js/shell.js (scripts/conventions/checks/portal-shell.mjs, portal-shell/initials). Each pair is [shown name, initials].",
+  "cases": [
+    ["Somchai Jaidee", "SJ"],
+    ["anna maria lopez", "AL"],
+    ["Napat", "N"],
+    ["élodie dupont", "ÉD"],
+    ["óscar ruiz", "OR"],
+    ["2nd Opinion Clinic", "NC"],
+    ["เจเจ", "จ"],
+    ["ไพโรจน์ ใจดี", "พ"],
+    ["แพทย์หญิง สมศรี", "พ"],
+    ["ฤทธิ์ Smith", "ฤ"]
+  ]
+}

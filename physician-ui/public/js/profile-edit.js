@@ -19,7 +19,6 @@
   var MAX_NAME = 60;                         // code points, as the server counts them
   var MAX_FILE = 10 * 1024 * 1024;           // the photo as chosen
   var SIDE = 256;                            // the photo as stored: a 256x256 JPEG
-  var TYPES = /^image\/(jpeg|png|webp)$/;
 
   var bi = window.portalCopy.bi;
   var lang = window.clicsLang;
@@ -46,12 +45,23 @@
   // Code points, as the server counts them: a Thai vowel or tone mark counts as one.
   function length(s) { return Array.from(s).length; }
 
+  // Whether the file's first bytes are a JPEG (FF D8 FF), a PNG (89 50 4E 47) or a WebP (RIFF....WEBP). Read from
+  // the content, not the declared type: a valid photo can arrive with an empty or wrong MIME type.
+  async function isPhoto(file) {
+    var b;
+    try { b = new Uint8Array(await file.slice(0, 12).arrayBuffer()); } catch (e) { return false; }
+    var at = function (i, bytes) { return bytes.every(function (x, k) { return b[i + k] === x; }); };
+    return at(0, [0xFF, 0xD8, 0xFF]) || at(0, [0x89, 0x50, 0x4E, 0x47]) ||
+      (at(0, [0x52, 0x49, 0x46, 0x46]) && at(8, [0x57, 0x45, 0x42, 0x50]));
+  }
+
   // The photo as stored: centre-cropped to a square, drawn on a 256x256 canvas and re-encoded as JPEG, which
-  // leaves the file's EXIF (camera, GPS) behind. Refused before anything is sent: a type other than JPEG, PNG or
-  // WebP, a file over 10 MB, a file that does not decode. Resolves a Blob; rejects with { copy }.
+  // leaves the file's EXIF (camera, GPS) behind. Refused before anything is sent: a file over 10 MB, content
+  // that is not JPEG, PNG or WebP, a file that does not decode. Resolves a Blob; rejects with { copy }.
   async function squareJpeg(file) {
-    if (!file || !TYPES.test(file.type)) throw { copy: REFUSALS.avatar_type };
+    if (!file) throw { copy: REFUSALS.avatar_type };
     if (file.size > MAX_FILE) throw { copy: FILE_TOO_BIG };
+    if (!(await isPhoto(file))) throw { copy: REFUSALS.avatar_type };
     var img;
     try { img = await createImageBitmap(file); } catch (e) { throw { copy: UNREADABLE }; }
     var side = Math.min(img.width, img.height);
