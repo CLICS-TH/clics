@@ -190,8 +190,8 @@ records under `expected.code.prompts.chat_turn`. The directive's introduction (2
 chat gate run made before it, and a report with no `provenance.thai_reply_directive` predates it.
 The same holds for the **citation directive**, the per-mode line `chat.js` adds at the end of every
 non-rescue turn, before the Thai line, asking for an inline `(Source, Year)` and, in examiner mode, the
-closing ❓ line (`CITATION_DIRECTIVE` in `rimpl/src/lib/prompts.js`). A change to either line voids
-every gate: compare `provenance.citation_directive.natural` and `.examiner` (`chat-turn-prompt-<sha>`),
+closing ❓ line (`CITATION_DIRECTIVE` in `rimpl/src/lib/prompts.js`). A change to the natural or the
+examiner line voids every gate: compare `provenance.citation_directive.natural` and `.examiner` (`chat-turn-prompt-<sha>`),
 which the manifest records under `expected.code.prompts.chat_turn.citation_directive`. Its introduction
 (2026-12, #572) voids every chat gate run made before it, and a report with no
 `provenance.citation_directive` predates it.

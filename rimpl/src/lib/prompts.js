@@ -450,8 +450,8 @@ const THAI_REPLY_DIRECTIVE = 'ตอบเป็นภาษาไทย ศั�
 
 // The citation line that closes a /chat turn's last user message, by mode (routes/chat.js buildMessages). It asks up
 // front for what the citation post-check retries for: an inline (Source, Year), and in examiner mode the closing ❓
-// line. On prod 2026-12-05, 1 of 4 turns after #570 still retried for a missing citation, and a retried streamed turn
-// is shown twice. Sent to the model only, never stored or returned, and not part of any system prompt, so no chat
+// line. On prod 2026-12-05 a turn after #570 still retried for a missing citation (one observed case, not a rate),
+// and a retried streamed turn is shown twice. Sent to the model only, never stored or returned, and not part of any system prompt, so no chat
 // prompt_version label moves. The citation post-check and its retry stay as the backstop. Not a rescue turn: a rescue
 // reply withholds the answer and cites nothing. Not a booth turn. On a Thai turn it comes BEFORE
 // THAI_REPLY_DIRECTIVE, so the Thai ask stays the last thing the model reads.
