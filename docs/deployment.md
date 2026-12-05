@@ -155,6 +155,18 @@ select to_regclass('public.profile_photos') where to_regclass('public.profile_ph
 
 `migration-profile-console.sql` has no safe degrade: apply it before the #565 backend (see "Profile console" below).
 
+```sql
+-- message-ratings (#547; code first is safe). One row once applied: the table name, RLS true, 0 policies, and
+-- 'none' for the PostgREST client roles.
+select to_regclass('public.message_ratings')::text as tbl,
+  (select relrowsecurity from pg_class where oid = to_regclass('public.message_ratings')) as rls,
+  (select count(*) from pg_policies where schemaname = 'public' and tablename = 'message_ratings') as policies,
+  (select coalesce(string_agg(grantee || ':' || privilege_type, ','), 'none') from information_schema.role_table_grants
+     where table_schema = 'public' and table_name = 'message_ratings'
+       and grantee in ('anon', 'authenticated', 'PUBLIC')) as client_grants
+where to_regclass('public.message_ratings') is not null;
+```
+
 **`migration-audit-log-chain.sql` (hash-chained, append-only `audit_log`) goes the OTHER way: deploy
 the backend first, then apply it.** The code reports `not_installed` until the functions exist. After
 applying, check `select has_function_privilege('service_role','public.audit_log_genesis()','execute')`
