@@ -7,6 +7,8 @@
 //     its `status accepted` (the admission event, sent from callAI's onStart) is pinned through the real
 //     provider runtime in chat-admission-event.test.js — this double never calls onStart;
 //   * a draft that was streamed and then replaced is reported back (superseded_draft) for the record;
+//   * the corrective retry streams too (#562), and every successful streamed turn ends with the screen
+//     (every delta since the last replace) equal to the done body's content;
 //   * a failure before any text keeps its plain status (503 + Retry-After), after text it becomes `done`;
 //   * a non-streamed request's body is unchanged (no superseded_* keys).
 //
@@ -22,6 +24,7 @@ const app = require('../src/index');
 const { callAI } = require('../src/services/ai');
 const { MAX_RESCUE_ROUNDS } = require('../src/services/rescue');
 const { QueueFullError } = require('../src/services/providers/runtime');
+const { parseSse, screenOf } = require('./helpers/sse-events');
 
 const GOOD = 'Start amoxicillin 1 g three times daily for 5 days (BTS, 2019).';
 const NO_CITE = 'Start amoxicillin 1 g three times daily for 5 days.';
@@ -31,14 +34,6 @@ const streamed = (pieces, i = 10, o = 10) => async ({ onDelta }) => {
   for (const p of pieces) onDelta?.(p);
   return { text: pieces.join(''), tokenCount: i + o, inputTokens: i, outputTokens: o, provider: 'local', model: 'm' };
 };
-
-function parseSse(text) {
-  return text.split('\n\n').filter(Boolean).map((block) => {
-    const ev = /^event: (.+)$/m.exec(block)?.[1];
-    const data = /^data: (.+)$/m.exec(block)?.[1];
-    return { event: ev, data: data ? JSON.parse(data) : null };
-  });
-}
 
 const turn = (body = {}) => request(app).post('/chat')
   .send({ ple_id: 'x', history: [], message: 'First-line for CAP?', language: 'en', stream: true, ...body });
@@ -63,36 +58,41 @@ describe('streamed chat (chat.js + lib/sse.js)', () => {
     expect(done.data.body).toMatchObject({ content: GOOD, provider: 'local', model: 'm', superseded_draft: null, superseded_reason: null });
     expect(done.data.body.refs).toEqual(expect.any(Array));
     expect(typeof callAI.mock.calls[0][0].onDelta).toBe('function');
+    expect(screenOf(events)).toBe(done.data.body.content);
   });
 
-  test('a streamed draft replaced by the citation retry: replace, the retry sent whole, draft reported', async () => {
-    callAI.mockImplementationOnce(streamed([NO_CITE], 100, 40)).mockImplementationOnce(streamed([GOOD], 160, 30));
+  test('a streamed draft replaced by the citation retry: replace, the retry streamed in pieces, draft reported', async () => {
+    const pieces = ['Start amoxicillin ', '1 g three times daily ', 'for 5 days (BTS, 2019).'];
+    callAI.mockImplementationOnce(streamed([NO_CITE], 100, 40)).mockImplementationOnce(streamed(pieces, 160, 30));
     const res = await turn();
     const events = parseSse(res.text);
-    expect(events.map((e) => e.event)).toEqual(['delta', 'replace', 'delta', 'done']);
+    expect(events.map((e) => e.event)).toEqual(['delta', 'replace', 'delta', 'delta', 'delta', 'done']);
     expect(events[1].data).toEqual({ reason: 'citation' });
-    expect(events[2].data.text).toBe(GOOD);
+    expect(events.slice(2, 5).map((e) => e.data.text)).toEqual(pieces);
     const body = events.at(-1).data.body;
     expect(body.content).toBe(GOOD);
     expect(body.superseded_draft).toBe(NO_CITE);
     expect(body.superseded_reason).toBe('citation');
     expect(body.token_count).toBe(140 + 190);   // both calls still billed
-    // The retry is NOT streamed (a retry failing half-way would leave unrecorded words on screen).
-    expect(callAI.mock.calls[1][0].onDelta).toBeUndefined();
+    // The retry streams through the same onDelta path as the first call (#562).
+    expect(typeof callAI.mock.calls[1][0].onDelta).toBe('function');
+    expect(screenOf(events)).toBe(body.content);
   });
 
-  test('a failed language-only retry keeps the first reply and reports no superseded draft', async () => {
+  test('a failed language-only retry keeps the first reply, re-sent on screen, and reports no superseded draft', async () => {
     const english = 'Amoxicillin is first line for mild CAP (BTS, 2019).';
     callAI.mockImplementationOnce(streamed([english]))
       .mockRejectedValueOnce(new QueueFullError({ provider: 'local', lane: 'interactive', maxQueue: 4, retryAfterMs: 30000 }));
     const res = await turn({ language: 'th', message: 'ยาตัวแรกสำหรับปอดอักเสบชุมชนคืออะไรครับ' });
     const events = parseSse(res.text);
-    expect(events.map((e) => e.event)).toEqual(['delta', 'replace', 'done']);
+    expect(events.map((e) => e.event)).toEqual(['delta', 'replace', 'delta', 'done']);
     expect(events[1].data.reason).toBe('language');
+    expect(events[2].data.text).toBe(english);
     const done = events.at(-1).data;
     expect(done.status).toBe(200);
     expect(done.body.content).toBe(english);
     expect(done.body.superseded_draft).toBeNull();
+    expect(screenOf(events)).toBe(english);
   });
 
   test('a RESCUE turn is never streamed: plain JSON, no onDelta, even when stream is asked for', async () => {

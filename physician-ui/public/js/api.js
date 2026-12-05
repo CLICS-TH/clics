@@ -354,6 +354,9 @@ async function readEventStream(res, onEvent) {
 // Public / unauthenticated calls (sign-up requests, OAuth, guest). These must NOT
 // trigger the 401-redirect side effect, and they surface status so callers can show
 // "pending" / "already requested" messages.
+// With options.onEvent, a streamed answer (server-sent events, the guest turn) is read as apiFetch reads one:
+// the pieces go to onEvent and the envelope carries the final `done` event, its status as `status`. A stream
+// that breaks off before `done` is status 0 with { code: 'network_error' }, as a request that never got an answer.
 async function publicFetch(path, options = {}) {
   let res;
   try {
@@ -370,6 +373,11 @@ async function publicFetch(path, options = {}) {
     // Network rejection — synthetic envelope (status 0) so callers' { ok, status, body }
     // branches fall through to their error display and re-enable their buttons.
     return { ok: false, status: 0, body: { error: 'network_error', code: 'network_error' } };
+  }
+  if (options.onEvent && /text\/event-stream/i.test(res.headers.get('content-type') || '')) {
+    const body = await readEventStream(res, options.onEvent);
+    const status = body && Number.isFinite(body.httpStatus) ? body.httpStatus : 0;
+    return { ok: status >= 200 && status < 300, status, body };
   }
   let body = null;
   try { body = await res.json(); } catch { /* empty body */ }
@@ -461,5 +469,7 @@ window.api = {
 
   // Guest mode (ephemeral; token is NOT stored in localStorage).
   guestStart: () => publicFetch('/guest/start', { method: 'POST' }),
-  guestMessage: (token, body) => publicFetch('/guest/message', { method: 'POST', token, body }),
+  // With onEvent the turn asks to be streamed (backend routes/guest.js streams while `chat_streaming` is on, and
+  // otherwise answers in plain JSON); the envelope is { ok, status, body } either way.
+  guestMessage: (token, body, onEvent) => publicFetch('/guest/message', { method: 'POST', token, body: onEvent ? { ...body, stream: true } : body, onEvent }),
 };

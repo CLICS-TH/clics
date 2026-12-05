@@ -12,7 +12,11 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { whileOpen } from './route.mjs';
 
-export const PUBLIC = fileURLToPath(new URL('../../../physician-ui/public', import.meta.url));
+// CONVENTIONS_PUBLIC serves another copy of physician-ui/public (an absolute path), such as master's exported with
+// `git archive <ref> physician-ui scripts/conventions | tar -x -C <dir>`, to show a new check failing there.
+export const PUBLIC = process.env.CONVENTIONS_PUBLIC
+  ? normalize(process.env.CONVENTIONS_PUBLIC).replace(/[\\/]+$/, '')
+  : fileURLToPath(new URL('../../../physician-ui/public', import.meta.url));
 const NODE_MODULES = fileURLToPath(new URL('../../../node_modules/', import.meta.url));
 // The chat page loads its markdown libraries from a CDN. The same files, pinned in the root package.json to the
 // versions the CDN serves, are answered locally, so a reply renders as markdown exactly as in production.

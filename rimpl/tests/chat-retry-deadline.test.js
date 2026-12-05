@@ -24,6 +24,7 @@ const app = require('../src/index');
 const { callAI } = require('../src/services/ai');
 const { CHAT_OPTIONAL_RETRY_CUTOFF_MS } = require('../src/lib/turn-limits');
 const { MAX_RESCUE_ROUNDS } = require('../src/services/rescue');
+const { parseSse, screenOf } = require('./helpers/sse-events');
 
 const EN = 'Amoxicillin 1 g three times daily for 5 days is first line for low-severity CAP (BTS, 2019).';
 const EN_NO_CITE = 'Amoxicillin 1 g three times daily for 5 days is first line for low-severity CAP.';
@@ -65,8 +66,9 @@ test('a language-only retry past the cutoff is SKIPPED too (also with the marker
 test('a streamed turn past the cutoff: delta, done — no replace, nothing superseded', async () => {
   callAI.mockImplementationOnce(({ onDelta }) => new Promise((res) => setTimeout(() => { onDelta?.(EN); res(r(EN)); }, 80)));
   const res = await send({ evidence_marker: true, stream: true });
-  const events = res.text.split('\n\n').filter(Boolean).map((b) => /^event: (.+)$/m.exec(b)?.[1]);
-  expect(events).toEqual(['delta', 'done']);
+  const parsed = parseSse(res.text);
+  expect(parsed.map((e) => e.event)).toEqual(['delta', 'done']);
+  expect(screenOf(parsed)).toBe(parsed.at(-1).data.body.content);
   expect(callAI).toHaveBeenCalledTimes(1);
 });
 

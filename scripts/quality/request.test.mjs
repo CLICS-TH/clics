@@ -75,7 +75,7 @@ test('drift guard: every replicated string and rule still appears verbatim in ro
     "const retrySkipped = (reason === 'language' || reason === 'evidence') && elapsedMs > CHAT_OPTIONAL_RETRY_CUTOFF_MS;",
     // Evidence-only: a small line-only call, no up-front replace, the one line spliced into the first reply.
     "const evidenceOnly = reason === 'evidence';",
-    "if (sse && firstShown && !evidenceOnly) { sse.send('replace', { reason }); shown = false; }",
+    'if (sse && firstShown && !evidenceOnly) clear(reason);',
     'maxTokens: evidenceOnly ? EVIDENCE_LINE_MAX_TOKENS : CHAT_MAX_TOKENS, signal,',
     'if (retry && evidenceOnly) {',
     'const spliced = spliceEvidenceLine(firstText, retry.text, { socratic });',
@@ -87,7 +87,8 @@ test('drift guard: every replicated string and rule still appears verbatim in ro
     // PLACEMENT (evidencePlacement + runItem replicate these): the same gate as the check; applied to an
     // adopted retry, and to the first reply when it is the one returned — never to a spliced reply.
     'const placeMarker = (t) => (evidence_marker && !rescuing ? placeEvidenceLine(t, { socratic }) : null);',
-    'text = placeMarker(retry.text) ?? retry.text;',
+    'const placed = placeMarker(retry.text);',
+    'text = placed ?? retry.text;',
     'const firstReply = text;',
     'if (text === firstReply) {',
     'const placed = placeMarker(text);',

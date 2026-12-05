@@ -11,7 +11,7 @@ export const CHECKLIST = fileURLToPath(new URL('../../../docs/convention-checkli
 export const CHECKS_DIR = fileURLToPath(new URL('../checks/', import.meta.url));
 
 // One check file per surface, so tickets that build different surfaces never edit the same file.
-export const SURFACES = ['portal-shell', 'start-screen', 'portal-chat', 'portal-language', 'dashboard-shell', 'auditor-discussion', 'dashboard-language'];
+export const SURFACES = ['portal-shell', 'start-screen', 'portal-chat', 'guest-chat', 'portal-language', 'dashboard-shell', 'auditor-discussion', 'dashboard-language'];
 
 const STANCES = ['follow', 'deliberate deviation'];
 const COLUMNS = ['Check', 'Convention', 'Stance', 'Reason', 'Surfaces', 'Source', 'State'];

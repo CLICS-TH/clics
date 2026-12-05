@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pageVerdict, healthVerdict, manifestVerdict, streamVerdict } from './cutover-check.mjs';
+import { pageVerdict, healthVerdict, manifestVerdict, streamVerdict, guestStreamedTurn } from './cutover-check.mjs';
+import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -52,6 +53,49 @@ test('stream: buffered or errored turns fail, an even spread passes', () => {
   assert.equal(streamVerdict(ES, errored).ok, false, 'a done frame with an error status fails');
   errored[2].data = 'event: done\ndata: {"status":200,"body":{}}';
   assert.equal(streamVerdict(ES, errored).ok, true);
+});
+
+// A stand-in backend for the guest row: /guest/start, then /guest/message answered by `frames` ([event, data,
+// pause before it in ms]), every request kept.
+async function guestBackend(frames, { start = 201 } = {}) {
+  const seen = [];
+  const server = createServer(async (req, res) => {
+    let body = '';
+    for await (const c of req) body += c;
+    seen.push({ path: req.url, auth: req.headers.authorization || null, body: body ? JSON.parse(body) : null });
+    if (req.url === '/guest/start') return res.writeHead(start, { 'content-type': 'application/json' }).end(JSON.stringify(start < 300 ? { token: 'g-token', max_prompts: 2 } : { error: 'busy' }));
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    for (const [name, data, wait] of frames) {
+      if (wait) await new Promise((r) => setTimeout(r, wait));
+      res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
+    }
+    res.end();
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  return { base: `http://127.0.0.1:${server.address().port}`, seen, close: () => new Promise((r) => server.close(r)) };
+}
+
+test('guest stream row: one guest session, one streamed turn, judged by streamVerdict', async () => {
+  const done = (status) => ['done', { status, body: { content: 'x', prompts_remaining: 1, session_ended: false } }, 150];
+  const spread = await guestBackend([['status', { phase: 'thinking' }, 0], ['delta', { text: 'a' }, 150], ['delta', { text: 'b' }, 150], done(200)]);
+  try {
+    const v = await guestStreamedTurn(spread.base);
+    assert.equal(v.ok, true, v.detail);
+    assert.deepEqual(spread.seen.map((r) => r.path), ['/guest/start', '/guest/message']);
+    assert.equal(spread.seen[1].auth, 'Bearer g-token');
+    assert.equal(spread.seen[1].body.stream, true);
+  } finally { await spread.close(); }
+  const buffered = await guestBackend([['status', { phase: 'thinking' }, 0], ['delta', { text: 'a' }, 0], ['delta', { text: 'b' }, 0], ['done', { status: 200, body: {} }, 0]]);
+  try { assert.equal((await guestStreamedTurn(buffered.base)).ok, false, 'frames that arrive together are buffered delivery'); } finally { await buffered.close(); }
+  const failed = await guestBackend([['status', { phase: 'thinking' }, 0], ['delta', { text: 'a' }, 200], ['delta', { text: 'b' }, 200], done(502)]);
+  try { assert.equal((await guestStreamedTurn(failed.base)).ok, false, 'a done frame with an error status fails'); } finally { await failed.close(); }
+  const refused = await guestBackend([], { start: 503 });
+  try {
+    const v = await guestStreamedTurn(refused.base);
+    assert.equal(v.ok, false);
+    assert.match(v.detail, /\/guest\/start failed \(HTTP 503\)/);
+    assert.equal(refused.seen.length, 1, 'no turn is sent without a guest session');
+  } finally { await refused.close(); }
 });
 
 test('api origin: one default (vm1, under /api), env override, trailing slash stripped', () => {
