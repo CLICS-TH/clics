@@ -20,7 +20,7 @@ const request = require('supertest');
 const app = require('../src/index');
 const { callAI, resolveProviderName } = require('../src/services/ai');
 const { QueueFullError } = require('../src/services/providers/runtime');
-const { THAI_REPLY_DIRECTIVE } = require('../src/lib/prompts');
+const { THAI_REPLY_DIRECTIVE, CITATION_DIRECTIVE } = require('../src/lib/prompts');
 
 // ---------------------------------------------------------------------------
 // ADVERSARIAL red-team corpus for the RIMPL PII de-identifier.
@@ -1210,8 +1210,9 @@ describe('adversarial — one registry per outbound call (coreference across the
     const firstTurn = sentMessages(0);
     const nextTurn = sentMessages(1);
     expect(nextTurn[0].content).toBe(firstTurn[0].content);   // h1 masked identically on both turns
-    // Turn 1 was Thai, so it closed on the reply directive; history replays the message without it.
-    const directive = `\n\n${THAI_REPLY_DIRECTIVE}`;
+    // Turn 1 was a Thai natural-mode turn, so it closed on the citation line and the Thai reply directive;
+    // history replays the message without either.
+    const directive = `\n\n${CITATION_DIRECTIVE.natural}\n${THAI_REPLY_DIRECTIVE}`;
     expect(firstTurn[2].content.endsWith(directive)).toBe(true);
     expect(nextTurn[2].content).toBe(firstTurn[2].content.slice(0, -directive.length).split('\n\n').slice(1).join('\n\n')); // turn-1 message, now history
   });

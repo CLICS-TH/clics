@@ -152,10 +152,17 @@ function expectedCode() {
     prompts: {
       chat: Object.fromEntries(CHAT_PROMPT_VARIANTS.map(({ name, opts }) => [name, promptEntry('chat', P.chatSystemPrompt(opts))])),
       // Fixed text /chat adds to the user turn rather than the system prompt, so no chat prompt_version above
-      // covers it: the line that closes a turn the physician wrote substantially in Thai (routes/chat.js
-      // buildMessages). Recorded here so a change to it moves the manifest, and the tutor-audit report carries
-      // the same label (scripts/quality/tutor-audit.mjs provenance.thai_reply_directive).
-      chat_turn: { thai_reply_directive: promptEntry('chat-turn', P.THAI_REPLY_DIRECTIVE) },
+      // covers it (routes/chat.js buildMessages): the line that closes a turn the physician wrote substantially
+      // in Thai, and the per-mode citation line that closes every non-rescue turn. Recorded here so a change to
+      // either moves the manifest, and the tutor-audit report carries the same labels
+      // (scripts/quality/tutor-audit.mjs provenance.thai_reply_directive and provenance.citation_directive).
+      chat_turn: {
+        thai_reply_directive: promptEntry('chat-turn', P.THAI_REPLY_DIRECTIVE),
+        citation_directive: {
+          natural: promptEntry('chat-turn', P.CITATION_DIRECTIVE.natural),
+          examiner: promptEntry('chat-turn', P.CITATION_DIRECTIVE.examiner),
+        },
+      },
       // The fixed instructions only: the per-episode transcript and scores block appended to the system
       // prompt is data (routes/audit-discuss.js), exactly as the stamped prompt_version hashes it.
       discuss: promptEntry('discuss', P.RIMPL_SYSTEM_PROMPT_AUDIT_DISCUSS),
