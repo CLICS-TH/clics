@@ -10,7 +10,7 @@
 # authenticated hold no privilege on profile_photos or on professionals.display_name (has_table_privilege,
 # information_schema.role_table_grants, information_schema.column_privileges); RLS is on; service_role reads and
 # writes; the mime check refuses an unknown type; deleting the account cascades to its photo; and the migration
-# grants and drops nothing else.
+# adds no column but professionals.display_name and the four profile_photos columns.
 set -euo pipefail
 export LC_ALL=C LANG=C
 export PGOPTIONS="-c client_min_messages=warning"

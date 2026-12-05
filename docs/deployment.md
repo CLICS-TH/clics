@@ -190,8 +190,9 @@ to PostgREST (ADR 0007, ADR 0017). From #565 on, `GET /auth/me` reads `profile_p
 backend deployed before the migration answers 500 on `/auth/me` for every account**, and nobody can get past the
 Portal. Run in this order:
 
-1. **Migration.** The owner applies `db/migration-profile-console.sql` on scaletest, then prod. Nobody else
-   applies it. It is re-runnable. Both queries return a row once it is applied:
+1. **Migration.** The deploy ticket (#567) applies `db/migration-profile-console.sql` to production by the repo's
+   migration procedure (CONTRIBUTING.md, "A DB migration"), before the backend. It is re-runnable. Both queries
+   return a row once it is applied:
 
    ```sql
    select column_name from information_schema.columns
