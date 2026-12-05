@@ -89,6 +89,27 @@ describe('(a) a Thai turn closes on the directive', () => {
     await send({ language: 'th', message: TH_MSG, rescue_active: true, rescue_rounds: MAX_RESCUE_ROUNDS });
     expect(lastUser(chatCalls()[0]).content.endsWith(`\n\n${THAI_REPLY_DIRECTIVE}`)).toBe(true);
   });
+
+  test('an examiner (❓) turn gets it, and the ❓ check still retries a reply that dropped its question', async () => {
+    const withQuestion = `${TH_REPLY}\n❓ ถ้าผู้ป่วยแพ้เพนิซิลลิน จะเลือกยาตัวไหนแทน`;
+    callAI.mockResolvedValueOnce(reply(TH_REPLY)).mockResolvedValueOnce(reply(withQuestion));
+    const res = await send({ language: 'th', message: TH_MSG, socratic: true });
+    expect(res.status).toBe(200);
+    const [first, retry] = chatCalls();
+    expect(first.systemPrompt).toMatch(/Socratic clinical examiner/);
+    expect(lastUser(first).content).toBe(`${TH_MSG}\n\n${THAI_REPLY_DIRECTIVE}`);
+    expect(retry).toBeDefined();
+    expect(res.body.content).toBe(withQuestion);
+    expect(res.body.socratic_question).toMatch(/แพ้เพนิซิลลิน/);
+  });
+
+  test('an examiner turn whose first reply is Thai and asks its ❓ is answered in one call', async () => {
+    callAI.mockResolvedValueOnce(reply(`${TH_REPLY}\n❓ ถ้าผู้ป่วยแพ้เพนิซิลลิน จะเลือกยาตัวไหนแทน`));
+    const res = await send({ language: 'th', message: TH_MSG, socratic: true });
+    expect(res.status).toBe(200);
+    expect(chatCalls()).toHaveLength(1);
+    expect(res.body.language_retry).toBe(false);
+  });
 });
 
 describe('(b) every other turn is sent exactly as before', () => {
