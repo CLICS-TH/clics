@@ -57,6 +57,8 @@ export const {
   chatSystemPrompt,
   // The closing line of a Thai turn's last user message (chat.js buildMessages; request.mjs replicates the wiring).
   THAI_REPLY_DIRECTIVE,
+  // The per-mode citation line closing every non-rescue turn, before the Thai line (same wiring).
+  CITATION_DIRECTIVE,
 } = prompts;
 export const { promptLabel } = versions;
 export const {

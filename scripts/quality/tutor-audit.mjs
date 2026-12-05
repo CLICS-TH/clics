@@ -11,7 +11,8 @@
 //     + EVIDENCE_GUIDANCE for the mode with --evidence-marker), or RIMPL_SYSTEM_PROMPT_RESCUE for rescue
 //     items — imported from rimpl/src/lib/prompts.js;
 //   * messages = chat.js buildMessages(): PII-stripped by rimpl's own filter, chief complaint
-//     prefixed, physician→user, artifact fences stripped from history;
+//     prefixed, physician→user, artifact fences stripped from history, and the current turn closed by
+//     the mode's citation directive (not on rescue items) and then, on a Thai turn, the Thai reply directive;
 //   * the chat.js ONE corrective retry (#109): citation/❓ missing and/or a Thai turn answered in
 //     English (and, with --evidence-marker, no single evidence line), ≤ 2 calls, a failed language-only
 //     or evidence-only retry keeps the first reply. Both replies are kept;
@@ -96,7 +97,7 @@ import {
 import {
   RIMPL_SYSTEM_PROMPT_NATURAL, RIMPL_SYSTEM_PROMPT_EXAMINER, RIMPL_SYSTEM_PROMPT_RESCUE, ARTIFACT_GUIDANCE,
   EVIDENCE_GUIDANCE, promptLabel, hasCitation, extractSocraticQuestion, extractEvidenceLevel, ANTHROPIC_MODEL,
-  ROUTER_VERSION, ROUTER_LABEL, ROUTER_RULES_SHA256, ROUTER_KEYWORDS_SHA256, THAI_REPLY_DIRECTIVE,
+  ROUTER_VERSION, ROUTER_LABEL, ROUTER_RULES_SHA256, ROUTER_KEYWORDS_SHA256, THAI_REPLY_DIRECTIVE, CITATION_DIRECTIVE,
 } from './rimpl.mjs';
 import { checkReply, summarize, printSummary, CHECKS_VERSION } from './checks.mjs';
 import { wilson, fmtRate } from './stats.mjs';
@@ -604,6 +605,12 @@ async function main() {
       // The line chat.js closes a substantially-Thai turn with: user-turn text, so no prompt_versions label covers
       // it (rimpl manifest expected.code.prompts.chat_turn.thai_reply_directive carries the same label).
       thai_reply_directive: promptLabel('chat-turn', THAI_REPLY_DIRECTIVE),
+      // The per-mode citation line chat.js closes every non-rescue turn with, before the Thai line: user-turn text
+      // too (rimpl manifest expected.code.prompts.chat_turn.citation_directive carries the same labels).
+      citation_directive: {
+        natural: promptLabel('chat-turn', CITATION_DIRECTIVE.natural),
+        examiner: promptLabel('chat-turn', CITATION_DIRECTIVE.examiner),
+      },
       max_tokens: maxTokens,
       temperature: null,
       retry: retry ? `chat.js single corrective retry (citation/❓ + language guard, #109${evidenceMarker ? ' + evidence marker' : ''})` : 'off (--no-retry)',

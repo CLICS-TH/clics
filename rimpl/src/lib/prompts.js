@@ -448,8 +448,20 @@ function chatSystemPrompt({ socratic = false, artifacts = false, evidenceMarker 
 // language retry stays as the backstop. Not a booth turn: the booth prompts set their own reply language.
 const THAI_REPLY_DIRECTIVE = 'ตอบเป็นภาษาไทย ศัพท์แพทย์ ชื่อยา และตัวย่อใช้ภาษาอังกฤษได้ (Reply in Thai; medical terms, drug names and abbreviations may stay in English.)';
 
+// The citation line that closes a /chat turn's last user message, by mode (routes/chat.js buildMessages). It asks up
+// front for what the citation post-check retries for: an inline (Source, Year), and in examiner mode the closing ❓
+// line. On prod 2026-12-05 a turn after #570 still retried for a missing citation (one observed case, not a rate),
+// and a retried streamed turn is shown twice. Sent to the model only, never stored or returned, and not part of any system prompt, so no chat
+// prompt_version label moves. The citation post-check and its retry stay as the backstop. Not a rescue turn: a rescue
+// reply withholds the answer and cites nothing. Not a booth turn. On a Thai turn it comes BEFORE
+// THAI_REPLY_DIRECTIVE, so the Thai ask stays the last thing the model reads.
+const CITATION_DIRECTIVE = Object.freeze({
+  natural: 'Include at least one inline citation in the exact form (Source, Year).',
+  examiner: 'Include at least one inline citation in the exact form (Source, Year), and make the very last line a single follow-up question starting with ❓.',
+});
+
 module.exports = {
-  THAI_REPLY_DIRECTIVE,
+  THAI_REPLY_DIRECTIVE, CITATION_DIRECTIVE,
   RIMPL_SYSTEM_PROMPT, RIMPL_SYSTEM_PROMPT_NATURAL, RIMPL_SYSTEM_PROMPT_EXAMINER,
   RIMPL_SYSTEM_PROMPT_RESCUE, RIMPL_SYSTEM_PROMPT_BOOTH, RIMPL_SYSTEM_PROMPT_BOOTH_GRILL, RIMPL_SYSTEM_PROMPT_BOOTH_TYPED, chatSystemPrompt,
   RIMPL_SYSTEM_PROMPT_AUDIT_DISCUSS,

@@ -195,6 +195,16 @@
           }
         },
         "chat_turn": {
+          "citation_directive": {
+            "examiner": {
+              "label": "chat-turn-prompt-1f453cd0",
+              "sha256": "1f453cd0659775aef22c4227eed37e1812a4069a624ce1727214ffa5ac775154"
+            },
+            "natural": {
+              "label": "chat-turn-prompt-d9b5769b",
+              "sha256": "d9b5769bb84b150aa928f003e033a396b650ef61e9264971c94eff483326615d"
+            }
+          },
           "thai_reply_directive": {
             "label": "chat-turn-prompt-67532d24",
             "sha256": "67532d24670d80054ce39afbc239b522a639a47c6a82649afe152efffe83e96f"
@@ -371,5 +381,5 @@
     }
   },
   "schema": "clics-model-manifest/v1",
-  "sha256": "d1f34e50460baf436eb3bd3fd835e96f71a1c167f0a99babd713be33cc069e39"
+  "sha256": "8db3a257e8e6e7fd02ac9918f8ec747a3d391b3f80af477fee938c696f01a155"
 }

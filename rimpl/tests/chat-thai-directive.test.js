@@ -1,8 +1,9 @@
 // THAI REPLY DIRECTIVE — a turn the physician wrote substantially in Thai (the language guard's own test:
 // language 'th' AND isThaiMessage(message)) closes its last user message with lib/prompts.js
 // THAI_REPLY_DIRECTIVE, after the RAG guidelines block, so the last thing the model reads before answering
-// asks for Thai. Every other turn (English, a 'th'-flagged English message, a booth turn) is sent exactly as
-// before. The directive goes only to the model: never into the response, and never into history, which the
+// asks for Thai. Every other turn (English, a 'th'-flagged English message, a booth turn) gets no Thai line. On a
+// non-rescue turn the mode's CITATION_DIRECTIVE line comes just before it (chat-citation-directive.test.js covers
+// that line). The directive goes only to the model: never into the response, and never into history, which the
 // backend replays from what rimpl returned.
 //
 // HERMETIC: callAI is mocked at the seam (services/ai), RAG and Supabase are stubbed.
@@ -16,7 +17,7 @@ const request = require('supertest');
 const app = require('../src/index');
 const { callAI } = require('../src/services/ai');
 const { ragLookup } = require('../src/services/rag');
-const { THAI_REPLY_DIRECTIVE } = require('../src/lib/prompts');
+const { THAI_REPLY_DIRECTIVE, CITATION_DIRECTIVE } = require('../src/lib/prompts');
 const { MAX_RESCUE_ROUNDS } = require('../src/services/rescue');
 const { parseSse } = require('./helpers/sse-events');
 
@@ -26,6 +27,8 @@ const EN_REPLY = 'Amoxicillin 1 g three times daily for 5 days is first line for
 const DOCS = [{ source: 'BTS 2019', content: 'Amoxicillin is first line for low-severity community-acquired pneumonia.' }];
 const GUIDELINES = `\n\nRelevant guidelines:\n[BTS 2019] ${DOCS[0].content}`;
 const CC_PREFIX = 'ข้อมูลผู้ป่วยเบื้องต้น / Case (chief complaint): ';
+// What closes a non-rescue natural Thai turn: the citation line, then the Thai line, last.
+const TH_CLOSE = `\n\n${CITATION_DIRECTIVE.natural}\n${THAI_REPLY_DIRECTIVE}`;
 
 const reply = (text) => ({ text, tokenCount: 20, inputTokens: 10, outputTokens: 10, provider: 'local', model: 'm' });
 const send = (body) => request(app).post('/chat').send({ ple_id: 'x', history: [], ...body });
@@ -51,12 +54,12 @@ describe('the directive text', () => {
 });
 
 describe('(a) a Thai turn closes on the directive', () => {
-  test('no RAG docs: the last user message is the message, a blank line, then the directive', async () => {
+  test('no RAG docs: the last user message is the message, a blank line, the citation line, then the directive', async () => {
     callAI.mockResolvedValueOnce(reply(TH_REPLY));
     const res = await send({ language: 'th', message: TH_MSG });
     expect(res.status).toBe(200);
     expect(chatCalls()).toHaveLength(1);
-    expect(lastUser(chatCalls()[0])).toEqual({ role: 'user', content: `${TH_MSG}\n\n${THAI_REPLY_DIRECTIVE}` });
+    expect(lastUser(chatCalls()[0])).toEqual({ role: 'user', content: `${TH_MSG}${TH_CLOSE}` });
   });
 
   test('with RAG docs and a chief complaint: the directive comes AFTER the guidelines block, at the very end', async () => {
@@ -64,7 +67,7 @@ describe('(a) a Thai turn closes on the directive', () => {
     callAI.mockResolvedValueOnce(reply(TH_REPLY));
     await send({ language: 'th', message: TH_MSG, chief_complaint: 'ไข้ ไอ สามวัน' });
     const content = lastUser(chatCalls()[0]).content;
-    expect(content).toBe(`${CC_PREFIX}ไข้ ไอ สามวัน\n\n${TH_MSG}${GUIDELINES}\n\n${THAI_REPLY_DIRECTIVE}`);
+    expect(content).toBe(`${CC_PREFIX}ไข้ ไอ สามวัน\n\n${TH_MSG}${GUIDELINES}${TH_CLOSE}`);
     expect(content.endsWith(THAI_REPLY_DIRECTIVE)).toBe(true);
     expect(content.indexOf(THAI_REPLY_DIRECTIVE)).toBeGreaterThan(content.indexOf('Relevant guidelines:'));
   });
@@ -80,7 +83,7 @@ describe('(a) a Thai turn closes on the directive', () => {
     const res = await send({ language: 'th', message: TH_MSG });
     expect(res.body.language_retry).toBe(true);
     const retry = chatCalls()[1];
-    expect(retry.messages.at(-3).content).toBe(`${TH_MSG}\n\n${THAI_REPLY_DIRECTIVE}`);
+    expect(retry.messages.at(-3).content).toBe(`${TH_MSG}${TH_CLOSE}`);
     expect(allSent(retry).split(THAI_REPLY_DIRECTIVE)).toHaveLength(2);
   });
 
@@ -97,7 +100,7 @@ describe('(a) a Thai turn closes on the directive', () => {
     expect(res.status).toBe(200);
     const [first, retry] = chatCalls();
     expect(first.systemPrompt).toMatch(/Socratic clinical examiner/);
-    expect(lastUser(first).content).toBe(`${TH_MSG}\n\n${THAI_REPLY_DIRECTIVE}`);
+    expect(lastUser(first).content).toBe(`${TH_MSG}\n\n${CITATION_DIRECTIVE.examiner}\n${THAI_REPLY_DIRECTIVE}`);
     expect(retry).toBeDefined();
     expect(res.body.content).toBe(withQuestion);
     expect(res.body.socratic_question).toMatch(/แพ้เพนิซิลลิน/);
@@ -112,25 +115,25 @@ describe('(a) a Thai turn closes on the directive', () => {
   });
 });
 
-describe('(b) every other turn is sent exactly as before', () => {
+describe('(b) every other turn gets no Thai line (only the citation line every non-rescue turn gets)', () => {
   test('an English turn', async () => {
     ragLookup.mockResolvedValue(DOCS);
     callAI.mockResolvedValueOnce(reply(EN_REPLY));
     await send({ language: 'en', message: 'First-line for CAP?' });
-    expect(lastUser(chatCalls()[0])).toEqual({ role: 'user', content: `First-line for CAP?${GUIDELINES}` });
+    expect(lastUser(chatCalls()[0])).toEqual({ role: 'user', content: `First-line for CAP?${GUIDELINES}\n\n${CITATION_DIRECTIVE.natural}` });
   });
 
   test("language 'th' with a message that is not substantially Thai (one polite particle)", async () => {
     callAI.mockResolvedValueOnce(reply(EN_REPLY));
     const message = 'What is first-line for CAP? ครับ';
     await send({ language: 'th', message });
-    expect(lastUser(chatCalls()[0])).toEqual({ role: 'user', content: message });
+    expect(lastUser(chatCalls()[0])).toEqual({ role: 'user', content: `${message}\n\n${CITATION_DIRECTIVE.natural}` });
   });
 
   test("a Thai message flagged language 'en' (the post-check does not police it either)", async () => {
     callAI.mockResolvedValueOnce(reply(TH_REPLY));
     await send({ language: 'en', message: TH_MSG });
-    expect(lastUser(chatCalls()[0])).toEqual({ role: 'user', content: TH_MSG });
+    expect(lastUser(chatCalls()[0])).toEqual({ role: 'user', content: `${TH_MSG}\n\n${CITATION_DIRECTIVE.natural}` });
   });
 
   test('a booth turn in Thai (booth prompts carry their own language rules)', async () => {

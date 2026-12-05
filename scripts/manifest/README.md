@@ -73,3 +73,6 @@ for it.
 - The Thai reply directive has a label here (`prompts.chat_turn.thai_reply_directive`) but nothing
   stamps it per turn: `messages.prompt_version` covers the system prompt only. Per-turn records show
   the directive only through the deploy time and the stored message.
+- The citation directive has two labels here (`prompts.chat_turn.citation_directive.natural` and
+  `.examiner`) but nothing stamps them per turn either. Per-turn records show which line a turn got
+  only through the deploy time, the session's mode and whether the turn was a rescue (no line).

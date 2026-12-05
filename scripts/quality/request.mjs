@@ -12,8 +12,10 @@
 // Replicated, because chat.js does not export them and requiring chat.js pulls express + zod:
 //   * deidentifyTurn() — ONE pii registry per call, filled chief complaint → history → message.
 //   * buildMessages()  — the chief-complaint prefix, physician→user role mapping, artifact strip, and the
-//     Thai reply directive (lib/prompts.js THAI_REPLY_DIRECTIVE, IMPORTED) closing a turn the physician wrote
-//     substantially in Thai (language 'th' AND isThaiMessage, the language guard's own test).
+//     directives closing the current turn: the mode's citation line (lib/prompts.js CITATION_DIRECTIVE,
+//     IMPORTED) on every non-rescue turn, then the Thai reply directive (THAI_REPLY_DIRECTIVE, IMPORTED) on a
+//     turn the physician wrote substantially in Thai (language 'th' AND isThaiMessage, the language guard's
+//     own test), always last.
 //   * the ONE corrective retry (#109): how the checks combine (citation/❓, language, rescue rules and
 //     — with the evidence marker on — the evidence line), which prompt each case gets, whether the
 //     artifact fence is kept, that a FAILED language-only / evidence-only retry keeps the first reply
@@ -43,7 +45,7 @@
 // (provenance.rag).
 
 import {
-  chatSystemPrompt, THAI_REPLY_DIRECTIVE,
+  chatSystemPrompt, THAI_REPLY_DIRECTIVE, CITATION_DIRECTIVE,
   EVIDENCE_RETRY_PROMPT, extractEvidenceLevel, spliceEvidenceLine, placeEvidenceLine,
   EVIDENCE_LINE_MAX_TOKENS, CHAT_OPTIONAL_RETRY_CUTOFF_MS, CHAT_MAX_TOKENS, CHAT_DEEP_MAX_TOKENS, routeTurn,
   promptLabel, stripPii, stripHistoryPii, deriveHintTokens, makeRegistry, stripArtifactDelimiters,
@@ -160,16 +162,17 @@ export function deidentifyTurn({ chiefComplaint, history, message, hints }) {
   return { cleanChiefComplaint, cleanHistory, cleanMessage };
 }
 
-/** Replica of chat.js buildMessages(cleanHistory, cleanMessage, ragDocs=[], cleanChiefComplaint, { replyInThai }).
+/** Replica of chat.js buildMessages(cleanHistory, cleanMessage, ragDocs=[], cleanChiefComplaint, { cite, replyInThai }).
  *  Every input is ALREADY de-identified (deidentifyTurn); this only assembles the prompt. */
-export function buildMessages(cleanHistory, cleanMessage, cleanChiefComplaint, { replyInThai = false } = {}) {
+export function buildMessages(cleanHistory, cleanMessage, cleanChiefComplaint, { cite = null, replyInThai = false } = {}) {
   const cc = cleanChiefComplaint ? `${CC_PREFIX}${cleanChiefComplaint}\n\n` : '';
   const context = ''; // ragDocs = [] — see header
   const history = cleanHistory.map((m) => ({
     role: m.role === 'physician' ? 'user' : 'assistant',
     content: stripArtifactDelimiters(m.content),
   }));
-  const directive = replyInThai ? `\n\n${THAI_REPLY_DIRECTIVE}` : '';
+  const directives = [cite && CITATION_DIRECTIVE[cite], replyInThai && THAI_REPLY_DIRECTIVE].filter(Boolean);
+  const directive = directives.length ? `\n\n${directives.join('\n')}` : '';
   return [...history, { role: 'user', content: cc + cleanMessage + context + directive }];
 }
 
@@ -199,9 +202,11 @@ export function buildChatRequest(item, {
   const systemPrompt = chatSystemPrompt({ socratic, artifacts, evidenceMarker, rescue: rescuing });
   const { cleanChiefComplaint, cleanHistory, cleanMessage } =
     deidentifyTurn({ chiefComplaint: item.chief_complaint, history, message, hints });
-  // chat.js decides the Thai directive on the RAW message with the language guard's test, before the first call.
+  // chat.js decides the Thai directive on the RAW message with the language guard's test, and the citation
+  // directive from the rescue decision and the mode, before the first call.
   const replyInThai = routeLanguage(message) === 'th' && isThaiMessage(message);
-  const messages = buildMessages(cleanHistory, cleanMessage, cleanChiefComplaint, { replyInThai });
+  const messages = buildMessages(cleanHistory, cleanMessage, cleanChiefComplaint,
+    { cite: rescuing ? null : (socratic ? 'examiner' : 'natural'), replyInThai });
   const sentText = messages.map((m) => m.content).join('\n');
   // The router (chat.js): after the rescue decision, on the de-identified message, before the call — with
   // the backend's sticky latch replayed over this item's own earlier turns ('routed' only: a forced arm

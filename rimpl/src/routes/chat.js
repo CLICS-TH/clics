@@ -6,7 +6,7 @@ const { callAI, providerSupportsThinking, supportsThinking, isProviderDown } = r
 const { localOnly } = require('../lib/provider-policy');
 const { routeTurn } = require('../services/router');
 const { hasCitation, extractSocraticQuestion, extractReferences, extractEvidenceLevel, spliceEvidenceLine, placeEvidenceLine, thaiShare, stripNonProse, isLanguageMismatch, isThaiMessage } = require('../services/post-filter');
-const { chatSystemPrompt, EVIDENCE_RETRY_PROMPT, THAI_REPLY_DIRECTIVE } = require('../lib/prompts');
+const { chatSystemPrompt, EVIDENCE_RETRY_PROMPT, THAI_REPLY_DIRECTIVE, CITATION_DIRECTIVE } = require('../lib/prompts');
 const { shouldAssess, rescueExhausted, assessQualifying, rescueDecision, checkRescueReply, RESCUE_RETRY_PROMPT } = require('../services/rescue');
 const { formatDeidentified, stripArtifactDelimiters } = require('../lib/transcript');
 const { requestSignal } = require('../lib/request-signal');
@@ -214,10 +214,12 @@ function fencedText(raw, clean) {
 }
 
 // Every input here MUST already be PII-stripped by deidentifyTurn (see the route): this function only
-// assembles the prompt and masks nothing. `replyInThai` closes the current turn, and only that turn, with
-// THAI_REPLY_DIRECTIVE after the guidelines; history is rebuilt from what the backend stored, so it never
-// carries the directive. Off, the messages are byte-identical to those sent before it existed.
-function buildMessages(cleanHistory, cleanMessage, ragDocs, cleanChiefComplaint, { replyInThai = false } = {}) {
+// assembles the prompt and masks nothing. The directives close the current turn, and only that turn, after the
+// guidelines: `cite` ('natural' | 'examiner', null on a rescue or booth turn) adds that mode's CITATION_DIRECTIVE
+// line, then `replyInThai` adds THAI_REPLY_DIRECTIVE, always last. History is rebuilt from what the backend
+// stored, so it never carries a directive. With neither, the messages are byte-identical to those sent before
+// either existed.
+function buildMessages(cleanHistory, cleanMessage, ragDocs, cleanChiefComplaint, { cite = null, replyInThai = false } = {}) {
   // Ground every turn in the case the physician opened the session with, so the AI
   // never has to ask for patient details it was already given at creation.
   const cc = cleanChiefComplaint
@@ -233,7 +235,8 @@ function buildMessages(cleanHistory, cleanMessage, ragDocs, cleanChiefComplaint,
     role: m.role === 'physician' ? 'user' : 'assistant',
     content: stripArtifactDelimiters(m.content),
   }));
-  const directive = replyInThai ? `\n\n${THAI_REPLY_DIRECTIVE}` : '';
+  const directives = [cite && CITATION_DIRECTIVE[cite], replyInThai && THAI_REPLY_DIRECTIVE].filter(Boolean);
+  const directive = directives.length ? `\n\n${directives.join('\n')}` : '';
   return [...history, { role: 'user', content: cc + cleanMessage + context + directive }];
 }
 
@@ -295,7 +298,6 @@ router.post('/', async (req, res) => {
     // the boolean is used.
     const physicianWroteThai = language === 'th' && isThaiMessage(message);
     const ragDocs = await ragLookup(cleanMessage);
-    const messages = buildMessages(cleanHistory, cleanMessage, ragDocs, cleanChiefComplaint, { replyInThai: physicianWroteThai });
 
     // Socratic rescue (CREC082 PLE Instruction Sheet §4). Decided HERE, from the conversation, on
     // the turn it applies to — never from which episode this is or who the physician is.
@@ -384,6 +386,10 @@ router.post('/', async (req, res) => {
     // the citation retry does not apply — running it would prompt the model to answer, which is the
     // one thing the rescue must not do.
     const rescuing = !!rescue?.rescuing;   // EVERY rescue round, not only the first
+    // Built only now, because the citation directive depends on the rescue decision: a rescue turn cites
+    // nothing, so it gets no citation line (a Thai rescue turn still gets the Thai one).
+    const messages = buildMessages(cleanHistory, cleanMessage, ragDocs, cleanChiefComplaint,
+      { cite: rescuing ? null : (socratic ? 'examiner' : 'natural'), replyInThai: physicianWroteThai });
 
     // FAST/DEEP ROUTER (services/router.js; app setting chat_router_enabled, forwarded as
     // `router_enabled`). Decided HERE: after the rescue decision, because a rescue turn is always fast,
@@ -684,9 +690,9 @@ router.post('/', async (req, res) => {
       model,
       // Which instructions produced this reply: the hash of the system prompt actually sent on the
       // returned call (mode prompt, rescue prompt if the rescue took over, plus artifact guidance).
-      // It hashes the system prompt only: the Thai reply directive appended to a Thai turn's user
-      // message is not in it, and is carried by the manifest entry
-      // `prompts.chat_turn.thai_reply_directive`.
+      // It hashes the system prompt only: the citation directive and the Thai reply directive appended
+      // to the turn's user message are not in it, and are carried by the manifest entries
+      // `prompts.chat_turn.citation_directive` and `prompts.chat_turn.thai_reply_directive`.
       prompt_version: promptLabel('chat', systemPrompt),
       // Set only when the primary provider was down and CHAT_FAILOVER_PROVIDER answered instead
       // (services/ai.js; dormant — unset — by default). Null on every ordinary turn. The citation
