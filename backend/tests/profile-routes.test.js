@@ -161,12 +161,12 @@ describe('PUT /auth/me/avatar', () => {
   });
 
   test.each([
-    ['a text file', () => b64(Buffer.from('just some text\n')), 'avatar_type'],
-    ['over 200 KB', () => b64(padTo(png(64, 64), 200 * 1024 + 1)), 'avatar_too_large'],
-    ['513 px wide', () => b64(png(513, 100)), 'avatar_dimensions'],
-    ['a JPEG with EXIF', () => b64(jpeg(256, 256, { exif: true })), 'avatar_exif'],
-    ['no image field', () => undefined, 'avatar_type'],
-  ])('%s is 400 %s and nothing is stored', async (_l, make, code) => {
+    ['a text file', 'avatar_type', () => b64(Buffer.from('just some text\n'))],
+    ['over 200 KB', 'avatar_too_large', () => b64(padTo(png(64, 64), 200 * 1024 + 1))],
+    ['513 px wide', 'avatar_dimensions', () => b64(png(513, 100))],
+    ['a JPEG with EXIF', 'avatar_exif', () => b64(jpeg(256, 256, { exif: true }))],
+    ['no image field', 'avatar_type', () => undefined],
+  ])('%s is 400 %s and nothing is stored', async (_l, code, make) => {
     const res = await putPhoto(make());
     expect(res.status).toBe(400);
     expect(res.body).toMatchObject({ code, error: expect.any(String) });
@@ -258,9 +258,11 @@ describe('GET /auth/me', () => {
   });
 
   test('the account row every request reads carries no photo', async () => {
-    await putPhoto(b64(png(32, 32)));
-    await me();
+    expect((await putPhoto(b64(png(32, 32)))).status).toBe(200);
+    expect(photos[PHYSICIAN.id]).toBeDefined();
+    expect((await me()).body.user.avatar_updated_at).toEqual(expect.any(String));
     // verifyJwt reads professionals whole; the photo lives in its own table, so that row has no bytes.
+    expect(m.find('professionals', 'update')).toBeUndefined();
     expect(Object.keys(accounts[PHYSICIAN.id])).not.toEqual(expect.arrayContaining(['bytes']));
     expect(JSON.stringify(accounts[PHYSICIAN.id])).not.toContain(png(32, 32).toString('hex'));
   });
