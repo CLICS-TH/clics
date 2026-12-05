@@ -55,6 +55,10 @@ export const {
   EVIDENCE_GUIDANCE, EVIDENCE_RETRY_PROMPT, EVIDENCE_LEVELS, evidenceLineFor,
   // The ONE assembly of a chat turn's system prompt (chat.js calls it; so does request.mjs).
   chatSystemPrompt,
+  // The closing line of a Thai turn's last user message (chat.js buildMessages; request.mjs replicates the wiring).
+  THAI_REPLY_DIRECTIVE,
+  // The per-mode citation line closing every non-rescue turn, before the Thai line (same wiring).
+  CITATION_DIRECTIVE,
 } = prompts;
 export const { promptLabel } = versions;
 export const {

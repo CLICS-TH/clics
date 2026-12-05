@@ -118,6 +118,7 @@ const COPY = {
   codeCopied: { th: 'คัดลอกโค้ดแล้ว', en: 'Code copied' },
   ratingFailed: { th: 'บันทึกการให้คะแนนคำตอบไม่สำเร็จ', en: 'Could not save your rating' },
   thinking: { th: 'กำลังคิด…', en: 'Thinking…' },
+  refining: { th: 'กำลังปรับคำตอบ…', en: 'Refining the answer…' },
   caseLabel: { th: 'อาการสำคัญ', en: 'Chief complaint' },
   generic: { th: 'เกิดข้อผิดพลาด กรุณาลองใหม่', en: 'Something went wrong' },
   retry: { th: 'ลองใหม่', en: 'Retry' },
@@ -258,6 +259,95 @@ async function refuse(portal, { status, body }, streamed, opts) {
   return { page, posted };
 }
 
+// A corrected reply (#562). After `replace` the draft stays on screen, dimmed and above the 4.5:1 floor, under
+// the refining note, until the retry's first piece takes its place; the note shows the seconds since `replace`
+// once the slow-reply delay (AI_SLOW.afterMs, 8 s) has passed; the retry arrives in more than one piece; and the
+// screen at the end holds exactly the done event's content. The stub holds the retry for 9.5 s: the one long wait.
+const LIVE = '#messages .msg-streaming .msg-stream-body';
+// The refining note is found by its words, not its class, so the row judges what the physician sees.
+const NOTE = '#messages .msg-streaming .typing-note';
+const REFINING_RE = '^(กำลังปรับคำตอบ|Refining the answer)';
+const liveState = (page) => page.evaluate(([LIVE, NOTE, re]) => {
+  const body = document.querySelector(LIVE);
+  const note = [...document.querySelectorAll(NOTE)].find((n) => n.getClientRects().length && new RegExp(re).test(n.innerText.trim()));
+  return {
+    text: body ? body.innerText.replace(/\s+/g, ' ').trim() : null,
+    stale: !!body && body.classList.contains('msg-stream-stale'),
+    note: note ? note.innerText.replace(/\s+/g, ' ').trim() : null,
+  };
+}, [LIVE, NOTE, REFINING_RE]);
+const noteUp = (page) => page.waitForFunction(([NOTE, re]) => [...document.querySelectorAll(NOTE)].some((n) => n.getClientRects().length && new RegExp(re).test(n.innerText.trim())), [NOTE, REFINING_RE], { timeout: 4000 });
+// The finished reply's text, once the live bubble has gone.
+async function finalReply(page) {
+  await page.locator('#messages .msg-streaming').waitFor({ state: 'detached', timeout: 6000 });
+  return (await page.locator('#messages .msg-assistant:not(.msg-system) .msg-body').last().innerText()).replace(/\s+/g, ' ').trim();
+}
+async function correctedReply(portal) {
+  const DRAFT = ['Draft piece one. ', 'Draft piece two.'];
+  const RETRY = ['Retry piece one. ', 'Retry piece two (NICE, 2023).'];
+  const FINAL = RETRY.join('');
+  chatApi(portal, (req, res) => sse(res, [
+    ['status', { phase: 'thinking' }, 0], ['delta', { text: DRAFT[0] }, 300], ['delta', { text: DRAFT[1] }, 500],
+    ['replace', { reason: 'citation' }, 500],
+    ['delta', { text: RETRY[0] }, 9500], ['delta', { text: RETRY[1] }, 1500],
+    ['done', { status: 200, body: doneBody(FINAL) }, 500],
+  ]));
+  const page = await openChat(portal);
+  const lang = await langOf(page);
+  const REFINING = COPY.refining[lang];
+  const SECONDS = new RegExp(`^${REFINING.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} (\\d+) ${lang === 'th' ? 'วินาที' : 's'}$`);
+  await send(page, 'What next?');
+  await page.locator(LIVE).getByText('Draft piece two.').waitFor({ timeout: 5000 });
+  await noteUp(page);
+  const replacedAt = Date.now();
+  const draft = DRAFT.join('').trim();
+  let s = await liveState(page);
+  if (s.text !== draft || !s.stale) fail(`after replace: expected the draft "${draft}" kept and dimmed, found ${JSON.stringify(s)}`);
+  if (s.note !== REFINING) fail(`after replace: the note reads "${s.note}", expected "${REFINING}"`);
+  await assertContrast(page, `${LIVE}.msg-stream-stale`, 'the dimmed draft', { deep: true });
+  await assertTextFloor(page.locator(`${NOTE}:not(.typing-thinking):not([hidden])`));
+  await page.waitForFunction(([NOTE, re]) => [...document.querySelectorAll(NOTE)].some((n) => new RegExp(re).test(n.innerText.replace(/\s+/g, ' ').trim())), [NOTE, SECONDS.source], { timeout: 10000 });
+  const waited = Date.now() - replacedAt;
+  s = await liveState(page);
+  const secs = Number(SECONDS.exec(s.note || '')?.[1]);
+  if (waited < 7000 || !(secs >= 8)) fail(`the refining note showed "${s.note}" ${waited} ms after replace; the seconds belong after 8 s`);
+  if (s.text !== draft || !s.stale) fail(`${waited} ms after replace, before the retry: expected the draft kept and dimmed, found ${JSON.stringify(s)}`);
+  await page.locator(LIVE).getByText('Retry piece one.').waitFor({ timeout: 4000 });
+  s = await liveState(page);
+  if (s.text !== RETRY[0].trim() || s.stale || s.note !== null) fail(`at the retry's first piece: expected "${RETRY[0].trim()}" alone, undimmed, the note gone; found ${JSON.stringify(s)}`);
+  const shown = await finalReply(page);
+  if (shown !== FINAL) fail(`the corrected reply reads "${shown}" at the end, expected the done body's "${FINAL}"`);
+  if ((await page.locator('#messages').innerText()).includes('Draft piece')) fail('the replaced draft is still on screen at the end');
+}
+// A retry that fails part-way: rimpl sends `replace` and the kept first reply again. The failed retry's words are
+// dimmed, then gone; the kept reply is what stays. In the dark theme, so the dimmed draft is measured there too.
+async function keptReply(portal) {
+  const KEPT = ['Kept first reply. ', 'With its citation (BTS, 2019).'];
+  const FINAL = KEPT.join('');
+  chatApi(portal, (req, res) => sse(res, [
+    ['status', { phase: 'thinking' }, 0], ['delta', { text: KEPT[0] }, 200], ['delta', { text: KEPT[1] }, 200],
+    ['replace', { reason: 'language' }, 300], ['delta', { text: 'Partial retry ' }, 1500], ['delta', { text: 'words.' }, 300],
+    ['replace', { reason: 'language' }, 1200], ['delta', { text: FINAL }, 1500],
+    ['done', { status: 200, body: doneBody(FINAL) }, 300],
+  ]));
+  const page = await openDark(portal);
+  await send(page, 'What next?');
+  await noteUp(page);
+  let s = await liveState(page);
+  if (s.text !== FINAL || !s.stale) fail(`dark, after the first replace: expected the draft kept and dimmed, found ${JSON.stringify(s)}`);
+  await assertContrast(page, `${LIVE}.msg-stream-stale`, 'the dimmed draft', { deep: true });
+  await page.locator(LIVE).getByText('Partial retry words.').waitFor({ timeout: 4000 });
+  await page.waitForFunction((LIVE) => document.querySelector(LIVE)?.classList.contains('msg-stream-stale'), LIVE, { timeout: 4000 });
+  s = await liveState(page);
+  if (s.text !== 'Partial retry words.') fail(`after the failed retry's replace: expected its words dimmed until the kept reply, found ${JSON.stringify(s)}`);
+  await page.waitForFunction((LIVE) => !document.querySelector(LIVE)?.classList.contains('msg-stream-stale'), LIVE, { timeout: 4000 });
+  s = await liveState(page);
+  if (s.text !== FINAL.trim() || s.note !== null) fail(`after the kept reply's piece: expected "${FINAL}" alone and the note gone, found ${JSON.stringify(s)}`);
+  const shown = await finalReply(page);
+  if (shown !== FINAL) fail(`the kept reply reads "${shown}" at the end, expected the done body's "${FINAL}"`);
+  if ((await page.locator('#messages').innerText()).includes('Partial retry')) fail("the failed retry's words are still on screen at the end");
+}
+
 export default {
   // Replies arrive as they are written.
   'portal-chat/streamed-reply': async ({ portal }) => {
@@ -270,6 +360,8 @@ export default {
     if (early.includes('Second piece')) throw new Error('the whole reply was shown at once; expected the first piece before the second arrived');
     await page.locator('#messages').getByText('Second piece').first().waitFor({ timeout: 5000 });
     await composerFloors(portal);
+    await correctedReply(portal);
+    await keptReply(portal);
   },
 
   // Desktop: Enter sends, Shift+Enter adds a line.

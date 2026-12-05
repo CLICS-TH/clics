@@ -17,7 +17,8 @@
 //                                                       turn, before any delta, and only with the fast/deep
 //                                                       router on (routes/chat.js `router_enabled`)
 //   event: delta    data: {"text": "..."}               a piece of the reply, in order
-//   event: replace  data: {"reason": "citation"|...}    the text so far is being replaced by a retry
+//   event: replace  data: {"reason": "citation"|...}    the text so far is being replaced (a retry, which
+//                                                       then streams, or the evidence-marker fix)
 // Any event opens the stream, `status` included: from then on a failure is the `done` event. A rescue turn
 // sends only `status accepted`, then its whole reply as `done`.
 

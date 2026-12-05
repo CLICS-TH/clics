@@ -14,6 +14,7 @@ import { watchContext, saveCapture, captureLines } from '../lib/capture.mjs';
 import shellChecks, { USER, shellApi, openSignedIn, assertContrast } from './portal-shell.mjs';
 import startChecks from './start-screen.mjs';
 import chatChecks from './portal-chat.mjs';
+import guestChecks from './guest-chat.mjs';
 
 const settle = (ms = 250) => new Promise((r) => setTimeout(r, ms));
 const fail = (msg) => { throw new Error(msg); };
@@ -1451,7 +1452,7 @@ export default {
     const failed = [];
     let ran = 0;
     try {
-      for (const [id, check] of Object.entries({ ...shellChecks, ...startChecks, ...chatChecks })) {
+      for (const [id, check] of Object.entries({ ...shellChecks, ...startChecks, ...chatChecks, ...guestChecks })) {
         if (check === PENDING) continue;
         ran++;
         watched.length = 0;

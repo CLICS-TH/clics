@@ -148,7 +148,12 @@ select proname from pg_proc where proname = 'claim_ple_evaluations';            
 select column_name from information_schema.columns
   where table_name = 'ples' and column_name in ('eval_enqueued_at','context_tokens');   -- local-ai-capacity (columns)
 select key, value from app_settings where key in ('standard_usage_limit_tokens','ple_max_transcript_tokens','eval_drain_concurrency');
+select column_name from information_schema.columns
+  where table_schema = 'public' and table_name = 'professionals' and column_name = 'display_name'; -- profile-console (column)
+select to_regclass('public.profile_photos') where to_regclass('public.profile_photos') is not null; -- profile-console (table)
 ```
+
+`migration-profile-console.sql` has no safe degrade: apply it before the #565 backend (see "Profile console" below).
 
 ```sql
 -- message-ratings (#547; code first is safe). One row once applied: the table name, RLS true, 0 policies, and
@@ -189,6 +194,37 @@ booth card's audit counts read. Production did not have it on 2026-11-10. Run in
 
 Until the migration is applied, every `/auditor/booth` call (queue, study and submit) answers 502, and the
 superadmin booth card shows "—" for audits. The kiosk never reads `booth_audits`, so plays are unaffected.
+
+### Profile console (#565): migration, then backend
+
+`db/migration-profile-console.sql` adds `professionals.display_name` and the `profile_photos` table, both closed
+to PostgREST (ADR 0007, ADR 0017). From #565 on, `GET /auth/me` reads `profile_photos` on every call, so **a
+backend deployed before the migration answers 500 on `/auth/me` for every account**, and nobody can get past the
+Portal. Run in this order:
+
+1. **Migration.** The deploy ticket (#567) applies `db/migration-profile-console.sql` to production by the repo's
+   migration procedure (CONTRIBUTING.md, "A DB migration"), before the backend. It is re-runnable. Both queries
+   return a row once it is applied:
+
+   ```sql
+   select column_name from information_schema.columns
+     where table_schema = 'public' and table_name = 'professionals' and column_name = 'display_name';
+   select to_regclass('public.profile_photos') where to_regclass('public.profile_photos') is not null;
+   ```
+
+   Then check that the client roles got nothing. This query must return no rows:
+
+   ```sql
+   select grantee, table_name, privilege_type from information_schema.role_table_grants
+     where table_schema = 'public' and table_name = 'profile_photos' and grantee in ('anon', 'authenticated', 'PUBLIC');
+   ```
+2. **Backend.** `cd backend && railway up . --path-as-root --service backend --ci` (after the vm1 cutover,
+   `deploy/vm1/deploy.sh`). Then `/health/deep` reports `"service":"backend"` and a signed-in `GET /auth/me`
+   carries `display_name` and `avatar_updated_at`.
+
+`scripts/db/profile-console-test.sh` proves the migration against a throwaway PostgreSQL (idempotent, no client
+grant, RLS on, cascade on account delete). The column and the table are not yet in the schema artefact
+(#423, #432).
 
 ### #279 round: PostgREST closure + logout contract
 

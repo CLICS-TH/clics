@@ -3,10 +3,15 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { json, PORTAL_PAGES, PUBLIC } from '../lib/portal.mjs';
-import { assertControlFloors, assertTextFloor, assertTouchTarget } from '../lib/floors.mjs';
+import { assertControlFloors, assertTextFloor, assertTouchTarget, FLOORS } from '../lib/floors.mjs';
+import { jpegFacts } from '../fixtures/jpeg.mjs';
+import { makeExifPhoto } from '../fixtures/make-exif-photo.mjs';
 
 // The stacked-label detector portal-language uses too (its unit controls: scripts/conventions/portal-language.test.mjs).
 const { stackedInText } = await import(pathToFileURL(join(PUBLIC, '..', '..', 'scripts', 'conventions', 'portal-language-detect.mjs')).href);
+
+// The initials rule's cases, shared with the dashboard's jest test of its twin (audit-dashboard/lib/profile.ts).
+const INITIALS_CASES = JSON.parse(readFileSync(new URL('../fixtures/initials-cases.json', import.meta.url), 'utf8')).cases;
 
 // The ids of the protected lines (physician-ui/protected-text.json): a data-protected mark counts only with one.
 const PROTECTED_IDS = JSON.parse(readFileSync(join(PUBLIC, '..', 'protected-text.json'), 'utf8')).texts.flatMap((t) => t.lines.map((l) => l.id));
@@ -209,6 +214,142 @@ async function assertMenuWords(page, names, what) {
   if (got.join(' | ') !== want.join(' | ')) fail(`${what} reads [${got.join(' | ')}] in ${lang}, expected [${want.join(' | ')}]`);
 }
 
+// ---- the profile console, usage ring, rail avatar and Edit profile (spec #564) ----
+
+// The account the console rows read: an email, a specialty and a position, and the contract's new fields.
+const EMAIL = 'somchai.doctor@example.test';
+const PROFILE_USER = { ...USER, email: EMAIL, specialty_name_th: 'อายุรศาสตร์', position: 'resident', display_name: null, avatar_updated_at: null };
+// The source photo the dialog is given: 640x480, EXIF with GPS data (scripts/conventions/fixtures/make-exif-photo.mjs),
+// made once per run with the runner's browser, as a file for setInputFiles.
+let exifPhoto = null;
+async function photoFile(portal) {
+  if (!exifPhoto) exifPhoto = await makeExifPhoto(portal.browser);
+  return { name: 'portrait-with-gps.jpg', mimeType: 'image/jpeg', buffer: exifPhoto };
+}
+// The section links, in the console's order (spec #564 "Console order" item 5).
+const LINKS = ['/lpdp', '/identity', '/payment', '/manual'];
+const LINK_WORDS = { th: ['ความก้าวหน้า', 'ยืนยันตัวตน', 'การรับเงิน', 'คู่มือ', 'ตรวจประเมิน'], en: ['Progress', 'Identity', 'Payments', 'Manual', 'Auditor console'] };
+// The words the ring's button says, as js/shell.js usageWords writes them.
+const USAGE_WORDS = {
+  ok: { th: (p) => `ใช้โควตา AI ไปแล้ว ${p}%`, en: (p) => `${p}% of AI allowance used` },
+  warn: { th: (p) => `ใช้โควตา AI ไปแล้ว ${p}% ใกล้ครบแล้ว`, en: (p) => `${p}% of AI allowance used, nearly full` },
+  full: { th: (p) => `ใช้โควตา AI ครบแล้ว (${p}%)`, en: (p) => `AI allowance used up (${p}%)` },
+};
+// The ring's colour for each state: the existing meter's, as its text tokens (css/main.css).
+const RING_TOKEN = { ok: '--success-text', warn: '--warning-text', full: '--error-text' };
+// Each refusal's line, as js/profile-edit.js holds it.
+const REFUSAL_LINES = {
+  display_name_too_long: { th: 'ชื่อที่แสดงยาวได้ไม่เกิน 60 ตัวอักษร', en: 'The display name can be at most 60 characters.' },
+  display_name_invalid: { th: 'ชื่อที่แสดงต้องอยู่ในบรรทัดเดียว และไม่มีอักขระควบคุม', en: 'The display name must be one line, with no control characters.' },
+  avatar_type: { th: 'รูปต้องเป็นไฟล์ JPEG, PNG หรือ WebP', en: 'The photo must be a JPEG, PNG or WebP file.' },
+  avatar_too_large: { th: 'รูปที่ย่อแล้วยังใหญ่เกินไป กรุณาเลือกรูปอื่น', en: 'The resized photo is still too large. Please choose another photo.' },
+  avatar_dimensions: { th: 'ขนาดภาพกว้างหรือสูงเกินกว่าที่รับได้ กรุณาเลือกรูปอื่น', en: 'The photo is too wide or too tall. Please choose another photo.' },
+  avatar_exif: { th: 'รูปยังมีข้อมูลกล้องหรือตำแหน่งติดอยู่ กรุณาเลือกรูปอื่น', en: 'The photo still carries camera or location data. Please choose another photo.' },
+  413: { th: 'รูปมีขนาดใหญ่เกินกว่าที่ส่งได้ กรุณาเลือกรูปอื่น', en: 'The photo is too large to send. Please choose another photo.' },
+  generic: { th: 'บันทึกโปรไฟล์ไม่สำเร็จ กรุณาลองใหม่', en: 'Could not save your profile. Please try again.' },
+  fileTooBig: { th: 'ไฟล์รูปต้องมีขนาดไม่เกิน 10 MB', en: 'The photo file must be 10 MB or smaller.' },
+};
+// A 60-code-point shown name (Thai vowels and tone marks count one each), as long as the contract allows.
+const LONG_NAME = Array.from('ศาสตราจารย์ นายแพทย์ สมชาย ใจดีมีเมตตา ผู้เชี่ยวชาญด้านอายุรศาสตร์โรคหัวใจและหลอดเลือดทั่วประเทศ').slice(0, 60).join('');
+if (Array.from(LONG_NAME).length !== 60) throw new Error('LONG_NAME is not 60 code points');
+
+// The stub of the contract (spec #564 "API contract") on top of shellApi: /auth/me with the new fields, the name,
+// the photo. `st.me` is what /auth/me answers and can be changed by a check; `st.seen` holds every request with
+// its Authorization header; `st.uploads` the decoded bytes of each PUT /auth/me/avatar. `refuse(req, path)`
+// returns { status, body } to refuse a profile request.
+function profileApi(portal, { me = {}, photo = null, refuse = null, over = null } = {}) {
+  const st = { me: { ...PROFILE_USER, linked_providers: ['google'], usage_limit_effective_usd: 1, usage_cost_usd: 0.2, ...me }, photo, seen: [], uploads: [] };
+  shellApi(portal, {
+    over: async (req, res, path) => {
+      st.seen.push({ method: req.method, path, body: req.body, auth: req.headers.authorization || null });
+      if (over && (await over(req, res, path)) === true) return true;
+      if (path === '/auth/me' && req.method === 'GET') { json(res, 200, { user: st.me }); return true; }
+      if (path === '/auth/me/profile' || path === '/auth/me/avatar') {
+        const no = refuse && refuse(req, path);
+        if (no && typeof no.body === 'string') { res.writeHead(no.status, { 'content-type': 'text/html' }); res.end(no.body); return true; }
+        if (no) { json(res, no.status, no.body); return true; }
+      }
+      if (path === '/auth/me/profile' && req.method === 'PATCH') {
+        const v = req.body ? req.body.display_name : null;
+        st.me.display_name = typeof v === 'string' && v.trim() ? v.trim() : null;
+        json(res, 200, { display_name: st.me.display_name });
+        return true;
+      }
+      if (path === '/auth/me/avatar' && req.method === 'PUT') {
+        const bytes = Buffer.from(String(req.body && req.body.image), 'base64');
+        st.uploads.push(bytes);
+        st.photo = bytes;
+        st.me.avatar_updated_at = new Date(Date.UTC(2026, 11, 5, 0, 0, st.uploads.length)).toISOString();
+        json(res, 200, { avatar_updated_at: st.me.avatar_updated_at });
+        return true;
+      }
+      if (path === '/auth/me/avatar' && req.method === 'GET') {
+        if (!st.photo) { json(res, 404, { error: 'Not found' }); return true; }
+        res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'private, no-store' });
+        res.end(st.photo);
+        return true;
+      }
+      if (path === '/auth/me/avatar' && req.method === 'DELETE') { st.photo = null; st.me.avatar_updated_at = null; res.writeHead(204).end(); return true; }
+      if (path === '/auth/request-auditor') { json(res, 200, { can_audit: false, request: null }); return true; }
+      if (/^\/ples\/[^/]+\/message$/.test(path) && req.method === 'POST') {
+        json(res, 200, { content: 'Noted.', refs: [], socratic_question: null, message_id: 'm-turn', turn_count: 2, token_count: 0 });
+        return true;
+      }
+      return false;
+    },
+  });
+  return st;
+}
+const calls = (st, method, path) => st.seen.filter((r) => r.method === method && r.path === path);
+
+// A page in the console's account, Google sign-in as configured without its outside scripts (so Link Google
+// and Request auditor rights can show), opened at 1280px, or as a phone at 320x568 with the drawer open, or in a
+// window of `size` ({ width, height }) without phone emulation.
+async function openProfileShell(portal, path, { phone = false, storage = {}, size = null } = {}) {
+  const page = await openSignedIn(portal, '/favicon.svg', { phone, user: PROFILE_USER, storage });
+  await page.addInitScript(() => { window.CLICS_SUPABASE_CONFIGURED = true; window.sbClient = {}; window.clicsGoogleSignIn = () => {}; });
+  if (phone) await page.setViewportSize({ width: 320, height: 568 });
+  else if (size) await page.setViewportSize({ width: size.width, height: size.height });
+  await page.goto(portal.origin + path, { waitUntil: 'load' });
+  await page.locator('#shellHistory .shell-entry').first().waitFor({ state: 'attached' });
+  await page.waitForFunction(() => !!document.getElementById('shellProfileBtn'));
+  await settle(200);
+  if (phone) await openDrawer(page);
+  return page;
+}
+async function openConsole(page, from = '#shellProfileBtn') {
+  await page.click(from);
+  await page.locator('#shellProfileMenu[role="dialog"]').waitFor();
+}
+// The accessible name of the one element `locator` matches, as the browser computes it.
+async function accessibleName(locator) {
+  const snap = await locator.ariaSnapshot();
+  const m = /^- \w+ "((?:[^"\\]|\\.)*)"/.exec(snap.trim());
+  return m ? m[1].replace(/\\"/g, '"') : '';
+}
+// WCAG contrast of two CSS colours (rgb()/rgba(), opaque).
+function ratio(a, b) {
+  const lum = (c) => { const [r, g, bl] = c.match(/[\d.]+/g).slice(0, 3).map(Number).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * bl; };
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+const tokenColour = (page, token) => page.evaluate((t) => { const n = document.createElement('i'); n.style.color = `var(${t})`; document.body.append(n); const c = getComputedStyle(n).color; n.remove(); return c; }, token);
+const theme = (page, t) => page.evaluate((x) => document.documentElement.setAttribute('data-theme', x), t);
+const visible = (page, sel) => page.locator(sel).filter({ visible: true });
+// Every control of the open console at phone width, against both floors.
+async function consoleFloors(page) {
+  await assertControlFloors(visible(page, '#shellProfileMenu :is(a[href], button:not([disabled]))'));
+  await assertTextFloor(page.locator('#shellProfileEmail'));
+  await assertTextFloor(page.locator('#shellProfileMenu .shell-profile-who'));
+}
+// The open Edit profile dialog.
+async function openEdit(page) {
+  if (!(await page.locator('#shellProfileMenu').isVisible())) await openConsole(page);
+  await page.click('#shellEditProfile');
+  await page.locator('.profile-card[role="dialog"]').waitFor();
+}
+const errorLine = async (page) => (await page.locator('#profileError').innerText()).replace(/\s+/g, ' ').trim();
+
 export default {
   // One sidebar on every signed-in page, the same on each, and no page keeps a top bar of its own.
   'portal-shell/sidebar': async ({ portal }) => {
@@ -276,10 +417,14 @@ export default {
     shellApi(portal);
     const phone = await openShell(portal, '/identity', { phone: true });
     await openDrawer(phone);
-    for (const sel of ['.shell-logo', '#shellNewPle', '#shellSearch', '#shellNewFolder', '.shell-folder-toggle', '.shell-entry-link', '#shellHistory [data-menu]', '#shellLinks a:not([hidden])', '#shellProfileBtn']) {
+    for (const sel of ['.shell-logo', '#shellNewPle', '#shellSearch', '#shellNewFolder', '.shell-folder-toggle', '.shell-entry-link', '#shellHistory [data-menu]', '#shellProfileBtn']) {
       await assertControlFloors(phone.locator('#shellSidebar ' + sel));
     }
     await assertOneLanguage(phone.locator('#shellSidebar'), 'the sidebar');
+    // The section links are in the profile console (#564): measured there.
+    await phone.click('#shellProfileBtn');
+    await assertControlFloors(phone.locator('#shellProfileMenu #shellLinks a:not([hidden])'));
+    await phone.keyboard.press('Escape');
     // The failed-load line's Retry, at phone width.
     portal.setApi((req, res) => json(res, 200, {}));
     const downPhone = await openSignedIn(portal, '/identity', { phone: true });
@@ -581,7 +726,9 @@ export default {
     await menu.locator('.usage-compact').waitFor();
     if (await menu.locator('.toggle-btn').count() !== 2) fail(`the profile menu holds ${await menu.locator('.toggle-btn').count()} display toggles, expected theme and layout view`);
     if (!/20%/.test(await menu.locator('.usage-compact').innerText())) fail('the profile menu does not show the AI usage');
-    if (!(await menu.innerText()).includes('แพทย์ ทดสอบ')) fail('the profile menu does not name the account');
+    // The shown name (#564): with no display name, the registered name in the reader's language.
+    const registered = (await langOf(page)) === 'en' ? USER.full_name_en : USER.full_name_th;
+    if (!(await menu.innerText()).includes(registered)) fail(`the profile menu does not name the account "${registered}"`);
     if (await page.locator('#linkGoogleBtn').count() !== 1 || await page.locator('#linkGoogleBtn').isVisible()) fail('Link Google must exist and stay hidden for an account that has linked Google');
     await page.keyboard.press('Escape');
     if (await menu.isVisible() || await focusId(page) !== 'shellProfileBtn') fail('Escape did not close the profile menu and return focus to its button');
@@ -664,6 +811,7 @@ export default {
       name: document.getElementById('shellCollapse').getAttribute('aria-label'),
       historyShown: document.getElementById('shellHistory').getClientRects().length > 0,
       logout: document.querySelectorAll('#logoutBtn').length,
+      railAvatar: !!document.getElementById('shellRailProfile') && document.getElementById('shellRailProfile').getClientRects().length > 0,
     }));
     const open = await measure();
     if (open.attr !== 'open' || open.width !== 288 || open.mainLeft !== 288 || open.expanded !== 'true') fail(`open sidebar: ${JSON.stringify(open)}`);
@@ -671,6 +819,7 @@ export default {
     const shut = await measure();
     if (shut.attr !== 'collapsed' || shut.width !== 60 || shut.mainLeft !== 60 || shut.expanded !== 'false' || shut.stored !== '1' || shut.historyShown) fail(`collapsed sidebar: ${JSON.stringify(shut)}`);
     if (shut.name !== COPY.expand[await langOf(page)] || shut.logout !== 1) fail(`the rail's expand button is named "${shut.name}", or Sign out left the page`);
+    if (!shut.railAvatar || open.railAvatar) fail(`the rail's avatar button shows ${shut.railAvatar ? 'on the open sidebar too' : 'nowhere on the rail'}`);
     // Reload with the shell script withheld: the <head> alone must reserve the rail, so nothing shifts on load.
     await page.route('**/js/shell.js', (r) => r.abort());
     await page.reload({ waitUntil: 'load' });
@@ -759,5 +908,566 @@ export default {
     await phone.locator('.skip-link').focus();
     await assertControlFloors(phone.locator('.skip-link'));
     await assertTouchTarget(phone.locator('.skip-link'));
+  },
+
+  // The five section links are in the profile console, not the sidebar body (#564): Progress, Identity, Payments,
+  // Manual, and Audit for an account that can audit only, going where it went on master; the page being read is
+  // marked.
+  'portal-shell/console-links': async ({ portal }) => {
+    for (const me of [{}, { can_audit: true }]) {
+      profileApi(portal, { me });
+      const page = await openProfileShell(portal, '/identity');
+      const where = me.can_audit ? 'an auditor' : 'a physician';
+      const outside = await page.evaluate((hrefs) => [...document.querySelectorAll('#shellSidebar a')]
+        .filter((a) => !a.closest('#shellProfileMenu') && (hrefs.includes(a.getAttribute('href')) || a.id === 'shellAuditorLink' || /\/audit/.test(a.getAttribute('href') || '')))
+        .map((a) => a.getAttribute('href') || a.id), LINKS);
+      if (outside.length) fail(`${where}: the sidebar body still holds the section links [${outside}]`);
+      if (await page.locator('#shellLinks').evaluate((n) => !n.closest('#shellProfileMenu'))) fail(`${where}: the section links are not inside the profile console`);
+      await openConsole(page);
+      const lang = await langOf(page);
+      const shown = await visible(page, '#shellProfileMenu #shellLinks a').evaluateAll((as) => as.map((a) => ({ href: a.getAttribute('href'), text: a.innerText.trim(), current: a.getAttribute('aria-current') })));
+      const want = me.can_audit ? [...LINKS, '/audit/login'] : LINKS;
+      if (shown.map((a) => a.href).join() !== want.join()) fail(`${where}: the console's links are [${shown.map((a) => a.href)}], expected [${want}]`);
+      if (shown.map((a) => a.text).join('|') !== LINK_WORDS[lang].slice(0, want.length).join('|')) fail(`${where}: the console's links read [${shown.map((a) => a.text).join(' | ')}]`);
+      if (shown.filter((a) => a.current === 'page').map((a) => a.href).join() !== '/identity') fail(`${where}: aria-current marks [${shown.filter((a) => a.current).map((a) => a.href)}] on /identity`);
+      if (!me.can_audit && await page.locator('#shellAuditorLink[href]').count()) fail('a physician who cannot audit is given an Audit link');
+      for (const t of ['light', 'dark']) { await theme(page, t); await assertContrast(page, '#shellProfileMenu #shellLinks a:not([hidden])', `console links (${where})`, { deep: true }); }
+      await theme(page, 'light');
+      await assertOneLanguage(page.locator('#shellLinks'), 'the console links');
+      await page.click('#shellProfileMenu a[href="/lpdp"]');
+      await page.waitForURL(portal.origin + '/lpdp');
+      const phone = await openProfileShell(portal, '/identity', { phone: true });
+      await openConsole(phone);
+      await assertControlFloors(visible(phone, '#shellProfileMenu #shellLinks a'));
+      await assertOneLanguage(phone.locator('#shellLinks'), 'the console links at 320px');
+    }
+  },
+
+  // The console holds the spec's items in the spec's order: email, profile header (avatar, shown name, specialty ·
+  // position), Edit profile, divider, the links, divider, theme and view toggles then the language switch, the AI
+  // allowance, Link Google and Request auditor rights, divider, Sign out. Nothing the menu held on master is lost.
+  'portal-shell/console-order': async ({ portal }) => {
+    profileApi(portal, { me: { linked_providers: [] } });
+    const page = await openProfileShell(portal, '/identity');
+    await openConsole(page);
+    await page.locator('#shellAuditorRequest button').waitFor();
+    await page.locator('#linkGoogleBtn').waitFor();
+    await page.locator('#shellUsage.usage-compact').waitFor();
+    const order = await page.evaluate(() => {
+      const box = document.getElementById('shellProfileMenu');
+      const ITEMS = [['email', '#shellProfileEmail'], ['header', '.shell-profile-id'], ['edit', '#shellEditProfile'], ['links', '#shellLinks'],
+        ['toggles', '#shellToggles'], ['language', '.shell-lang'], ['allowance', '#shellUsage'], ['google', '#linkGoogleWrap'], ['auditor', '#shellAuditorRequest'], ['signout', '#logoutBtn']];
+      const tag = (n) => (n.matches('hr') ? 'divider' : (ITEMS.find(([, sel]) => n.matches(sel) || n.querySelector(sel)) || [n.className || n.tagName])[0]);
+      const kids = [...box.children].filter((n) => n.getClientRects().length > 0);
+      const tops = kids.map((n) => n.getBoundingClientRect().top);
+      return { tags: kids.map(tag), descending: tops.some((t, i) => i && t < tops[i - 1]) };
+    });
+    const want = ['email', 'header', 'edit', 'divider', 'links', 'divider', 'toggles', 'language', 'allowance', 'google', 'auditor', 'divider', 'signout'];
+    if (order.tags.join() !== want.join()) fail(`the console reads [${order.tags.join(', ')}], expected [${want.join(', ')}]`);
+    if (order.descending) fail('the console\'s items are not laid out top to bottom in that order');
+    const lang = await langOf(page);
+    const email = page.locator('#shellProfileEmail');
+    if ((await email.innerText()).trim() !== EMAIL || await email.getAttribute('data-content') === null) fail(`the email line reads "${await email.innerText()}", or is not marked as stored data`);
+    const head = await page.evaluate(() => ({ avatar: !!document.querySelector('#shellProfileMenu .shell-profile-id .shell-avatar'), name: document.getElementById('shellProfileName').innerText.trim(), line: document.getElementById('shellProfileLine').innerText.replace(/\s+/g, ' ').trim() }));
+    const line = { th: 'อายุรศาสตร์ · แพทย์ประจำบ้าน', en: 'อายุรศาสตร์ · Resident' }[lang];
+    if (!head.avatar || head.name !== { th: USER.full_name_th, en: USER.full_name_en }[lang] || head.line !== line) fail(`the profile header reads ${JSON.stringify(head)}, expected an avatar, the shown name and "${line}"`);
+    if (await page.locator('#shellProfileMenu .toggle-btn').count() !== 2) fail('the console lost the theme and view toggles');
+    if (!/20%/.test(await page.locator('#shellUsage').innerText())) fail('the console lost the AI allowance meter');
+    if (await page.locator('#shellProfileMenu .lang-switch [data-set-lang]').count() !== 2) fail('the console lost the language switch');
+    for (const t of ['light', 'dark']) { await theme(page, t); await assertContrast(page, '#shellProfileMenu :is(a, button, p, span, div, b)', `the console (${t})`, { deep: true }); }
+    await theme(page, 'light');
+    await assertOneLanguage(page.locator('#shellProfileMenu'), 'the console');
+    const phone = await openProfileShell(portal, '/identity', { phone: true });
+    await openConsole(phone);
+    await phone.locator('#shellAuditorRequest button').waitFor();
+    await consoleFloors(phone);
+    await assertOneLanguage(phone.locator('#shellProfileMenu'), 'the console at 320px');
+  },
+
+  // A 60-character shown name wraps to at most two lines in the console, then an ellipsis; in the profile button
+  // it is one line with an ellipsis. Both are marked as stored data and never translated; with no display name
+  // the registered name follows the language, also on a live switch.
+  'portal-shell/console-name': async ({ portal }) => {
+    const st = profileApi(portal, { me: { display_name: LONG_NAME } });
+    for (const phone of [false, true]) {
+      const page = await openProfileShell(portal, '/identity', { phone });
+      const at = phone ? '320px' : '1280px';
+      const btn = await page.locator('#shellProfileBtnName').evaluate((n) => { const s = getComputedStyle(n); const lh = parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.45;
+        return { text: n.textContent, content: n.hasAttribute('data-content'), lines: n.getBoundingClientRect().height / lh, ellipsis: s.textOverflow === 'ellipsis' && s.whiteSpace === 'nowrap', cut: n.scrollWidth > n.clientWidth }; });
+      if (btn.text !== LONG_NAME || !btn.content) fail(`${at}: the profile button shows "${btn.text}" (data-content ${btn.content}), expected the display name as stored`);
+      if (btn.lines > 1.2 || !btn.ellipsis || !btn.cut) fail(`${at}: the profile button's name is ${btn.lines.toFixed(2)} lines (ellipsis ${btn.ellipsis}, cut ${btn.cut}), expected one line cut with an ellipsis`);
+      await openConsole(page);
+      const head = await page.locator('#shellProfileName').evaluate((n) => { const s = getComputedStyle(n); const lh = parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.45;
+        return { text: n.textContent, content: n.hasAttribute('data-content'), lines: n.getBoundingClientRect().height / lh, clamp: s.webkitLineClamp, cut: n.scrollHeight > n.clientHeight + 1 }; });
+      if (head.text !== LONG_NAME || !head.content) fail(`${at}: the console shows "${head.text}" (data-content ${head.content})`);
+      if (head.lines > 2.2 || String(head.clamp) !== '2' || !head.cut) fail(`${at}: the console's name is ${head.lines.toFixed(2)} lines (line clamp ${head.clamp}, cut ${head.cut}), expected two lines and an ellipsis`);
+      await assertTextFloor(page.locator('#shellProfileName'));
+      await assertTextFloor(page.locator('#shellProfileBtnName'));
+      await page.context().close();
+    }
+    // No display name: the registered name in the reader's language, re-picked by a live switch.
+    st.me.display_name = null;
+    const page = await openProfileShell(portal, '/identity');
+    const names = { th: USER.full_name_th, en: USER.full_name_en };
+    const read = () => page.evaluate(() => [document.getElementById('shellProfileBtnName').textContent, document.getElementById('shellProfileName').textContent]);
+    const lang = await langOf(page);
+    if ((await read()).join('|') !== `${names[lang]}|${names[lang]}`) fail(`with no display name the button and console read [${await read()}] in ${lang}, expected "${names[lang]}"`);
+    await openConsole(page);
+    const other = lang === 'th' ? 'en' : 'th';
+    await page.click(`#shellProfileMenu .lang-switch [data-set-lang="${other}"]`);
+    if ((await read()).join('|') !== `${names[other]}|${names[other]}`) fail(`after a switch to ${other} the button and console read [${await read()}], expected "${names[other]}"`);
+    await page.click(`#shellProfileMenu .lang-switch [data-set-lang="${lang}"]`);
+  },
+
+  // The console stays a dialog: Tab and Shift+Tab cycle inside it, Escape and an outside click close it and give
+  // focus back to its button, and it scrolls when taller than a 320x568 screen, Sign out reachable.
+  'portal-shell/console-dialog': async ({ portal }) => {
+    profileApi(portal, { me: { linked_providers: [] } });
+    const page = await openProfileShell(portal, '/identity');
+    const btn = page.locator('#shellProfileBtn');
+    if (await btn.getAttribute('aria-haspopup') !== 'dialog' || await btn.getAttribute('aria-controls') !== 'shellProfileMenu') fail('the profile button does not announce the console as a dialog');
+    await openConsole(page);
+    await page.locator('#shellAuditorRequest button').waitFor();
+    const named = await page.locator('#shellProfileMenu').evaluate((n) => ({ role: n.getAttribute('role'), name: n.getAttribute('aria-label') }));
+    if (named.role !== 'dialog' || !named.name) fail(`the open console is ${JSON.stringify(named)}`);
+    const inside = () => page.evaluate(() => !!document.activeElement.closest('#shellProfileMenu'));
+    if (!(await inside())) fail(`opening the console left focus on ${await focusId(page)}`);
+    for (const key of ['Tab', 'Shift+Tab']) {
+      for (let i = 0; i < 24; i++) {
+        await page.keyboard.press(key);
+        if (!(await inside())) fail(`${key} #${i + 1} left the open console for ${await focusId(page)}`);
+      }
+    }
+    // From its button (focused while it is open), Tab enters it.
+    await btn.focus();
+    await page.keyboard.press('Tab');
+    if (!(await inside())) fail('Tab from the profile button does not enter the open console');
+    await page.keyboard.press('Escape');
+    if (await page.locator('#shellProfileMenu').isVisible() || await focusId(page) !== 'shellProfileBtn') fail(`Escape left the console ${await page.locator('#shellProfileMenu').isVisible() ? 'open' : 'closed'} with focus on ${await focusId(page)}`);
+    await openConsole(page);
+    await page.mouse.click(900, 450);
+    await settle(100);
+    if (await page.locator('#shellProfileMenu').isVisible() || await focusId(page) !== 'shellProfileBtn') fail(`an outside click left the console ${await page.locator('#shellProfileMenu').isVisible() ? 'open' : 'closed'} with focus on ${await focusId(page)}`);
+    // 1280px: wholly on screen.
+    await openConsole(page);
+    const box = await page.locator('#shellProfileMenu').boundingBox();
+    if (box.y < 0 || box.y + box.height > 900 + 0.5 || box.x < 0) fail(`at 1280px the console sits at ${JSON.stringify(box)}, partly off screen`);
+    // 320x568: taller than the screen, so it scrolls inside, on screen, and Sign out is reached by scrolling it.
+    const phone = await openProfileShell(portal, '/identity', { phone: true });
+    await openConsole(phone);
+    await phone.locator('#shellAuditorRequest button').waitFor();
+    const fit = await phone.locator('#shellProfileMenu').evaluate((n) => { const r = n.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, scrolls: n.scrollHeight > n.clientHeight + 1, overflow: getComputedStyle(n).overflowY }; });
+    if (fit.top < 0 || fit.bottom > 568 + 0.5 || fit.left < 0 || fit.right > 320 + 0.5) fail(`at 320x568 the console sits off screen: ${JSON.stringify(fit)}`);
+    if (!fit.scrolls || !/auto|scroll/.test(fit.overflow)) fail(`at 320x568 the console does not scroll: ${JSON.stringify(fit)}`);
+    await phone.locator('#logoutBtn').scrollIntoViewIfNeeded();
+    const reach = await phone.locator('#logoutBtn').evaluate((b) => { const r = b.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!hit && b.contains(hit); });
+    if (!reach) fail('at 320x568 Sign out cannot be reached by scrolling the console');
+    await consoleFloors(phone);
+  },
+
+  // The usage ring: inside the profile button (one tab stop), no number in it, the figure and state in the
+  // button's accessible name and tooltip; the meter's figure and its green / amber / red at 0%, 79%, 80%, 100%,
+  // each colour >= 3:1 on the sidebar in both themes; after a chat turn it follows without a reload, and an idle
+  // page asks /auth/me no more.
+  'portal-shell/usage-ring': async ({ portal }) => {
+    for (const [cost, pct, level] of [[0, 0, 'ok'], [0.79, 79, 'ok'], [0.8, 80, 'warn'], [1, 100, 'full']]) {
+      profileApi(portal, { me: { usage_limit_effective_usd: 1, usage_cost_usd: cost } });
+      const page = await openProfileShell(portal, '/identity');
+      const lang = await langOf(page);
+      const ring = page.locator(`#shellProfileBtn .shell-ring[data-level="${level}"]`);
+      await ring.waitFor({ timeout: 5000 }).catch(() => fail(`at ${pct}% the profile button holds no ${level} usage ring`));
+      const got = await page.evaluate(() => {
+        const b = document.getElementById('shellProfileBtn');
+        const r = b.querySelector('.shell-ring');
+        const fill = r.querySelector('.shell-ring-fill');
+        const [on, len] = (fill.getAttribute('stroke-dasharray') || '0 1').split(/\s+/).map(Number);
+        const box = r.getBoundingClientRect();
+        return { text: r.textContent.trim(), textNodes: r.querySelectorAll('text').length, focusables: b.querySelectorAll('a[href], button, input, [tabindex]').length,
+          stroke: getComputedStyle(fill).stroke, sidebar: getComputedStyle(document.getElementById('shellSidebar')).backgroundColor, share: on / len, w: box.width, h: box.height, title: b.title };
+      });
+      const words = USAGE_WORDS[level][lang](pct);
+      if (got.text || got.textNodes) fail(`at ${pct}% the ring holds text "${got.text}"`);
+      if (got.focusables) fail('the ring adds a tab stop inside the profile button');
+      if (got.w < 20 || got.w > 28 || got.h < 20 || got.h > 28) fail(`the ring is ${got.w}x${got.h}px, expected about 24px`);
+      if (Math.abs(got.share * 100 - pct) > 1) fail(`at ${pct}% the ring is ${(got.share * 100).toFixed(1)}% filled`);
+      const name = await accessibleName(page.locator('#shellProfileBtn'));
+      if (!name.includes(words)) fail(`at ${pct}% the profile button is named "${name}", expected it to say "${words}"`);
+      if (!got.title.includes(words)) fail(`at ${pct}% the profile button's tooltip reads "${got.title}", expected "${words}"`);
+      if (got.stroke !== await tokenColour(page, RING_TOKEN[level])) fail(`at ${pct}% the ring is ${got.stroke}, not the meter's ${level} colour (${RING_TOKEN[level]})`);
+      for (const t of ['light', 'dark']) {
+        await theme(page, t);
+        const c = await page.evaluate(() => [getComputedStyle(document.querySelector('#shellProfileBtn .shell-ring-fill')).stroke, getComputedStyle(document.getElementById('shellSidebar')).backgroundColor]);
+        if (ratio(c[0], c[1]) < 3) fail(`at ${pct}% the ring is ${ratio(c[0], c[1]).toFixed(2)}:1 on the sidebar in the ${t} theme, floor 3:1`);
+        // And on the button's own hover background (the sidebar's where the hover paints nothing).
+        await page.hover('#shellProfileBtn');
+        await settle(350);
+        const h = await page.evaluate(() => {
+          const bg = getComputedStyle(document.getElementById('shellProfileBtn')).backgroundColor;
+          const clear = /^rgba\(.*,\s*0\)$/.test(bg) || bg === 'transparent';
+          return [getComputedStyle(document.querySelector('#shellProfileBtn .shell-ring-fill')).stroke, clear ? getComputedStyle(document.getElementById('shellSidebar')).backgroundColor : bg];
+        });
+        if (ratio(h[0], h[1]) < 3) fail(`at ${pct}% the ring is ${ratio(h[0], h[1]).toFixed(2)}:1 on the hovered profile button (${h[1]}) in the ${t} theme, floor 3:1`);
+        await page.mouse.move(0, 0);
+      }
+      await theme(page, 'light');
+      await openConsole(page);
+      const meter = (await page.locator('#shellUsage.usage-compact').innerText()).replace(/\s+/g, ' ');
+      if (!meter.includes(`${pct}%`)) fail(`at ${pct}% the console's meter reads "${meter}", the ring says ${pct}%`);
+      await page.context().close();
+    }
+    // After a chat turn: the ring follows the new usage without a reload. The turn carries no display name.
+    const st = profileApi(portal, { me: { usage_limit_effective_usd: 1, usage_cost_usd: 0.1, display_name: 'หมอโจ้ทดสอบ' } });
+    const chat = await openProfileShell(portal, '/ple-chat?id=p-open');
+    await chat.locator('#shellProfileBtn .shell-ring[data-level="ok"][data-pct="10"]').waitFor();
+    await chat.locator('#sendBtn:not([disabled])').waitFor();
+    await chat.evaluate(() => { window.__sameChat = true; });
+    await settle(500);
+    const meBeforeTurn = calls(st, 'GET', '/auth/me').length;
+    st.me.usage_cost_usd = 0.85;
+    await chat.fill('#input', 'ผู้ป่วยมีไข้สามวัน');
+    await chat.click('#sendBtn');
+    await chat.locator('#shellProfileBtn .shell-ring[data-level="warn"][data-pct="85"]').waitFor({ timeout: 8000 }).catch(() => fail('after a chat turn the ring did not move to 85% (amber)'));
+    if (!(await chat.evaluate(() => window.__sameChat))) fail('the ring moved by a reload');
+    await settle(1000);
+    const turnMe = calls(st, 'GET', '/auth/me').length - meBeforeTurn;
+    if (turnMe > 1) fail(`one chat turn asked /auth/me ${turnMe} times, expected at most once`);
+    const posted = calls(st, 'POST', '/ples/p-open/message');
+    if (posted.length !== 1) fail(`the chat turn was posted ${posted.length} time(s)`);
+    // (Its `language` is the message's own script, js/ple-chat.js, not the interface language.)
+    if (/หมอโจ้ทดสอบ/.test(JSON.stringify(posted[0].body)) || /"display_name"|"ui_lang"|"interface_language"/.test(JSON.stringify(posted[0].body))) fail(`the chat turn carries the display name: ${JSON.stringify(posted[0].body)}`);
+    await chat.context().close();
+    // Idle: no polling, on the start screen and on an open PLE's chat page.
+    for (const [path, what] of [['/dashboard', 'start screen'], ['/ple-chat?id=p-open', 'chat page']]) {
+      const idle = await openProfileShell(portal, path);
+      await settle(1500);
+      const before = calls(st, 'GET', '/auth/me').length;
+      await settle(5000);
+      const after = calls(st, 'GET', '/auth/me').length;
+      if (after !== before) fail(`an idle ${what} asked /auth/me ${after - before} more time(s) in 5 s`);
+      await idle.context().close();
+    }
+    // 320px: the button with its ring, against both floors.
+    profileApi(portal, { me: { usage_limit_effective_usd: 1, usage_cost_usd: 0.8 } });
+    const phone = await openProfileShell(portal, '/identity', { phone: true });
+    await phone.locator('#shellProfileBtn .shell-ring[data-level="warn"]').waitFor();
+    await assertControlFloors(phone.locator('#shellProfileBtn'));
+  },
+
+  // Collapsed, the rail keeps a 44px avatar button at its foot, the usage ring around the avatar, and it opens
+  // the same console; Escape gives focus back to it. Measured wherever the Portal shows the rail: at 1280px, and
+  // at 320px in the computer view (clics_view=desktop leaves data-mobile unset, so css/shell.css shows the rail
+  // there too; the phone view has the drawer instead). Each width in both themes; English by portal-rows-in-english.
+  'portal-shell/rail-avatar': async ({ portal }) => {
+    for (const at of [{ width: 1280, height: 900 }, { width: 320, height: 568, storage: { clics_view: 'desktop' } }]) {
+      const where = `at ${at.width}px`;
+      profileApi(portal, { me: { usage_limit_effective_usd: 1, usage_cost_usd: 0.8 } });
+      const page = await openProfileShell(portal, '/identity', { size: at, storage: { clics_sidebar_collapsed: '1', ...(at.storage || {}) } });
+      const lang = await langOf(page);
+      const rail = page.locator('#shellRailProfile');
+      if (!(await rail.isVisible().catch(() => false))) fail(`${where}: the collapsed rail shows no avatar button`);
+      const look = await rail.evaluate((b) => {
+        const r = b.getBoundingClientRect(), a = b.querySelector('.shell-avatar'), g = b.querySelector('.shell-ring');
+        const ar = a && a.getBoundingClientRect(), gr = g && !g.hidden && g.getBoundingClientRect();
+        const side = document.getElementById('shellSidebar').getBoundingClientRect();
+        return { vw: innerWidth, w: r.width, h: r.height, bottom: r.bottom, vh: innerHeight, inRail: r.left >= side.left && r.right <= side.right, avatar: !!ar, ring: !!gr, level: g && g.getAttribute('data-level'),
+          around: !!(ar && gr && gr.left <= ar.left && gr.right >= ar.right && gr.top <= ar.top && gr.bottom >= ar.bottom), popup: b.getAttribute('aria-haspopup'), controls: b.getAttribute('aria-controls'),
+          mobile: document.documentElement.hasAttribute('data-mobile') };
+      });
+      if (look.vw !== at.width || look.mobile) fail(`${where}: the page is ${look.vw}px wide${look.mobile ? ' in the phone layout' : ''}, expected the computer layout at ${at.width}px`);
+      if (look.w < 44 || look.h < 44) fail(`${where}: the rail's avatar button is ${look.w}x${look.h}px, floor 44x44`);
+      if (at.width <= FLOORS.phoneMaxWidth) await assertTouchTarget(rail);
+      if (!look.inRail || look.vh - look.bottom > 24) fail(`${where}: the rail's avatar button is not at the foot of the rail: ${JSON.stringify(look)}`);
+      if (!look.avatar || !look.ring || !look.around || look.level !== 'warn') fail(`${where}: the rail's avatar button lacks the avatar with the ring around it: ${JSON.stringify(look)}`);
+      if (look.popup !== 'dialog' || look.controls !== 'shellProfileMenu') fail(`${where}: the rail's avatar button announces ${look.popup} for ${look.controls}`);
+      if (!(await accessibleName(rail)).includes(USAGE_WORDS.warn[lang](80))) fail(`${where}: the rail's avatar button is named "${await accessibleName(rail)}"`);
+      for (const t of ['light', 'dark']) {
+        await theme(page, t);
+        // The console it opens: right of the rail, inside the window, every control on screen and hit by a click there.
+        await openConsole(page, '#shellRailProfile');
+        const box = await page.locator('#shellProfileMenu').evaluate((n) => { const r = n.getBoundingClientRect(); return { left: r.left, top: r.top, bottom: r.bottom, right: r.right, vw: innerWidth, vh: innerHeight, links: n.querySelectorAll('#shellLinks a[href]').length }; });
+        if (box.left < 60 || box.top < 0 || box.bottom > box.vh + 0.5 || box.right > box.vw + 0.5 || box.links < 4) fail(`${where} (${t}): the console opened from the rail sits at ${JSON.stringify(box)}`);
+        const controls = visible(page, '#shellProfileMenu :is(a[href], button:not([disabled]))');
+        const n = await controls.count();
+        if (n < 6) fail(`${where} (${t}): the console opened from the rail shows ${n} controls`);
+        for (let i = 0; i < n; i++) {
+          const c = controls.nth(i);
+          await c.scrollIntoViewIfNeeded();
+          const hit = await c.evaluate((el) => {
+            const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+            const top = document.elementFromPoint(x, y);
+            return { ok: r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5 && !!top && (top === el || el.contains(top)), what: (el.id || el.getAttribute('href') || el.textContent.trim().slice(0, 30)), r: [r.left, r.top, r.right, r.bottom] };
+          });
+          if (!hit.ok) fail(`${where} (${t}): the console's "${hit.what}" cannot be reached at ${JSON.stringify(hit.r)}`);
+        }
+        if (at.width <= FLOORS.phoneMaxWidth) await consoleFloors(page);
+        if (await rail.getAttribute('aria-expanded') !== 'true') fail(`${where}: the rail's avatar button is not aria-expanded while the console is open`);
+        await page.keyboard.press('Escape');
+        if (await page.locator('#shellProfileMenu').isVisible() || await focusId(page) !== 'shellRailProfile') fail(`${where}: Escape from the console left focus on ${await focusId(page)}, expected the rail's avatar button`);
+        // The initials at the text floor and 4.5:1, the ring at 3:1 on the sidebar.
+        await assertTextFloor(page.locator('#shellRailAvatar'));
+        await assertContrast(page, '#shellRailAvatar', `${where}: the rail avatar's initials (${t})`);
+        const c = await page.evaluate(() => [getComputedStyle(document.querySelector('#shellRailRing .shell-ring-fill')).stroke, getComputedStyle(document.getElementById('shellSidebar')).backgroundColor]);
+        if (ratio(c[0], c[1]) < 3) fail(`${where}: the rail's ring is ${ratio(c[0], c[1]).toFixed(2)}:1 on the sidebar in the ${t} theme`);
+      }
+      await page.context().close();
+    }
+  },
+
+  // Edit profile: a dialog over the page with the photo (Choose photo, Remove photo), the name field (the
+  // registered name as placeholder, a counter x/60), Save and Cancel; focus trapped; Escape gives focus back to
+  // the profile button. A saved name and photo show in the button, the console, the rail and the start screen's
+  // greeting without a reload; Remove photo returns to initials; clearing the name returns to the registered name.
+  'portal-shell/edit-profile': async ({ portal }) => {
+    const st = profileApi(portal);
+    const page = await openProfileShell(portal, '/dashboard');
+    const lang = await langOf(page);
+    const registered = { th: USER.full_name_th, en: USER.full_name_en }[lang];
+    await openEdit(page);
+    const dlg = page.locator('.profile-card');
+    const form = await page.evaluate(() => ({ modal: document.querySelector('.profile-card').getAttribute('aria-modal'), named: !!document.querySelector('.profile-card').getAttribute('aria-labelledby'),
+      focus: document.activeElement.id, placeholder: document.getElementById('profileName').placeholder, count: document.getElementById('profileCount').textContent.trim(),
+      choose: !!document.getElementById('profileChoose'), save: !!document.getElementById('profileSave'), cancel: !!document.getElementById('profileCancel') }));
+    if (form.modal !== 'true' || !form.named || form.focus !== 'profileName' || !form.choose || !form.save || !form.cancel) fail(`the Edit profile dialog: ${JSON.stringify(form)}`);
+    if (form.placeholder !== registered || form.count !== '0/60') fail(`the name field's placeholder is "${form.placeholder}" and its counter "${form.count}", expected "${registered}" and 0/60`);
+    await page.fill('#profileName', 'หมอโจ้');
+    if ((await page.locator('#profileCount').innerText()).trim() !== `${Array.from('หมอโจ้').length}/60`) fail(`the counter reads "${await page.locator('#profileCount').innerText()}" for หมอโจ้`);
+    const inside = () => page.evaluate(() => !!document.activeElement.closest('.profile-card'));
+    for (const key of ['Tab', 'Shift+Tab']) for (let i = 0; i < 12; i++) { await page.keyboard.press(key); if (!(await inside())) fail(`${key} #${i + 1} left the Edit profile dialog`); }
+    await page.keyboard.press('Escape');
+    if (await dlg.count() || await focusId(page) !== 'shellProfileBtn') fail(`Escape left the dialog ${await dlg.count() ? 'open' : 'closed'} with focus on ${await focusId(page)}`);
+    if (calls(st, 'PATCH', '/auth/me/profile').length) fail('Escape saved the name');
+    // Cancel saves nothing.
+    await openEdit(page);
+    await page.fill('#profileName', 'ไม่บันทึก');
+    await page.click('#profileCancel');
+    if (await dlg.count() || calls(st, 'PATCH', '/auth/me/profile').length) fail('Cancel saved the name, or left the dialog open');
+    // Save a name and a photo.
+    await page.evaluate(() => { window.__sameEdit = true; });
+    await openEdit(page);
+    await page.fill('#profileName', '  หมอโจ้  ');
+    await page.setInputFiles('#profileFile', await photoFile(portal));
+    await page.locator('#profilePhoto img').waitFor();
+    await page.click('#profileSave');
+    await dlg.waitFor({ state: 'detached' });
+    if (await focusId(page) !== 'shellProfileBtn') fail(`after Save focus is on ${await focusId(page)}, expected the profile button`);
+    const named = calls(st, 'PATCH', '/auth/me/profile');
+    if (named.length !== 1 || named[0].body.display_name !== 'หมอโจ้') fail(`Save sent ${JSON.stringify(named.map((r) => r.body))}, expected display_name "หมอโจ้"`);
+    if (calls(st, 'PUT', '/auth/me/avatar').length !== 1) fail('Save did not upload the photo once');
+    const shows = () => page.evaluate(() => ({
+      button: document.getElementById('shellProfileBtnName').textContent, console: document.getElementById('shellProfileName').textContent,
+      greeting: (document.querySelector('#greeting [data-content]') || {}).textContent,
+      photos: ['shellProfileAvatar', 'shellRailAvatar', 'shellConsoleAvatar'].map((id) => { const i = document.querySelector('#' + id + ' img'); return i && /^blob:/.test(i.src) ? 'photo' : (document.getElementById(id).textContent || '').trim(); }),
+    }));
+    await page.waitForFunction(() => !!document.querySelector('#shellProfileAvatar img'), null, { timeout: 5000 }).catch(() => {});
+    let now = await shows();
+    if (now.button !== 'หมอโจ้' || now.console !== 'หมอโจ้' || now.greeting !== 'หมอโจ้') fail(`after Save the button, console and greeting read ${JSON.stringify(now)}, expected หมอโจ้`);
+    if (now.photos.join() !== 'photo,photo,photo') fail(`after Save the avatars show [${now.photos}], expected the photo in the button, the rail and the console`);
+    if (!(await page.evaluate(() => window.__sameEdit))) fail('the saved profile showed by a reload');
+    // Remove photo: initials again.
+    await openEdit(page);
+    if (!(await page.locator('#profilePhoto img').count())) fail('the dialog does not show the current photo');
+    await page.click('#profileRemove');
+    await page.click('#profileSave');
+    await dlg.waitFor({ state: 'detached' });
+    if (calls(st, 'DELETE', '/auth/me/avatar').length !== 1) fail('Remove photo sent no DELETE');
+    await page.waitForFunction(() => !document.querySelector('#shellProfileAvatar img'), null, { timeout: 5000 }).catch(() => {});
+    now = await shows();
+    if (now.photos.join() !== 'ห,ห,ห') fail(`after Remove photo the avatars show [${now.photos}], expected the initial ห`);
+    // Clearing the name: the registered name again.
+    await openEdit(page);
+    if (await page.inputValue('#profileName') !== 'หมอโจ้') fail('the dialog does not hold the saved name');
+    await page.fill('#profileName', '');
+    await page.click('#profileSave');
+    await dlg.waitFor({ state: 'detached' });
+    if (calls(st, 'PATCH', '/auth/me/profile').pop().body.display_name !== null) fail('clearing the name did not send display_name null');
+    now = await shows();
+    if (now.button !== registered || now.console !== registered || now.greeting !== registered) fail(`after clearing the name the button, console and greeting read ${JSON.stringify(now)}, expected "${registered}"`);
+    if (!(await page.evaluate(() => window.__sameEdit))) fail('a change showed by a reload');
+    for (const t of ['light', 'dark']) {
+      await theme(page, t);
+      await openEdit(page);
+      await page.fill('#profileName', 'หมอโจ้');
+      await assertContrast(page, '.profile-card :is(h2, label, input, button, span, p)', `the Edit profile dialog (${t})`, { deep: true });
+      await page.keyboard.press('Escape');
+    }
+    await theme(page, 'light');
+    // 320px: full width, every control against both floors, one language.
+    const phone = await openProfileShell(portal, '/dashboard', { phone: true });
+    await openEdit(phone);
+    const w = await phone.locator('.profile-card').evaluate((n) => n.getBoundingClientRect().width);
+    if (w < 320 - 0.5) fail(`at 320px the Edit profile dialog is ${w}px wide, expected the full width`);
+    await assertControlFloors(visible(phone, '.profile-card :is(button, input:not([type="file"]))'));
+    await assertTextFloor(phone.locator('.profile-card :is(h2, .profile-label, .profile-hint)'));
+    // The counter is digits, which the text floor measures at 12px; it sits at the body size, as the hint beside it.
+    const sizes = await phone.evaluate(() => ['profileCount', 'profileHint'].map((id) => parseFloat(getComputedStyle(document.getElementById(id)).fontSize)));
+    if (sizes[0] < FLOORS.thaiBody || sizes[0] !== sizes[1]) fail(`the counter is ${sizes[0]}px beside a ${sizes[1]}px hint, expected the body size (>= ${FLOORS.thaiBody}px) of the hint`);
+    await assertOneLanguage(phone.locator('.profile-card'), 'the Edit profile dialog');
+    await phone.keyboard.press('Escape');
+    if (await focusId(phone) !== 'shellProfileBtn') fail(`at 320px Escape left focus on ${await focusId(phone)}`);
+  },
+
+  // Each refusal of the profile API shows its own line as a Thai/English pair that follows a live language
+  // switch; an unmapped code reads the page's generic line. The browser refuses a file that is not JPEG, PNG or
+  // WebP, or is over 10 MB, before anything is sent.
+  'portal-shell/edit-refusals': async ({ portal }) => {
+    let refusal = null;
+    const st = profileApi(portal, { refuse: (req, path) => (refusal && refusal.path === path && req.method === refusal.method ? refusal : null) });
+    const page = await openProfileShell(portal, '/identity');
+    const startLang = await langOf(page);
+    const cases = [
+      ['display_name_too_long', 'name', 400], ['display_name_invalid', 'name', 400],
+      ['avatar_type', 'photo', 400], ['avatar_too_large', 'photo', 400], ['avatar_dimensions', 'photo', 400], ['avatar_exif', 'photo', 400],
+      ['413', 'photo', 413], ['413-html', 'photo', 413], ['generic', 'name', 400],
+    ];
+    for (const [code, what, status] of cases) {
+      // 413-html: a proxy in front of the backend (nginx's client_max_body_size) answers with its own page.
+      const body = code === '413' ? { error: 'request entity too large' } : code === '413-html' ? '<html><body><h1>413 Request Entity Too Large</h1></body></html>' : code === 'generic' ? { error: 'Something new', code: 'a_code_with_no_line' } : { error: 'Refused', code };
+      refusal = what === 'name' ? { path: '/auth/me/profile', method: 'PATCH', status, body } : { path: '/auth/me/avatar', method: 'PUT', status, body };
+      await openEdit(page);
+      if (what === 'name') await page.fill('#profileName', `ชื่อทดสอบ ${code}`);
+      else { await page.setInputFiles('#profileFile', await photoFile(portal)); await page.locator('#profilePhoto img').waitFor(); }
+      await page.click('#profileSave');
+      await page.locator('#profileError:not([hidden])').waitFor({ timeout: 5000 }).catch(() => fail(`a ${code} refusal shows no line`));
+      for (const l of [startLang, startLang === 'th' ? 'en' : 'th']) {
+        await page.evaluate((x) => window.clicsLang.set(x), l);
+        if (await errorLine(page) !== REFUSAL_LINES[code === '413-html' ? '413' : code][l]) fail(`a ${code} refusal reads "${await errorLine(page)}" in ${l}, expected "${REFUSAL_LINES[code === '413-html' ? '413' : code][l]}"`);
+      }
+      await page.evaluate((x) => window.clicsLang.set(x), startLang);
+      await page.keyboard.press('Escape');
+      await page.locator('.profile-card').waitFor({ state: 'detached' });
+    }
+    refusal = null;
+    // Refused before upload: a file that is not an image, and one over 10 MB.
+    const puts = calls(st, 'PUT', '/auth/me/avatar').length;
+    for (const [file, line] of [[{ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('not a photo') }, 'avatar_type'],
+      [{ name: 'huge.jpg', mimeType: 'image/jpeg', buffer: Buffer.alloc(10 * 1024 * 1024 + 1, 0xff) }, 'fileTooBig']]) {
+      await openEdit(page);
+      await page.setInputFiles('#profileFile', file);
+      await page.locator('#profileError:not([hidden])').waitFor({ timeout: 5000 }).catch(() => fail(`choosing ${file.name} shows no line`));
+      const l = await langOf(page);
+      if (await errorLine(page) !== REFUSAL_LINES[line][l]) fail(`choosing ${file.name} reads "${await errorLine(page)}", expected "${REFUSAL_LINES[line][l]}"`);
+      if (await page.locator('#profilePhoto img').count()) fail(`choosing ${file.name} put it in the preview`);
+      await page.click('#profileSave');
+      await settle(300);
+      if (calls(st, 'PUT', '/auth/me/avatar').length !== puts) fail(`${file.name} was uploaded`);
+      await page.keyboard.press('Escape');
+    }
+    // Judged by content, not the declared type: a real JPEG whose MIME type is empty is taken into the preview.
+    await openEdit(page);
+    await page.setInputFiles('#profileFile', { ...(await photoFile(portal)), name: 'photo', mimeType: '' });
+    await page.locator('#profilePhoto img').waitFor({ timeout: 5000 }).catch(() => fail('a real JPEG with an empty MIME type was not taken into the preview'));
+    if (await page.locator('#profileError:not([hidden])').count()) fail(`a real JPEG with an empty MIME type reads "${await errorLine(page)}"`);
+    await page.keyboard.press('Escape');
+    await page.locator('.profile-card').waitFor({ state: 'detached' });
+    // The line at 320px and in both themes.
+    refusal = { path: '/auth/me/profile', method: 'PATCH', status: 400, body: { error: 'Refused', code: 'display_name_invalid' } };
+    const phone = await openProfileShell(portal, '/identity', { phone: true });
+    await openEdit(phone);
+    await phone.fill('#profileName', 'ชื่อ');
+    await phone.click('#profileSave');
+    await phone.locator('#profileError:not([hidden])').waitFor();
+    await assertTextFloor(phone.locator('#profileError'));
+    await assertOneLanguage(phone.locator('#profileError'), 'a refusal');
+    for (const t of ['light', 'dark']) { await theme(phone, t); await assertContrast(phone, '#profileError', `a refusal (${t})`, { deep: true }); }
+  },
+
+  // The photo is uploaded as a 256x256 JPEG re-encoded through a canvas: given a source photo with EXIF GPS data,
+  // the uploaded body decodes to 256x256 and carries no EXIF (APP1) segment.
+  'portal-shell/avatar-upload': async ({ portal }) => {
+    const source = jpegFacts((await photoFile(portal)).buffer);
+    if (!source.exif || !source.gps || source.width === source.height) fail(`the source photo fixture is not a non-square JPEG with EXIF GPS: ${JSON.stringify(source)}`);
+    for (const phone of [false, true]) {
+      const st = profileApi(portal);
+      const page = await openProfileShell(portal, '/identity', { phone });
+      await openEdit(page);
+      await page.setInputFiles('#profileFile', await photoFile(portal));
+      await page.locator('#profilePhoto img').waitFor();
+      if (phone) await assertControlFloors(visible(page, '.profile-photo-actions button'));
+      await page.click('#profileSave');
+      await page.locator('.profile-card').waitFor({ state: 'detached' });
+      const put = calls(st, 'PUT', '/auth/me/avatar');
+      if (put.length !== 1) fail(`the photo was uploaded ${put.length} time(s)`);
+      const body = put[0].body;
+      if (Object.keys(body).join() !== 'image' || /^data:/.test(body.image) || JSON.stringify(body).length > 1024 * 1024) fail(`the upload body is ${JSON.stringify(Object.keys(body))}, a data: URL, or over 1 MB`);
+      const got = jpegFacts(st.uploads[0]);
+      if (!got.jpeg || got.width !== 256 || got.height !== 256) fail(`the uploaded photo is ${JSON.stringify({ jpeg: got.jpeg, width: got.width, height: got.height })}, expected a 256x256 JPEG`);
+      if (got.markers.includes(0xe1) || got.exif || got.gps) fail(`the uploaded photo still carries an APP1/EXIF segment (markers ${got.markers.map((m) => m.toString(16)).join(' ')})`);
+      await page.context().close();
+    }
+  },
+
+  // The photo is fetched with the Authorization header and shown as a blob URL, fetched again only when
+  // avatar_updated_at changes. With no photo, initials show in a token colour whose letters pass 4.5:1.
+  'portal-shell/avatar-fetch': async ({ portal }) => {
+    const photo = (await photoFile(portal)).buffer;
+    let failGet = false;   // the photo's GET answers 500 while set
+    const st = profileApi(portal, { me: { avatar_updated_at: '2026-12-01T00:00:00.000Z' }, photo,
+      refuse: (req, path) => (failGet && req.method === 'GET' && path === '/auth/me/avatar' ? { status: 500, body: { error: 'Internal error' } } : null) });
+    const page = await openProfileShell(portal, '/identity');
+    await page.locator('#shellProfileAvatar img').waitFor({ timeout: 5000 }).catch(() => fail('a stored photo does not show in the profile button'));
+    const img = await page.locator('#shellProfileAvatar img').evaluate((i) => ({ src: i.src, w: i.naturalWidth }));
+    if (!/^blob:/.test(img.src) || !img.w) fail(`the photo is shown from ${img.src.slice(0, 40)} (decoded ${img.w}px wide), expected a blob URL`);
+    const gets = () => calls(st, 'GET', '/auth/me/avatar');
+    if (gets().length !== 1 || gets()[0].auth !== 'Bearer conventions') fail(`the photo was fetched ${gets().length} time(s), with ${JSON.stringify(gets().map((g) => g.auth))}`);
+    // Redraws that change nothing about the photo fetch nothing.
+    await openConsole(page);
+    await page.keyboard.press('Escape');
+    const lang = await langOf(page);
+    await page.evaluate((l) => window.clicsLang.set(l === 'th' ? 'en' : 'th'), lang);
+    await page.evaluate((l) => window.clicsLang.set(l), lang);
+    await page.click('#shellCollapse');
+    await page.click('#shellCollapse');
+    await page.evaluate(() => window.clicsShell.reload());
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('clics:usage', { detail: { usage_cost_usd: 0.3 } })));
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('clics:profile', { detail: { display_name: 'หมอโจ้' } })));
+    await settle(400);
+    if (gets().length !== 1) fail(`redraws that do not change avatar_updated_at fetched the photo ${gets().length - 1} more time(s)`);
+    // A new avatar_updated_at: fetched once more, a new blob URL.
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('clics:profile', { detail: { avatar_updated_at: '2026-12-02T00:00:00.000Z' } })));
+    await page.waitForFunction((old) => { const i = document.querySelector('#shellProfileAvatar img'); return i && i.src !== old; }, img.src, { timeout: 5000 }).catch(() => fail('a new avatar_updated_at did not show a new photo'));
+    if (gets().length !== 2) fail(`a new avatar_updated_at fetched the photo ${gets().length - 1} time(s), expected once`);
+    // A failed fetch (500) keeps the photo shown and asks nothing more on its own; the next /auth/me-driven render
+    // (a chat turn's clics:usage) asks again and shows the new photo.
+    const shownSrc = () => page.evaluate(() => { const i = document.querySelector('#shellProfileAvatar img'); return i ? i.src : null; });
+    const before = await shownSrc();
+    failGet = true;
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('clics:profile', { detail: { avatar_updated_at: '2026-12-02T12:00:00.000Z' } })));
+    await settle(600);
+    if (gets().length !== 3) fail(`a new avatar_updated_at whose fetch fails was fetched ${gets().length - 2} time(s), expected once`);
+    if (await shownSrc() !== before) fail(`a failed photo fetch replaced the photo shown with ${JSON.stringify(await shownSrc())}`);
+    await settle(1500);
+    if (gets().length !== 3) fail(`a failed photo fetch was tried again ${gets().length - 3} time(s) with no new render`);
+    failGet = false;
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('clics:usage', { detail: { usage_cost_usd: 0.31 } })));
+    await page.waitForFunction((old) => { const i = document.querySelector('#shellProfileAvatar img'); return i && i.src !== old; }, before, { timeout: 5000 })
+      .catch(() => fail('after a failed photo fetch, the next /auth/me-driven render did not fetch and show the photo'));
+    if (gets().length !== 4) fail(`the retry after a failed photo fetch fetched ${gets().length - 3} time(s), expected once`);
+    // No photo: initials, the stored name's, in the token colour, never fetched.
+    const initialsOf = { th: 'พ', en: 'TP' };
+    for (const [me, how] of [[{ avatar_updated_at: null }, 'with no photo'], [{ avatar_updated_at: '2026-12-03T00:00:00.000Z' }, 'with a photo the server no longer has (404)']]) {
+      const none = profileApi(portal, { me, photo: null });
+      for (const t of ['light', 'dark']) {
+        const p = await openProfileShell(portal, '/identity', { storage: { clics_theme: t } });
+        await settle(300);
+        const l = await langOf(p);
+        const shown = await p.locator('#shellProfileAvatar').evaluate((n) => ({ text: n.textContent.trim(), img: !!n.querySelector('img'), content: n.hasAttribute('data-content') }));
+        if (shown.img || shown.text !== initialsOf[l] || !shown.content) fail(`${how} the avatar shows ${JSON.stringify(shown)}, expected the initials "${initialsOf[l]}" as stored data`);
+        if (!me.avatar_updated_at && calls(none, 'GET', '/auth/me/avatar').length) fail('with no photo the page still fetched one');
+        await assertContrast(p, '#shellProfileAvatar', `the initials (${t})`);
+        await openConsole(p);
+        await assertContrast(p, '#shellConsoleAvatar', `the console's initials (${t})`);
+        await assertTextFloor(p.locator('#shellProfileAvatar, #shellConsoleAvatar'));
+        await p.context().close();
+      }
+    }
+    // The initials rule, on the cases its twin in the dashboard (audit-dashboard/lib/profile.ts) is tested on.
+    profileApi(portal, { me: { avatar_updated_at: null } });
+    const named = await openProfileShell(portal, '/identity');
+    for (const [name, want] of INITIALS_CASES) {
+      await named.evaluate((n) => window.dispatchEvent(new CustomEvent('clics:profile', { detail: { display_name: n } })), name);
+      const got = (await named.locator('#shellProfileAvatar').textContent()).trim();
+      if (got !== want) fail(`the shown name ${JSON.stringify(name)} shows the initials ${JSON.stringify(got)}, expected ${JSON.stringify(want)} (scripts/conventions/fixtures/initials-cases.json)`);
+    }
+    await named.context().close();
   },
 };

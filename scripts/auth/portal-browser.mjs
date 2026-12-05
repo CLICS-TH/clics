@@ -286,7 +286,7 @@ function isPrivate(href) {
   return !PORTAL_PUBLIC.has(url.pathname);
 }
 
-// Sign out and Link Google live in the sidebar's profile menu (#548). Opens it, and the phone drawer
+// Sign out, Link Google and the section links live in the sidebar's profile console (#548, #564). Opens it, and the phone drawer
 // around it first, so the steps below press the same controls a person would.
 async function openProfileMenu(page) {
   const menu = page.locator('#shellProfileMenu');
@@ -308,6 +308,8 @@ async function dualRoleToConsole(page) {
   await emailSignIn(page, USERS.dualRole);
   await page.waitForURL(`${PORTAL}/dashboard`);
   await settle(page);
+  // The Auditor console link is in the profile console (#564).
+  await openProfileMenu(page);
   await page.locator('#shellAuditorLink').click();
   await page.waitForURL(`${DASH}/auditor/queue`);
   await settle(page);
@@ -751,6 +753,8 @@ const SCENARIOS = [
       await emailSignIn(page, USERS.dualRole);
       await page.waitForURL(`${PORTAL}/dashboard`);
       await settle(page);
+      // The Auditor console link is in the profile console (#564).
+      await openProfileMenu(page);
       await page.locator('#shellAuditorLink').click();
       await page.waitForURL(`${DASH}/auditor/queue`);
       await settle(page);

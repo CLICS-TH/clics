@@ -313,8 +313,11 @@ export const FIXTURES = Object.freeze({
       { table: 'access_requests', action: 'delete', rows: 3,
         why: 'Sign-up requests carrying a real name and email; no research value at all.' },
       { table: 'invites', action: 'delete', rows: 4, why: 'Invite rows carrying the invitee email address.' },
-      { table: 'professionals', action: 'nullify', columns: ['full_name_th', 'full_name_en', 'email', 'license_number'], rows: 38,
-        why: 'The row itself STAYS: pseudonym, council, specialty and position are research variables, and deleting it would cascade the PLEs it owns. Only the name/email/licence columns are cleared, which is exactly "ทำให้ไม่สามารถเชื่อมโยงกลับได้" — the pseudonym remains, and there is no longer anything it maps to.' },
+      { table: 'profile_photos', action: 'delete', rows: 9,
+        why: 'The profile photo a physician chose for the Portal: a picture of their face, with no research value.' },
+      { table: 'professionals', action: 'nullify', columns: ['full_name_th', 'full_name_en', 'display_name', 'email', 'license_number'],
+        updates: [['full_name_th', 'full_name_en', 'email', 'license_number'], ['display_name']], rows: 38,
+        why: 'The row itself STAYS: pseudonym, council, specialty and position are research variables, and deleting it would cascade the PLEs it owns. Only the name/display name/email/licence columns are cleared, which is exactly "ทำให้ไม่สามารถเชื่อมโยงกลับได้" — the pseudonym remains, and there is no longer anything it maps to.' },
     ],
     excluded: [
       { table: 'payment_info', why: 'Financial record. §8 keeps it under accounting rules and separate from the research dataset — a different clock, not this one.' },

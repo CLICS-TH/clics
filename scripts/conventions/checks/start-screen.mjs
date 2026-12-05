@@ -86,7 +86,9 @@ export default {
         label: document.getElementById('complaint').labels.length, send: document.getElementById('startBtn').getAttribute('aria-label'), alert: document.getElementById('startError').getAttribute('role'),
         cards: document.querySelectorAll('main .stat-card, main .conv-row, main #pleList').length };
     });
-    if (!look.text.includes('แพทย์ ทดสอบ')) fail(`the greeting reads "${look.text}"`);
+    // The shown name (#564): with no display name, the registered name in the reader's language.
+    const shownName = (await langOf(page)) === 'en' ? USER.full_name_en : USER.full_name_th;
+    if (!look.text.endsWith(shownName)) fail(`the greeting reads "${look.text}", expected it to end with "${shownName}"`);
     if (look.size < 24 || look.weight < 600 || look.align !== 'center' || look.off > 2 || !look.above) fail(`the greeting is not a centred display heading over the box: ${JSON.stringify(look)}`);
     if (look.boxes !== 1 || look.max !== '500' || !look.label) fail(`expected one labelled message box with maxlength 500: ${JSON.stringify(look)}`);
     if (!look.send || !(await page.locator('#startBtn').isVisible()) || look.alert !== 'alert') fail('Send needs a visible button with an accessible name, and refusals a role=alert region');
@@ -417,10 +419,10 @@ export default {
         await fits(phone, `${when} at ${width}px`);
       }
     }
-    // The start screen itself carries none of it, and the sidebar leads to the page that does.
+    // The start screen itself carries none of it, and the profile console leads to the page that does.
     startApi(portal);
     const start = await openStart(portal);
     if (await start.locator('main :is(#heroStats, .stat-card, .lpdp-counts)').count()) fail('the start screen carries a statistics strip');
-    if (await start.locator('#shellLinks a[href="/lpdp"]').count() !== 1) fail('the sidebar has no link to the progress page that holds the counts');
+    if (await start.locator('#shellProfileMenu #shellLinks a[href="/lpdp"]').count() !== 1) fail('the profile console has no link to the progress page that holds the counts');
   },
 };

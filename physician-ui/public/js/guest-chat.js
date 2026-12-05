@@ -24,6 +24,8 @@ function srOnly(th, en) {
   who.innerHTML = pair(th, en);
   return who;
 }
+function nearBottom() { return messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 80; }
+function scrollToBottom() { messagesEl.scrollTop = messagesEl.scrollHeight; }
 function contentSpan(text) {
   const s = document.createElement('span');
   s.setAttribute('data-content', '');
@@ -175,18 +177,23 @@ async function send() {
   inputEl.readOnly = true; inputEl.setAttribute('aria-busy', 'true');
   try {
     const language = /[฀-๿]/.test(message) ? 'th' : 'en';
+    // The same typing bubble as /ple-chat (deliverTurn in js/ple-chat.js): the AI chip, the dots, and under them
+    // the one "Thinking…" line, which liveReply (js/live-reply.js) draws and announces once.
     const loading = document.createElement('div');
-    loading.className = 'msg-assistant'; loading.style.color = 'var(--muted-soft)';
-    // Announced by the log's live region, after the AI chip that labels the speaker.
+    loading.className = 'msg-assistant';
     loading.appendChild(aiChip());
-    loading.insertAdjacentHTML('beforeend', pair('กำลังคิด...', 'Thinking…'));
+    loading.insertAdjacentHTML('beforeend', '<div class="typing-dots" aria-hidden="true"><span></span><span></span><span></span></div>');
     messagesEl.appendChild(loading);
-    announceChat(aiSpeakerLabel(), pick('กำลังคิด...', 'Thinking…'));
-    const disarmSlow = armSlowNote(loading, () => { messagesEl.scrollTop = messagesEl.scrollHeight; });
+    const disarmSlow = armSlowNote(loading, scrollToBottom);
+    // Streamed (backend setting chat_streaming): the bubble becomes the reply as it arrives. Whatever happens, the
+    // final answer below is drawn exactly as a whole reply always was, from its content. A turn answered whole
+    // (plain JSON) keeps the indicator until that answer arrives.
+    const live = liveReply(loading, { disarmSlow, nearBottom, scrollToBottom });
+    scrollToBottom();
 
     // Send all but the just-pushed message as history; the message goes in `message`.
     const priorHistory = history.slice(0, -1);
-    const res = await api.guestMessage(guestToken, { message, language, history: priorHistory });
+    const res = await api.guestMessage(guestToken, { message, language, history: priorHistory }, live.onEvent);
     disarmSlow();
     loading.remove();
 

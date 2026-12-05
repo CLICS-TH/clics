@@ -505,7 +505,7 @@ await scenario(browser, base, 'R: unkeyed backend, 500 after the question was st
   check(oneLanguage(notice, COPY.cannotConfirm) && !notice.includes(COPY.notReceived.th) && !notice.includes(COPY.notReceived.en), 'cannot-confirm copy, never "was not sent", for a stored question');
 });
 
-// ---- Streamed replies (backend setting chat_streaming; js/api.js readEventStream, ple-chat.js liveReply) ----
+// ---- Streamed replies (backend setting chat_streaming; js/api.js readEventStream, js/live-reply.js liveReply) ----
 const sse = (route, events) => route.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'text/event-stream; charset=utf-8' },
   body: events.map(([n, d]) => `event: ${n}\ndata: ${JSON.stringify(d)}\n\n`).join('') });
 
@@ -572,7 +572,7 @@ await scenario(browser, base, 'W: the live bubble itself (liveReply): text grows
     const b = document.createElement('div'); b.className = 'msg-assistant';
     b.innerHTML = '<div class="typing-dots"></div>';
     document.getElementById('messages').appendChild(b);
-    const live = liveReply(b, () => {});
+    const live = liveReply(b);
     const tick = () => new Promise((res) => requestAnimationFrame(() => setTimeout(res, 0)));
     live.onEvent('delta', { text: 'First **part**' }); await tick();
     const a = b.querySelector('.msg-stream-body').innerText;
@@ -581,16 +581,17 @@ await scenario(browser, base, 'W: the live bubble itself (liveReply): text grows
     const strong = !!b.querySelector('.msg-stream-body strong');
     live.onEvent('replace', { reason: 'language' }); await tick();
     const afterReplace = b.querySelector('.msg-stream-body').innerText;
+    const stale = b.querySelector('.msg-stream-body').classList.contains('msg-stream-stale');
     const note = b.querySelector('.typing-note');
     const md = !!markdownFragment('x');   // the markdown libs load from a CDN this smoke blocks
-    return { md, a, fence, strong, afterReplace, noteShown: !note.hidden, noteText: note.innerText,
+    return { md, a, fence, strong, afterReplace, stale, noteShown: !note.hidden, noteText: note.innerText,
       hidden: b.querySelector('.msg-stream-body').getAttribute('aria-hidden'), dots: !!b.querySelector('.typing-dots') };
   });
   // With the libs: sanitised markdown. Without them (this smoke): plain text, never raw HTML.
   check(r.a.trim() === (r.md ? 'First part' : 'First **part**'), `text drawn as it arrives (${JSON.stringify(r.a)}, markdown ${r.md ? 'on' : 'off'})`);
   check(r.strong === r.md, 'markdown when the libs are there, plain text when not');
   check(!/artifact|\| a \|/.test(r.fence), 'the :::artifact block is held back');
-  check(r.afterReplace.trim() === '' && r.noteShown && oneLanguage(r.noteText, COPY.refining), 'replace clears the text under the refining note');
+  check(r.afterReplace.trim() === r.fence.trim() && r.stale && r.noteShown && oneLanguage(r.noteText, COPY.refining), 'replace keeps the draft, dimmed, under the refining note');
   check(r.hidden === 'true', 'live text is aria-hidden (the finished reply is announced once)');
   check(!r.dots, 'typing dots replaced');
 });
@@ -761,7 +762,7 @@ await scenario(browser, base, 'AB: replace takes the line down without re-showin
   await page.waitForTimeout(300);
   check(await count(page, '.msg-streaming .typing-thinking') === 1, 'another status: the line is back');
   const order = await page.evaluate(() => [...document.querySelector('#messages .msg-streaming').children].map((c) => c.className));
-  check(order.indexOf('typing-note typing-thinking') < order.indexOf('msg-stream-body'), `above the reply text (${order.join(' > ')})`);
+  check(order.indexOf('typing-note typing-thinking') < order.findIndex((c) => c.split(' ').includes('msg-stream-body')), `above the reply text (${order.join(' > ')})`);
   check(await announcedThinking(page) === 1, `announced once per turn, not again when the line comes back (${await announcedThinking(page)})`);
   await push(page, 'delta', { text: 'CORRECTED' });
   await page.waitForTimeout(150);

@@ -107,6 +107,28 @@ describe('expected.code is computed from the code, not from the environment', ()
     expect(p.criteria.label).toBe(V.promptLabel('criteria', P.CRITERIA_CLASSIFIER_PROMPT));
     expect(p.criteria.label).toMatch(/^criteria-prompt-[0-9a-f]{8}$/);
   });
+
+  test('the Thai reply directive (user-turn text, outside every chat prompt_version) is recorded by label and hash', () => {
+    const d = M.expectedCode().prompts.chat_turn.thai_reply_directive;
+    expect(d.label).toBe(V.promptLabel('chat-turn', P.THAI_REPLY_DIRECTIVE));
+    expect(d.label).toMatch(/^chat-turn-prompt-[0-9a-f]{8}$/);
+    expect(d.sha256).toBe(sha(P.THAI_REPLY_DIRECTIVE));
+    // The committed manifest records the directive this build sends.
+    expect(M.readManifest().manifest.expected.code.prompts.chat_turn.thai_reply_directive).toEqual(d);
+  });
+
+  test('the citation directive (user-turn text, one line per mode, outside every chat prompt_version) is recorded by label and hash', () => {
+    const c = M.expectedCode().prompts.chat_turn.citation_directive;
+    expect(Object.keys(c).sort()).toEqual(['examiner', 'natural']);
+    for (const mode of ['natural', 'examiner']) {
+      expect(c[mode].label).toBe(V.promptLabel('chat-turn', P.CITATION_DIRECTIVE[mode]));
+      expect(c[mode].label).toMatch(/^chat-turn-prompt-[0-9a-f]{8}$/);
+      expect(c[mode].sha256).toBe(sha(P.CITATION_DIRECTIVE[mode]));
+    }
+    expect(c.natural.label).not.toBe(c.examiner.label);
+    // The committed manifest records the directives this build sends.
+    expect(M.readManifest().manifest.expected.code.prompts.chat_turn.citation_directive).toEqual(c);
+  });
 });
 
 describe('validateDeclared', () => {

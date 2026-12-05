@@ -19,6 +19,8 @@ import { ClicsLogo } from './ClicsLogo';
 import { RoleBadge } from './RoleBadge';
 import { LanguageToggle, ThemeToggle, ViewportToggle, MENU_ROW } from './Toggles';
 import { contentProps } from '@/lib/i18n/content';
+import { forgetAvatar, initials, shownName, useAvatarUrl } from '@/lib/profile';
+import { withBasePath } from '@/lib/base-path';
 
 // Square icon controls: 44px at every width, so the touch floor holds wherever the sidebar is shown.
 const ICON_BTN = 'inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground';
@@ -28,6 +30,7 @@ const ICON_BTN = 'inline-flex size-11 shrink-0 items-center justify-center round
 function signOut() {
   const token = getToken();
   clearSession();
+  forgetAvatar();   // the photo held for this page is the signed-out account's
   revokeSession(token);
   window.location.href = PORTAL.logout;
 }
@@ -126,8 +129,9 @@ function ProfileMenu({ user }: { user: ClicsUser }) {
   }, [open]);
 
   // Stored content, shown as stored and marked data-content: the name and the specialty, each in the reader's
-  // language where the record holds both.
-  const name = pickStored(lang, user.full_name_th, user.full_name_en);
+  // language where the record holds both. The name is the display name when one is set (spec #564).
+  const name = shownName(user, lang);
+  const avatarUrl = useAvatarUrl(user.avatar_updated_at);
   // Identity line under the name: specialty · position (the layer under council). Empty for global roles.
   const specialty = pickStored(lang, user.specialty_name_th, user.specialty_name_en);
   const position = user.position && POSITION_COMPACT[user.position] ? t(POSITION_COMPACT[user.position]) : '';
@@ -136,6 +140,12 @@ function ProfileMenu({ user }: { user: ClicsUser }) {
     <div ref={wrap} data-profile-menu className="relative border-t border-border p-3">
       {open && (
         <div id={menuId} className="absolute inset-x-1.5 bottom-full z-10 mb-1 flex flex-col gap-0.5 rounded-lg border border-border bg-popover p-1 shadow-lg">
+          {/* Which account this is, on top as in the Portal's console: stored content, muted, never translated. */}
+          {user.email && (
+            <p data-profile-email title={user.email} className="truncate px-3 py-2 text-base text-muted-foreground" {...contentProps(user.email, lang)}>
+              {user.email}
+            </p>
+          )}
           <ThemeToggle />
           <ViewportToggle />
           <LanguageToggle />
@@ -154,6 +164,7 @@ function ProfileMenu({ user }: { user: ClicsUser }) {
       <button ref={btn} type="button" onClick={() => setOpen((o) => !o)}
         aria-expanded={open} aria-controls={open ? menuId : undefined} aria-labelledby={`${menuId}-a ${menuId}-n`}
         className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-2 text-left transition-colors hover:bg-secondary">
+        <Avatar name={name} url={avatarUrl} />
         <span className="min-w-0 flex-1">
           <span id={`${menuId}-a`} className="sr-only">{t(shell.account)}</span>
           <span id={`${menuId}-n`} className="block truncate text-base font-medium text-foreground" title={name} {...contentProps(name, lang)}>{name}</span>
@@ -169,5 +180,24 @@ function ProfileMenu({ user }: { user: ClicsUser }) {
         <ChevronUp className={`size-4 shrink-0 text-muted-foreground transition-transform ${open ? '' : 'rotate-180'}`} aria-hidden="true" />
       </button>
     </div>
+  );
+}
+
+// The profile photo, else the shown name's initials. Decorative: the name beside it is the label. Initials are
+// white on --coral-active, the Button default pair, pinned at 4.5:1 in both themes in __tests__/contrast.test.ts.
+function Avatar({ name, url }: { name: string; url: string | null }) {
+  const { lang } = useT();
+  if (url) {
+    // A blob URL from the bearer-token fetch: next/image cannot load it, so a plain img. withBasePath leaves a
+    // blob: URL as it is; it keeps the base-path guard's one rule for every <img>.
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img data-avatar src={withBasePath(url)} alt="" aria-hidden="true" className="size-9 shrink-0 rounded-full object-cover" />;
+  }
+  const letters = initials(name);
+  return (
+    <span data-avatar aria-hidden="true" {...contentProps(letters, lang)}
+      className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-coral-active text-base font-semibold text-primary-foreground">
+      {letters}
+    </span>
   );
 }

@@ -6,7 +6,7 @@ const { callAI, providerSupportsThinking, supportsThinking, isProviderDown } = r
 const { localOnly } = require('../lib/provider-policy');
 const { routeTurn } = require('../services/router');
 const { hasCitation, extractSocraticQuestion, extractReferences, extractEvidenceLevel, spliceEvidenceLine, placeEvidenceLine, thaiShare, stripNonProse, isLanguageMismatch, isThaiMessage } = require('../services/post-filter');
-const { chatSystemPrompt, EVIDENCE_RETRY_PROMPT } = require('../lib/prompts');
+const { chatSystemPrompt, EVIDENCE_RETRY_PROMPT, THAI_REPLY_DIRECTIVE, CITATION_DIRECTIVE } = require('../lib/prompts');
 const { shouldAssess, rescueExhausted, assessQualifying, rescueDecision, checkRescueReply, RESCUE_RETRY_PROMPT } = require('../services/rescue');
 const { formatDeidentified, stripArtifactDelimiters } = require('../lib/transcript');
 const { requestSignal } = require('../lib/request-signal');
@@ -214,8 +214,12 @@ function fencedText(raw, clean) {
 }
 
 // Every input here MUST already be PII-stripped by deidentifyTurn (see the route): this function only
-// assembles the prompt and masks nothing.
-function buildMessages(cleanHistory, cleanMessage, ragDocs, cleanChiefComplaint) {
+// assembles the prompt and masks nothing. The directives close the current turn, and only that turn, after the
+// guidelines: `cite` ('natural' | 'examiner', null on a rescue or booth turn) adds that mode's CITATION_DIRECTIVE
+// line, then `replyInThai` adds THAI_REPLY_DIRECTIVE, always last. History is rebuilt from what the backend
+// stored, so it never carries a directive. With neither, the messages are byte-identical to those sent before
+// either existed.
+function buildMessages(cleanHistory, cleanMessage, ragDocs, cleanChiefComplaint, { cite = null, replyInThai = false } = {}) {
   // Ground every turn in the case the physician opened the session with, so the AI
   // never has to ask for patient details it was already given at creation.
   const cc = cleanChiefComplaint
@@ -231,7 +235,9 @@ function buildMessages(cleanHistory, cleanMessage, ragDocs, cleanChiefComplaint)
     role: m.role === 'physician' ? 'user' : 'assistant',
     content: stripArtifactDelimiters(m.content),
   }));
-  return [...history, { role: 'user', content: cc + cleanMessage + context }];
+  const directives = [cite && CITATION_DIRECTIVE[cite], replyInThai && THAI_REPLY_DIRECTIVE].filter(Boolean);
+  const directive = directives.length ? `\n\n${directives.join('\n')}` : '';
+  return [...history, { role: 'user', content: cc + cleanMessage + context + directive }];
 }
 
 // What the model LAST saw plus what it said, for the ONE call whose answer is returned — as a plain
@@ -287,8 +293,11 @@ router.post('/', async (req, res) => {
         answerDeidentified: cleanBoothAnswer, cache: booth_cache, language, signal,
       }));
     }
+    // The language guard's test (see the retry below), decided before the first call: a turn the physician wrote
+    // substantially in Thai asks for Thai at the end of what the model reads. On-prem, on the raw message; only
+    // the boolean is used.
+    const physicianWroteThai = language === 'th' && isThaiMessage(message);
     const ragDocs = await ragLookup(cleanMessage);
-    const messages = buildMessages(cleanHistory, cleanMessage, ragDocs, cleanChiefComplaint);
 
     // Socratic rescue (CREC082 PLE Instruction Sheet §4). Decided HERE, from the conversation, on
     // the turn it applies to — never from which episode this is or who the physician is.
@@ -377,6 +386,10 @@ router.post('/', async (req, res) => {
     // the citation retry does not apply — running it would prompt the model to answer, which is the
     // one thing the rescue must not do.
     const rescuing = !!rescue?.rescuing;   // EVERY rescue round, not only the first
+    // Built only now, because the citation directive depends on the rescue decision: a rescue turn cites
+    // nothing, so it gets no citation line (a Thai rescue turn still gets the Thai one).
+    const messages = buildMessages(cleanHistory, cleanMessage, ragDocs, cleanChiefComplaint,
+      { cite: rescuing ? null : (socratic ? 'examiner' : 'natural'), replyInThai: physicianWroteThai });
 
     // FAST/DEEP ROUTER (services/router.js; app setting chat_router_enabled, forwarded as
     // `router_enabled`). Decided HERE: after the rescue decision, because a rescue turn is always fast,
@@ -402,9 +415,13 @@ router.post('/', async (req, res) => {
     // carries the admission event on every streamed turn; `sse`, the reply's own events, on a non-rescue one.
     if (stream) events = sseStream(res);
     const sse = rescuing ? null : events;
-    let shown = false;   // text of the CURRENT call has reached the caller
-    let contentStarted = false;   // ANY reply text has been streamed this turn (never reset, unlike `shown`)
-    const onDelta = sse ? (t) => { shown = true; contentStarted = true; sse.send('delta', { text: t }); } : undefined;
+    // `screen` is the text the caller shows since the last `replace` (#562). Only show() and clear() write to the
+    // screen, so the reconcile before the success body can make it end equal to the returned `content`.
+    let screen = '';
+    let contentStarted = false;   // ANY reply text has been streamed this turn (never reset, unlike `screen`)
+    const show = (t) => { sse.send('delta', { text: t }); screen += t; contentStarted = true; };
+    const clear = (why) => { sse.send('replace', { reason: why }); screen = ''; };
+    const onDelta = sse ? show : undefined;
     // SSE `status` {phase:'thinking'}: sent ONCE, when the reply's reasoning starts arriving and before
     // any reply text, so the physician sees "thinking…" through a deep turn's silence. Router on and
     // streamed turns only: with the router off the stream is exactly what it was. The provider reports
@@ -444,7 +461,7 @@ router.post('/', async (req, res) => {
     let lastOutputTokens = outputTokens;
     // The first reply as produced, and whether the physician watched it arrive (for the placement fix below).
     const firstReply = text;
-    const firstReplyShown = shown;
+    const firstReplyShown = screen !== '';
     // PLACEMENT (evidence marker on, not a rescue turn): a reply with exactly ONE valid marker that sits in
     // the wrong place — examiner: anywhere but directly above the final ❓ (after it, physician-ui's ❓
     // display breaks and the question renders twice); natural: anywhere but the last line — or next to a
@@ -466,7 +483,6 @@ router.post('/', async (req, res) => {
     //     DOES apply to a rescue turn: it asks for a rewrite, not a fresh answer, so it cannot make a
     //     rescue reply answer the question it is deliberately withholding.
     const needCitation = !rescuing && (!hasCitation(text) || (socratic && !extractSocraticQuestion(text)));
-    const physicianWroteThai = language === 'th' && isThaiMessage(message);
     const languageMismatch = physicianWroteThai && isLanguageMismatch(text, language);
     // RESCUE: a rescue reply with no question, more than the allowed questions, or a diagnosis/plan breaks
     // the rescue (rescue.js checkRescueReply). It gets the same single retry — a REWRITE into questions.
@@ -483,6 +499,9 @@ router.post('/', async (req, res) => {
     // non-streamed turn, where nobody saw it.
     let supersededDraft = null;
     let supersededReason = null;
+    // The marker splice or placement, rather than a call's own output, made the returned text (names the
+    // reconcile's `replace` below).
+    let evidenceEdited = false;
     // Which check the single retry is for, most important first. 'language' and 'evidence' are the
     // OPTIONAL ones: their first reply was already deliverable (cited, with its ❓ in examiner mode), so
     // a failure of either retry keeps the first reply instead of failing the turn.
@@ -561,16 +580,18 @@ router.post('/', async (req, res) => {
       // model column, so nothing would record that it happened. `provider` is undefined only when a
       // caller mocked callAI without it, in which case this falls back to normal resolution.
       const firstText = text;
-      const firstShown = shown;
-      // Tell the caller the text it is showing is about to be replaced. The retry itself is NOT streamed:
-      // a retry that failed half-way would leave words on screen that no record holds (and a failed
-      // language-only retry keeps the first reply). Its finished text goes out in one piece below.
-      // Not for the marker-only call: it never replaces what is on screen up front (decided below).
-      if (sse && firstShown && !evidenceOnly) { sse.send('replace', { reason }); shown = false; }
+      const firstShown = firstReplyShown;
+      // Tell the caller the text it is showing is about to be replaced; the retry then streams in its place
+      // (#562: the owner accepted that its words reach the screen before the turn is stored). A retry that
+      // fails half-way, or a failed optional one that keeps the first reply, is put right on screen by the
+      // reconcile before the body. Not for the marker-only call: it is never streamed (one line of its
+      // output is used) and never clears the screen up front: its line reaches the screen through the reconcile.
+      if (sse && firstShown && !evidenceOnly) clear(reason);
       let retry;
       try {
         retry = await callAI({ purpose: 'chat', provider, systemPrompt, messages: retryMessages,
           maxTokens: evidenceOnly ? EVIDENCE_LINE_MAX_TOKENS : CHAT_MAX_TOKENS, signal,
+          ...(sse && !evidenceOnly ? { onDelta: show } : {}),
           ...(thinkingHonoured ? { thinking: false } : {}) });
       } catch (err) {
         // The client is gone, or the retry was needed for a missing citation/❓ (that reply was not
@@ -598,34 +619,30 @@ router.post('/', async (req, res) => {
         } else {
           text = spliced.text;
           evidenceRetried = true;
-          if (sse) {
-            if (firstShown && text.startsWith(firstText)) {
-              // NATURAL: the line is appended after what the physician is reading. A plain delta, no
-              // `replace`, nothing superseded — the screen and the record end up holding the same text.
-              sse.send('delta', { text: text.slice(firstText.length) });
-            } else {
-              // EXAMINER: the line goes directly ABOVE the ❓, i.e. mid-text, so it cannot be a delta (nor
-              // can a natural reply whose stray evidence statements had to be removed). `replace` with the
-              // whole spliced reply, and the draft is recorded as for any replaced draft. The alternative —
-              // appending after the ❓ — would break the examiner rule that the ❓ is the very last line,
-              // which physician-ui relies on to show the question as the question (ple-chat.js strips a
-              // trailing ❓ line into its own element), and would make the streamed reply differ from the
-              // non-streamed one.
-              if (firstShown) { sse.send('replace', { reason }); supersededDraft = firstText; supersededReason = reason; }
-              sse.send('delta', { text });
-            }
-          }
+          evidenceEdited = true;
+          // NATURAL: the line is appended after what the physician is reading, so the reconcile sends it as
+          // a plain delta: no `replace`, nothing superseded.
+          // EXAMINER: the line goes directly ABOVE the ❓, i.e. mid-text, so it cannot be a delta (nor can a
+          // natural reply whose stray evidence statements had to be removed): the reconcile sends `replace`
+          // and the whole spliced reply, and the draft is recorded as for any replaced draft. The
+          // alternative — appending after the ❓ — would break the examiner rule that the ❓ is the very last
+          // line, which physician-ui relies on to show the question as the question (ple-chat.js strips a
+          // trailing ❓ line into its own element), and would make the streamed reply differ from the
+          // non-streamed one.
+          if (sse && firstShown && !text.startsWith(firstText)) { supersededDraft = firstText; supersededReason = reason; }
         }
       } else if (retry) {
-        // The adopted re-answer / rewrite gets the same placement fix, before it goes out.
-        text = placeMarker(retry.text) ?? retry.text;
+        // The adopted re-answer / rewrite gets the same placement fix; a moved line reaches the screen
+        // through the reconcile below.
+        const placed = placeMarker(retry.text);
+        if (placed != null) evidenceEdited = true;
+        text = placed ?? retry.text;
         lastInputTokens = retry.inputTokens;
         lastOutputTokens = retry.outputTokens;
         languageRetried = languageMismatch;
         rescueRetried = needRescue;
         evidenceRetried = needEvidence;
         if (firstShown) { supersededDraft = firstText; supersededReason = reason; }
-        if (sse) sse.send('delta', { text });
         // The one retry is all there is. If the reply is STILL not Thai, deliver it (a late English
         // answer beats a 502) but leave a trace with the measured share only — never the content.
         if (languageMismatch && isLanguageMismatch(text, language)) {
@@ -636,21 +653,28 @@ router.post('/', async (req, res) => {
 
     // The first reply stands (no retry, a skipped one, a failed one, or a marker retry that gave no line):
     // put a misplaced marker right. Streamed, the physician has read the misplaced version, so it is
-    // replaced on screen and recorded as a superseded draft, the same path as the examiner splice.
+    // replaced on screen (by the reconcile below) and recorded as a superseded draft, as the examiner splice.
     if (text === firstReply) {
       const placed = placeMarker(text);
       if (placed) {
         if (sse && firstReplyShown) {
-          if (shown) sse.send('replace', { reason: 'evidence' });   // not already cleared by a retry's replace
-          sse.send('delta', { text: placed });
           supersededDraft = firstReply;
           supersededReason = 'evidence';
         }
         text = placed;
+        evidenceEdited = true;
       }
     }
 
     const evidenceLevel = evidence_marker && !rescuing ? extractEvidenceLevel(text) : null;
+    // RECONCILE (#562): the screen ends equal to the `content` below. A plain delta when the screen is a prefix
+    // of it (the natural splice; a failed retry that cleared the screen and showed nothing, which re-sends the
+    // kept first reply at once); else `replace` and the whole text (a placed marker, or a failed retry that had
+    // streamed part of its words). Synchronous from here to the body: nothing can arrive in between.
+    if (sse && screen !== text) {
+      if (text.startsWith(screen)) show(text.slice(screen.length));
+      else { clear(evidenceEdited ? 'evidence' : reason); show(text); }
+    }
     (events ? events.out() : res).json({
       content: text,
       refs: extractReferences(text),
@@ -666,6 +690,9 @@ router.post('/', async (req, res) => {
       model,
       // Which instructions produced this reply: the hash of the system prompt actually sent on the
       // returned call (mode prompt, rescue prompt if the rescue took over, plus artifact guidance).
+      // It hashes the system prompt only: the citation directive and the Thai reply directive appended
+      // to the turn's user message are not in it, and are carried by the manifest entries
+      // `prompts.chat_turn.citation_directive` and `prompts.chat_turn.thai_reply_directive`.
       prompt_version: promptLabel('chat', systemPrompt),
       // Set only when the primary provider was down and CHAT_FAILOVER_PROVIDER answered instead
       // (services/ai.js; dormant — unset — by default). Null on every ordinary turn. The citation

@@ -14,7 +14,8 @@
 // so the final reply, its provenance and every error shape stay ONE contract in both modes.
 // Events before it:
 //   event: delta    data: {"text": "..."}               a piece of the reply, in order
-//   event: replace  data: {"reason": "citation"|...}    the text so far is being replaced by a retry
+//   event: replace  data: {"reason": "citation"|...}    the text so far is being replaced (a retry, which
+//                                                       then streams, or the evidence-marker fix)
 //   event: status   data: {"phase": "thinking"}         the turn is accepted and the reply is on its way; no text yet
 // A `status` before the first delta opens the stream, so a failure after it arrives as `done`, and a turn
 // rimpl answers whole (a rescue turn) arrives as status → done.

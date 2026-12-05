@@ -40,6 +40,17 @@ const SERVER_CODES = {
   revoke_failed: { th: 'ปิดเซสชันบนเซิร์ฟเวอร์ไม่สำเร็จ', en: 'Could not end the session on the server.' },
   already_auditor: { th: 'คุณมีสิทธิ์ผู้ตรวจอยู่แล้ว', en: 'You already have auditor rights.' },
   invalid_input: { th: 'กรุณากรอกเลขประจำตัวประชาชนและเลขที่ใบอนุญาต', en: 'Enter your national ID number and your licence number.' },
+  // routes/auth.js: the profile console (spec #564); the wording matches js/profile-edit.js (#566)
+  display_name_too_long: { th: 'ชื่อที่แสดงยาวได้ไม่เกิน 60 ตัวอักษร', en: 'The display name can be at most 60 characters.' },
+  display_name_invalid: { th: 'ชื่อที่แสดงต้องอยู่ในบรรทัดเดียว และไม่มีอักขระควบคุม', en: 'The display name must be one line, with no control characters.' },
+  avatar_type: { th: 'รูปต้องเป็นไฟล์ JPEG, PNG หรือ WebP', en: 'The photo must be a JPEG, PNG or WebP file.' },
+  avatar_too_large: { th: 'รูปที่ย่อแล้วยังใหญ่เกินไป กรุณาเลือกรูปอื่น', en: 'The resized photo is still too large. Please choose another photo.' },
+  avatar_dimensions: { th: 'ขนาดภาพกว้างหรือสูงเกินกว่าที่รับได้ กรุณาเลือกรูปอื่น', en: 'The photo is too wide or too tall. Please choose another photo.' },
+  avatar_exif: { th: 'รูปยังมีข้อมูลกล้องหรือตำแหน่งติดอยู่ กรุณาเลือกรูปอื่น', en: 'The photo still carries camera or location data. Please choose another photo.' },
+  avatar_not_found: { th: 'ยังไม่มีรูปโปรไฟล์', en: 'No profile photo yet.' },
+  avatar_unreadable: { th: 'อ่านรูปโปรไฟล์ไม่ได้ กรุณาอัปโหลดใหม่', en: 'Could not read your profile photo. Please upload it again.' },
+  // index.js: a body over the 1 MB cap (413)
+  body_too_large: { th: 'ข้อมูลที่ส่งมีขนาดใหญ่เกินไป', en: 'What you sent is too large.' },
   // services/identity.js, sent by POST /auth/identity/national-id with a 500
   submit_failed: { th: 'ส่งไม่สำเร็จ กรุณาลองใหม่', en: 'Could not submit. Please try again.' },
   // routes/ples.js: starting a PLE
@@ -300,7 +311,10 @@ async function apiFetch(path, options = {}) {
   try {
     return withHttpStatus(await res.json(), res.status);
   } catch {
-    return { error: 'bad_response', code: 'bad_response' };
+    const bad = { error: 'bad_response', code: 'bad_response' };
+    // Only a 413 keeps its status here: a proxy's HTML 413 is "too large to send" (js/profile-edit.js). Any
+    // other non-JSON answer stays status-less, so serverCopy.mayRetry still offers Retry on it.
+    return res.status === 413 ? withHttpStatus(bad, 413) : bad;
   }
 }
 
@@ -354,6 +368,9 @@ async function readEventStream(res, onEvent) {
 // Public / unauthenticated calls (sign-up requests, OAuth, guest). These must NOT
 // trigger the 401-redirect side effect, and they surface status so callers can show
 // "pending" / "already requested" messages.
+// With options.onEvent, a streamed answer (server-sent events, the guest turn) is read as apiFetch reads one:
+// the pieces go to onEvent and the envelope carries the final `done` event, its status as `status`. A stream
+// that breaks off before `done` is status 0 with { code: 'network_error' }, as a request that never got an answer.
 async function publicFetch(path, options = {}) {
   let res;
   try {
@@ -371,15 +388,35 @@ async function publicFetch(path, options = {}) {
     // branches fall through to their error display and re-enable their buttons.
     return { ok: false, status: 0, body: { error: 'network_error', code: 'network_error' } };
   }
+  if (options.onEvent && /text\/event-stream/i.test(res.headers.get('content-type') || '')) {
+    const body = await readEventStream(res, options.onEvent);
+    const status = body && Number.isFinite(body.httpStatus) ? body.httpStatus : 0;
+    return { ok: status >= 200 && status < 300, status, body };
+  }
   let body = null;
   try { body = await res.json(); } catch { /* empty body */ }
   return { ok: res.ok, status: res.status, body };
+}
+
+// The signed-in user's own photo (spec #564: GET /auth/me/avatar, 200 bytes or 404) as a Blob: an <img src>
+// cannot carry the bearer token. Resolves { status, blob }: 200 with the blob, 404 for no photo, any other status
+// (0 when no answer came) for a failure the caller may try again. A 401 is not acted on: a photo is never worth
+// a sign-out redirect, and the page's /auth/me meets an expired session anyway.
+async function fetchAvatar() {
+  const token = getToken();
+  try {
+    const res = await fetch(`${BASE}/auth/me/avatar`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: 'no-store', signal: timeoutSignal() });
+    return { status: res.status, blob: res.status === 200 ? await res.blob() : null };
+  } catch {
+    return { status: 0, blob: null };
+  }
 }
 
 window.api = {
   login: (email, password) => apiFetch('/auth/login', { method: 'POST', body: { email, password } }),
   logout: () => { clearChatTurnState(); return apiFetch('/auth/logout', { method: 'POST' }); },
   me: () => apiFetch('/auth/me'),
+  avatar: fetchAvatar,
   // Link a Google account to the signed-in (password/invited) user — posts the Google session token
   // with the user's existing CLICS bearer token. Returns { ok, linked_providers } or { error }.
   linkGoogle: (access_token) => apiFetch('/auth/link-google', { method: 'POST', body: { access_token } }),
@@ -461,5 +498,7 @@ window.api = {
 
   // Guest mode (ephemeral; token is NOT stored in localStorage).
   guestStart: () => publicFetch('/guest/start', { method: 'POST' }),
-  guestMessage: (token, body) => publicFetch('/guest/message', { method: 'POST', token, body }),
+  // With onEvent the turn asks to be streamed (backend routes/guest.js streams while `chat_streaming` is on, and
+  // otherwise answers in plain JSON); the envelope is { ok, status, body } either way.
+  guestMessage: (token, body, onEvent) => publicFetch('/guest/message', { method: 'POST', token, body: onEvent ? { ...body, stream: true } : body, onEvent }),
 };

@@ -380,8 +380,8 @@ html:has(.chat-page) { overflow:hidden; overscroll-behavior:none; }
 .msg-assistant { align-self:flex-start; background:var(--surface-card); border:1px solid var(--hairline); padding:18px 20px; border-radius:18px 18px 18px 5px; max-width:90%; min-width:0; color:var(--body-color); overflow-wrap:anywhere; line-height:1.72; box-shadow:0 1px 3px rgba(20,20,19,0.05); }
 
 /* A status line in the typing bubble: the thinking indicator, up from send until the first text (.typing-thinking),
-   a turn not yet accepted that has run long (js/ui.js armSlowNote), or a reply being corrected (ple-chat.js
-   liveReply). --muted on the --surface-card bubble. */
+   a turn not yet accepted that has run long (js/ui.js armSlowNote), or a reply being corrected (js/live-reply.js).
+   --muted on the --surface-card bubble. */
 .typing-note { margin-top:6px; font-size:var(--fs-body-th); color:var(--muted); line-height:1.5; }
 
 /* Tables and code blocks scroll inside a focusable, labelled group (js/ui.js markdownFragment), so a keyboard
@@ -486,12 +486,16 @@ html:has(.chat-page) { overflow:hidden; overscroll-behavior:none; }
 
 /* Typing indicator — three pulsing dots replace the plain "Thinking…" text */
 .typing-dots { display:inline-flex; gap:5px; align-items:center; padding:4px 2px; }
-/* Streamed reply (ple-chat.js liveReply): the typing bubble filling in. A soft caret marks it as still arriving;
+/* Streamed reply (js/live-reply.js): the typing bubble filling in. A soft caret marks it as still arriving;
    no animation under reduced motion. The stored reply replaces this bubble when the turn completes. */
 .msg-stream-body { min-height:1.2em; }
 .msg-stream-body > :last-child::after { content:''; display:inline-block; width:.5em; height:1em; margin-left:2px; vertical-align:-0.15em; background:var(--muted-soft); border-radius:1px; animation:stream-caret 1s steps(2,start) infinite; }
 @keyframes stream-caret { to { visibility:hidden; } }
 @media (prefers-reduced-motion: reduce) { .msg-stream-body > :last-child::after { animation:none; } }
+/* A draft being corrected (js/live-reply.js, after `replace`): kept on screen, dimmed by colour, not opacity, so it
+   still reads at 4.5:1: --muted is 4.54:1 on the --surface-card bubble and 5.20:1 on a --canvas code chip (dark 5.79 / 6.62). */
+.msg-stream-body.msg-stream-stale, .msg-stream-body.msg-stream-stale * { color:var(--muted); }
+.msg-stream-body.msg-stream-stale > :last-child::after { content:none; }   /* no typing caret: nothing is arriving yet */
 .typing-dots span { width:7px; height:7px; border-radius:50%; background:var(--muted-soft); animation:typing-bounce 1.2s infinite ease-in-out; }
 .typing-dots span:nth-child(2) { animation-delay:.18s; }
 .typing-dots span:nth-child(3) { animation-delay:.36s; }

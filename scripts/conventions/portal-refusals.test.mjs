@@ -416,6 +416,26 @@ test('a refusal that cannot succeed if sent again offers no Retry; the code-less
   assert.ok(entry && /\block: true\b/.test(entry[1]), 'js/ple-chat.js REFUSALS.ple_not_active does not lock the composer');
 });
 
+// A proxy's own HTML page (not JSON) in front of the backend: only a 413 keeps its status (the photo is "too large
+// to send", js/profile-edit.js); any other such answer stays status-less, so the page still offers Retry.
+test('a non-JSON answer keeps its status only for a 413, so Retry stays offered on any other proxy page', async () => {
+  const answerWith = async (status) => {
+    const window = {};
+    const fetch = async () => ({ status, ok: false, headers: { get: () => 'text/html' }, json: async () => { throw new SyntaxError('Unexpected token <'); } });
+    vm.runInNewContext(readFileSync(join(PUBLIC, 'js', 'api.js'), 'utf8'), { window, document: {}, localStorage: { getItem: () => null }, sessionStorage: {}, location: {}, fetch, AbortSignal, TextDecoder, setTimeout });
+    return { res: await window.api.me(), copy: window.serverCopy };
+  };
+  for (const status of [400, 403, 404, 502]) {
+    const { res, copy } = await answerWith(status);
+    assert.equal(res.code, 'bad_response');
+    assert.equal(res.httpStatus, undefined, `a proxy's HTML ${status} carries httpStatus ${res.httpStatus}`);
+    assert.equal(copy.mayRetry(res), true, `a proxy's HTML ${status} offers no Retry`);
+  }
+  const { res } = await answerWith(413);
+  assert.equal(res.code, 'bad_response');
+  assert.equal(res.httpStatus, 413, 'a proxy\'s HTML 413 lost its status');
+});
+
 test('what Supabase Auth can answer the reset and sign-in pages has a line', () => {
   const reset = readFileSync(join(PUBLIC, 'js', 'reset.js'), 'utf8');
   const from = reset.indexOf('const LINK_EXPIRED');
