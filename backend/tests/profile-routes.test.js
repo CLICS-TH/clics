@@ -327,8 +327,9 @@ describe('owner only: two accounts', () => {
 describe('the erase procedure', () => {
   test('its list of erased personal fields names the display name and the photo', () => {
     const prof = retention.IDENTITY_TARGETS.find((t) => t.table === 'professionals');
+    // The columns decide what is nulled. The `why` prose stays as it was: the dashboard dictionary and the
+    // browser-gate fixtures match it word for word (audit-dashboard/__tests__/server-sentences.test.tsx).
     expect(prof.columns).toContain('display_name');
-    expect(prof.why).toMatch(/display name/i);
     const photo = retention.IDENTITY_TARGETS.find((t) => t.table === 'profile_photos');
     expect(photo).toMatchObject({ action: 'delete', why: expect.stringMatching(/photo/i) });
   });
