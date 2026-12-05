@@ -66,7 +66,8 @@ router.post('/message', async (req, res) => {
   // reaches the guest is a whitelist, as in routes/ples.js: `status thinking` once, when rimpl admits the model call
   // (its `status accepted`, never relayed itself) or at its first piece; then `delta` and `replace` as rimpl
   // sent them; then the final body below as the `done` event. No other event, field or phase is relayed.
-  const sse = stream === true && await require('../lib/settings').chatStreamingEnabled() ? sseStream(res) : null;
+  const streaming = stream === true && await require('../lib/settings').chatStreamingEnabled();
+  const sse = streaming ? sseStream(res) : null;
   const out = () => (sse ? sse.out() : res);
   let thinkingShown = false;
   const showThinking = () => {

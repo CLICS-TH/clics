@@ -505,7 +505,7 @@ await scenario(browser, base, 'R: unkeyed backend, 500 after the question was st
   check(oneLanguage(notice, COPY.cannotConfirm) && !notice.includes(COPY.notReceived.th) && !notice.includes(COPY.notReceived.en), 'cannot-confirm copy, never "was not sent", for a stored question');
 });
 
-// ---- Streamed replies (backend setting chat_streaming; js/api.js readEventStream, ple-chat.js liveReply) ----
+// ---- Streamed replies (backend setting chat_streaming; js/api.js readEventStream, js/live-reply.js liveReply) ----
 const sse = (route, events) => route.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'text/event-stream; charset=utf-8' },
   body: events.map(([n, d]) => `event: ${n}\ndata: ${JSON.stringify(d)}\n\n`).join('') });
 

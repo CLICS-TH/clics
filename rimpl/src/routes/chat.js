@@ -573,7 +573,7 @@ router.post('/', async (req, res) => {
       // (#562: the owner accepted that its words reach the screen before the turn is stored). A retry that
       // fails half-way, or a failed optional one that keeps the first reply, is put right on screen by the
       // reconcile before the body. Not for the marker-only call: it is never streamed (one line of its
-      // output is used) and never clears the screen up front (decided below).
+      // output is used) and never clears the screen up front: its line reaches the screen through the reconcile.
       if (sse && firstShown && !evidenceOnly) clear(reason);
       let retry;
       try {
