@@ -10,8 +10,9 @@
 --   its PLE) takes its ratings with it.
 --
 -- ORDER: CODE FIRST IS SAFE. Before this is applied the backend's GET /ples/:id reads every rating as null and
--- logs the missing table (throttled); PUT and DELETE answer 500 until it is applied. Applied by the deploy
--- ticket (#552). Prerequisites: public.messages, public.professionals.
+-- logs the missing table (throttled); PUT and DELETE answer 500 until it is applied. Applied to production
+-- 2026-12-05 by the deploy ticket (#552); scaletest was paused and was skipped. Prerequisites: public.messages,
+-- public.professionals.
 --
 -- GRANTS (ADR 0007): RLS on with no policy, and nothing for the PostgREST client roles; only the backend's
 -- service role reaches the table.

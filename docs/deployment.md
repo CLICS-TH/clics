@@ -150,6 +150,17 @@ select column_name from information_schema.columns
 select key, value from app_settings where key in ('standard_usage_limit_tokens','ple_max_transcript_tokens','eval_drain_concurrency');
 ```
 
+```sql
+-- message-ratings (#547; code first is safe). Applied to prod 2026-12-05 (#552). Once applied: the table name,
+-- RLS true, 0 policies, and 'none' for the PostgREST client roles.
+select to_regclass('public.message_ratings')::text as tbl,
+  (select relrowsecurity from pg_class where oid = to_regclass('public.message_ratings')) as rls,
+  (select count(*) from pg_policies where schemaname = 'public' and tablename = 'message_ratings') as policies,
+  (select coalesce(string_agg(grantee || ':' || privilege_type, ','), 'none') from information_schema.role_table_grants
+     where table_schema = 'public' and table_name = 'message_ratings'
+       and grantee in ('anon', 'authenticated', 'PUBLIC')) as client_grants;
+```
+
 **`migration-audit-log-chain.sql` (hash-chained, append-only `audit_log`) goes the OTHER way: deploy
 the backend first, then apply it.** The code reports `not_installed` until the functions exist. After
 applying, check `select has_function_privilege('service_role','public.audit_log_genesis()','execute')`
