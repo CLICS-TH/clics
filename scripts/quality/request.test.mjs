@@ -15,7 +15,7 @@ import {
   retryReason, evidenceSplice, optionalRetrySkipped, retryMaxTokens, evidencePlacement, middlewareFlags, CHAT_DEEP_MAX_TOKENS,
 } from './request.mjs';
 import {
-  RIMPL_FILES, RIMPL_SYSTEM_PROMPT_NATURAL, RIMPL_SYSTEM_PROMPT_EXAMINER, RIMPL_SYSTEM_PROMPT_RESCUE, ARTIFACT_GUIDANCE, promptLabel,
+  RIMPL_FILES, THAI_REPLY_DIRECTIVE, RIMPL_SYSTEM_PROMPT_NATURAL, RIMPL_SYSTEM_PROMPT_EXAMINER, RIMPL_SYSTEM_PROMPT_RESCUE, ARTIFACT_GUIDANCE, promptLabel,
   EVIDENCE_GUIDANCE, EVIDENCE_RETRY_PROMPT, evidenceLineFor, EVIDENCE_LINE_MAX_TOKENS, CHAT_OPTIONAL_RETRY_CUTOFF_MS,
 } from './rimpl.mjs';
 import { runItem, makeAnthropicArm, productionAnthropicModel, spendOf, runQueue, carriedTokens } from './tutor-audit.mjs';
@@ -24,6 +24,14 @@ import { ITEM_TH_EXAMINER, ITEM_EN_NATURAL, ITEM_RESCUE, ITEM_PII, GOOD_TH_EXAMI
 const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const chatSrc = readFileSync(RIMPL_FILES.chatRoute, 'utf8');
+
+test('provenance: the audit report records the Thai reply directive under the label the rimpl manifest records', () => {
+  const audit = readFileSync(path.join(HERE, 'tutor-audit.mjs'), 'utf8');
+  assert.ok(audit.includes("thai_reply_directive: promptLabel('chat-turn', THAI_REPLY_DIRECTIVE),"), 'tutor-audit provenance lost the directive label');
+  const manifest = JSON.parse(readFileSync(path.join(HERE, '../../rimpl/src/model-manifest.json'), 'utf8'));
+  assert.equal(manifest.expected.code.prompts.chat_turn.thai_reply_directive.label, promptLabel('chat-turn', THAI_REPLY_DIRECTIVE),
+    'the committed manifest records a different directive (regenerate: node scripts/manifest/build.mjs)');
+});
 
 test('drift guard: every replicated string and rule still appears verbatim in routes/chat.js', () => {
   for (const mode of ['socratic', 'natural']) for (const lang of ['th', 'en']) {
@@ -43,6 +51,16 @@ test('drift guard: every replicated string and rule still appears verbatim in ro
     '${cleanChiefComplaint}',
     'const history = cleanHistory.map(m => ({',
   ]) assert.ok(chatSrc.includes(line), `one-registry de-identification drifted: ${line}`);
+  // The Thai reply directive (buildMessages replicates it): decided by the language guard's own test, before the
+  // first call, and appended after the guidelines block at the very end of the current turn.
+  for (const line of [
+    "const physicianWroteThai = language === 'th' && isThaiMessage(message);",
+    'const messages = buildMessages(cleanHistory, cleanMessage, ragDocs, cleanChiefComplaint, { replyInThai: physicianWroteThai });',
+    "const directive = replyInThai ? `\\n\\n${THAI_REPLY_DIRECTIVE}` : '';",
+    "return [...history, { role: 'user', content: cc + cleanMessage + context + directive }];",
+  ]) assert.ok(chatSrc.includes(line), `Thai reply directive drifted from chat.js: ${line}`);
+  assert.ok(chatSrc.indexOf("const physicianWroteThai = language === 'th'") < chatSrc.indexOf("await callAI({ purpose: 'chat'"),
+    'the directive must be decided before the first chat call');
   assert.ok(chatSrc.includes('const hints = deriveHintTokens(patient_ref);'), 'PII hint derivation drifted');
   // System prompt = mode prompt + artifact guidance + the evidence guidance for the mode, in that order:
   // lib/prompts.js chatSystemPrompt, which chat.js calls with the request's flags and request.mjs imports.
@@ -212,6 +230,14 @@ test('messages: history mapped physician→user, chief complaint prefixed, PII s
   const withArtifact = buildMessages([{ role: 'assistant', content: ':::artifact{type="care_plan" title="x"}\nbody\n:::' }], 'msg', '');
   assert.equal(withArtifact[0].content.trim(), 'body', 'the fence is stripped from history, the body kept');
   assert.deepEqual(withArtifact[1], { role: 'user', content: 'msg' });
+  // The Thai reply directive closes a substantially-Thai turn only; a 'th'-flagged English message and an
+  // English turn are sent as before.
+  assert.ok(buildChatRequest(ITEM_TH_EXAMINER).messages.at(-1).content.endsWith(`\n\n${THAI_REPLY_DIRECTIVE}`));
+  assert.ok(buildChatRequest(ITEM_RESCUE).messages.at(-1).content.endsWith(`\n\n${THAI_REPLY_DIRECTIVE}`));
+  assert.equal(buildChatRequest(ITEM_EN_NATURAL).messages.at(-1).content, ITEM_EN_NATURAL.turns[0].content);
+  const mixed = { ...ITEM_EN_NATURAL, turns: [{ role: 'physician', content: 'What is first-line for CAP? ครับ' }] };
+  assert.equal(buildChatRequest(mixed).messages.at(-1).content, 'What is first-line for CAP? ครับ');
+  assert.ok(buildChatRequest(ITEM_TH_EXAMINER).messages.slice(0, -1).every((m) => !m.content.includes(THAI_REPLY_DIRECTIVE)));
   assert.equal(routeLanguage('What is CAP? ครับ'), 'th', 'any Thai codepoint, as the client sets it');
   assert.equal(routeLanguage('What is CAP?'), 'en');
   assert.equal(expectedReplyLanguage(ITEM_EN_NATURAL), 'en');

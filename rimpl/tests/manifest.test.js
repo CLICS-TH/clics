@@ -107,6 +107,15 @@ describe('expected.code is computed from the code, not from the environment', ()
     expect(p.criteria.label).toBe(V.promptLabel('criteria', P.CRITERIA_CLASSIFIER_PROMPT));
     expect(p.criteria.label).toMatch(/^criteria-prompt-[0-9a-f]{8}$/);
   });
+
+  test('the Thai reply directive (user-turn text, outside every chat prompt_version) is recorded by label and hash', () => {
+    const d = M.expectedCode().prompts.chat_turn.thai_reply_directive;
+    expect(d.label).toBe(V.promptLabel('chat-turn', P.THAI_REPLY_DIRECTIVE));
+    expect(d.label).toMatch(/^chat-turn-prompt-[0-9a-f]{8}$/);
+    expect(d.sha256).toBe(sha(P.THAI_REPLY_DIRECTIVE));
+    // The committed manifest records the directive this build sends.
+    expect(M.readManifest().manifest.expected.code.prompts.chat_turn.thai_reply_directive).toEqual(d);
+  });
 });
 
 describe('validateDeclared', () => {

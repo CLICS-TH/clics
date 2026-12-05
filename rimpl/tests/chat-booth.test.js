@@ -173,13 +173,17 @@ describe('de-identification is the PLE path\'s', () => {
     for (const token of ['[NAME-1]', '[NAME-2]', '[HN-1]', '[PHONE-1]', '[ID-1]']) expect(wire).toContain(token);
   });
 
-  test('a booth turn sends the model exactly the messages a PLE turn sends for the same input', async () => {
+  test('a booth turn sends the model exactly the messages a PLE turn sends for the same input, less the PLE\'s Thai reply directive', async () => {
     callAI.mockResolvedValue(r('ควรตรวจ ECG ก่อน (ESC, 2023)'));
     await send(PII_TURN);
     const ple = chatCalls()[0].messages;
     callAI.mockClear();
     await send({ ...PII_TURN, booth_mode: true });
-    expect(call(0).messages).toEqual(ple);
+    // A Thai PLE turn closes on THAI_REPLY_DIRECTIVE; a booth turn never does (its prompts set the reply language).
+    const directive = `\n\n${P.THAI_REPLY_DIRECTIVE}`;
+    expect(ple.at(-1).content.endsWith(directive)).toBe(true);
+    const pleLast = { ...ple.at(-1), content: ple.at(-1).content.slice(0, -directive.length) };
+    expect(call(0).messages).toEqual([...ple.slice(0, -1), pleLast]);
   });
 });
 
