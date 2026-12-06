@@ -91,6 +91,7 @@ None of #566's new code needed a further overlay change. The photo is fetched fr
 `vercel --prod --yes` in `physician-ui/`. It ran twice by mistake, from the same tree a few seconds apart:
 `physician-ocye9e0nu` and then `physician-r3sy05pyt` (`dpl_9nHWs7LGR36gmw24KeeWV3gsC8ke`, aliased to
 `physician-ui.vercel.app`). **Roll back to:** `physician-1anhz3qqe`.
+Only from the overlay tree, which undoes #429's redirect to `https://clics.ccme.or.th` as a pre-#429 ref would; after the vm1 cutover the front ends deploy to vm1 only.
 
 - **Hash check:** every file under the tree's `physician-ui/public/` (152) was fetched from
   `https://physician-ui.vercel.app` by its clean URL and compared by sha256: **152 match, 0 mismatch**. That covers
@@ -111,6 +112,7 @@ None of #566's new code needed a further overlay change. The photo is fetched fr
 
 `vercel --prod --yes` in `audit-dashboard/`: `audit-dashboard-am6196s8v` (`dpl_AiPDrG2UM1wwHVNQUEQwDRw5FNTv`),
 aliased to `audit-dashboard-rouge.vercel.app`. **Roll back to:** `audit-dashboard-jr00cn6cv`.
+Only from the overlay tree, which undoes #429's redirect to `https://clics.ccme.or.th` as a pre-#429 ref would; after the vm1 cutover the front ends deploy to vm1 only.
 
 - The chunks loaded by `/login` and `/home` (15) contain the Railway host (1), `/auth/me/avatar` (1, the profile
   menu's photo fetch, `lib/api.ts` `fetchAvatar`) and `physician-ui.vercel.app` (1). None contains
