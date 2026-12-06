@@ -154,6 +154,7 @@ select to_regclass('public.profile_photos') where to_regclass('public.profile_ph
 ```
 
 `migration-profile-console.sql` has no safe degrade: apply it before the #565 backend (see "Profile console" below).
+Production has had it since 2026-12-06 (#567).
 
 **`migration-audit-log-chain.sql` (hash-chained, append-only `audit_log`) goes the OTHER way: deploy
 the backend first, then apply it.** The code reports `not_installed` until the functions exist. After
@@ -188,11 +189,13 @@ superadmin booth card shows "—" for audits. The kiosk never reads `booth_audit
 `db/migration-profile-console.sql` adds `professionals.display_name` and the `profile_photos` table, both closed
 to PostgREST (ADR 0007, ADR 0017). From #565 on, `GET /auth/me` reads `profile_photos` on every call, so **a
 backend deployed before the migration answers 500 on `/auth/me` for every account**, and nobody can get past the
-Portal. Run in this order:
+Portal. **Production got both on 2026-12-06 (#567), in this order: the migration, then the backend
+(Railway `abec3fb7`), then both front-ends through the pre-cutover overlay; record:
+[`deploys/2026-12-06-spec-564-profile-console.md`](deploys/2026-12-06-spec-564-profile-console.md).** vm1 still
+needs both before or with its next deploy. Run in this order:
 
-1. **Migration.** The deploy ticket (#567) applies `db/migration-profile-console.sql` to production by the repo's
-   migration procedure (CONTRIBUTING.md, "A DB migration"), before the backend. It is re-runnable. Both queries
-   return a row once it is applied:
+1. **Migration.** Apply `db/migration-profile-console.sql` by the repo's migration procedure (CONTRIBUTING.md,
+   "A DB migration"), before the backend. It is re-runnable. Both queries return a row once it is applied:
 
    ```sql
    select column_name from information_schema.columns

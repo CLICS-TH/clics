@@ -1,7 +1,8 @@
 -- Profile console (#564, ticket #565): a physician's display name and profile photo.
 --
--- The owner applies this BEFORE the backend deploy: the backend's GET /auth/me reads profile_photos on every call, and
+-- Apply this BEFORE the backend deploy: the backend's GET /auth/me reads profile_photos on every call, and
 -- PATCH /auth/me/profile writes professionals.display_name. Additive only. Idempotent.
+-- Applied to production on 2026-12-06 by the deploy ticket (#567); docs/deploys/2026-12-06-spec-564-profile-console.md.
 --
 -- display_name is the name the Portal shows its owner. It is NOT the registered name: full_name_th / full_name_en stay
 -- the legal names the licence check, the payout export and the purge confirmation read. The display name never
