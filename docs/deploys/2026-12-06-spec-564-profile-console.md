@@ -14,9 +14,10 @@ write in the session before it ran (migration, backend, front-ends).
 - **Merged PRs it also carries:**
   - Backend: none. The only `backend/` commit after the previous backend deploy (`d8389775`, 2026-12-05 15:36) is
     #568.
-  - Portal: #563, #570 and #573 (chat streaming), as far as they touch `physician-ui/`. The previous Portal build
-    (`physician-1anhz3qqe`) came from an overlay on `d8389775`.
-  - RIMPL was not deployed (out of scope). #570 and #573 change rimpl; whether rimpl already runs them is not
+  - Portal: none. The previous Portal build (`physician-1anhz3qqe`) came from an overlay on `d8389775`, which
+    already holds #563. After `d8389775`, only #571 touches `physician-ui/`.
+  - RIMPL only: #570 and #573 (Thai reply and citation in the first call) change `rimpl/`, docs and scripts, not
+    `backend/` or `physician-ui/`. RIMPL was not deployed (out of scope); whether it already runs them is not
     checked here.
 
 ## 1. Migration (`db/migration-profile-console.sql`)
