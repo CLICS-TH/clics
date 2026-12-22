@@ -21,7 +21,7 @@ Guidance for Claude Code working in this repository. This file is an **index** �
 npm run install:all   # every layer's deps
 npm run dev           # backend :3001, rimpl :3003, portal :3000, dashboard :3002 (also .claude/launch.json)
                       # ⚠ local .env = the PROD Supabase; the backend's eval drain runs unless NODE_ENV=test
-                      #   (backend/src/index.js:121) → it scores queued PLEs (DB writes + AI spend). Read-only
+                      #   (backend/src/index.js:133) → it scores queued PLEs (DB writes + AI spend). Read-only
                       #   driving: .claude/skills/verify-clics/bin/verify-clics launch
 npm run test:all      # hermetic: backend, rimpl, license-verifier, dashboard jest
 # dashboard blocking gates: cd audit-dashboard && npx tsc --noEmit && npm run lint
@@ -53,6 +53,7 @@ poteto-agent writes the code. Repo agents join at fixed points:
 - spec: during /jjstack:jjflow, ask it the domain-fact questions the grill needs.
 - verify: run it during verify, next to the verify skill.
 The verify skill here is `.claude/skills/verify-clics/` (read-only scope). Booth Mode facts live in the `clics-booth` skill, preloaded by clics-frontend, clics-rimpl and clics-reviewer.
+Effort: picked per task and passed as the Agent call's `effort`; no agent file sets it. `low` to look something up or make a change a check proves; `medium` for ordinary review, verify and build work; `high` when the task touches auth, roles, secrets or other security, PII, consent, money, a schema or migration, or concurrency, or its answer settles a design choice. A skill that names an effort for the call wins.
 
 | Agent | Role | Covers |
 |---|---|---|
@@ -92,8 +93,16 @@ with the step-4 PR or name it as held for me.
 
 A mistake made twice goes to /pstack:correct instead, which enforces it in the code.
 
+## Repo lessons
+`.claude/skills/lessons/` holds this repo's own lessons (R###): what its gates, fixes and my corrections taught about
+this repo. Every session reads `.claude/skills/lessons/INDEX.md` before it starts work, and the lesson files whose line
+bears on that work. A correction from me in any session (a ticket, a gate, a plain chat) becomes the next R### here,
+shipped by step 4's PR. A lesson stays here by default: one repo's trouble is fixed in that repo, not in jjstack.
+It goes up to jjstack only when the same rule is an R### in two or more repos (`/jjstack:doublej #<spec> promote`),
+or when it proves a jjstack line false: then file it as an issue on jjnnaappaatt/jjstack, and never edit jjstack from here.
+
 ## Feature loop
-1. /jjstack:jjflow <idea>: grill, spec issue, tickets. The grill is the only place I am asked: its last answers set the slices and the spec's `Merge:` line. jjflow then starts one session per ticket and one /jjstack:doublej gate for the spec.
+1. /jjstack:jjflow <idea>: grill, spec issue, tickets. The grill asks me everything about the plan: its last answers set the slices and the spec's `Merge:` line. A question that comes up later reaches me in `Watch #<spec>`. jjflow then starts one session per ticket and one /jjstack:doublej gate for the spec.
 2. A ticket session runs /pstack:poteto-mode implement #<ticket> and ends at its PR. From there /jjstack:doublej owns CI, review threads and fixes.
 3. /jjstack:doublej #<spec> reviews each PR by its ticket's tier, fixes what fails (two rounds a ticket, then the PR is parked, open with a `jjstack gate: parked` comment; a PR too big to fix goes back to its ticket) and starts the tickets a merge unblocks.
 4. Merges follow the spec's `Merge:` line: `auto` merges the PRs the gate proved clean, `auto-partial` also those proved only on a stand-in (their unproven lines listed in the verdict comment and the spec's closing notes); under `pick`, and for any PR that is not clean, I pick.
@@ -120,7 +129,7 @@ See [docs/agents/triage-labels.md](docs/agents/triage-labels.md).
 
 ### Domain docs
 
-Single-context: [`GLOSSARY.md`](GLOSSARY.md) (the glossary) + [`docs/adr/`](docs/adr/) (ADRs 0001–0011).
+Single-context: [`GLOSSARY.md`](GLOSSARY.md) (the glossary) + [`docs/adr/`](docs/adr/) (ADRs 0001–0017).
 See [docs/agents/domain.md](docs/agents/domain.md).
 
 ## Documentation index
