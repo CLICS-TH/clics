@@ -78,3 +78,9 @@ scripts/booth/sandbox-runs/*.json
 
 # Open booth dataset builds: production-derived plays and the private list of flagged typed text. Never committed.
 scripts/booth/open-dataset/
+
+# Local gate proof (logs, diffs, round records written by /jjstack:doublej verifiers) and ppt-master
+# deck workspaces. Both are untracked working folders; decks/ also holds copies of private
+# correspondence, so neither may be one `git add -A` away from this public repo.
+.proof/
+decks/
