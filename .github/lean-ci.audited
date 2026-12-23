@@ -1,12 +1,15 @@
-workflows: 0888ee190c35b158aaf323c173d46b401594259d
-date: 2026-12-01
+workflows: 275317e92c348134f58ea5a969d062bda60b4c25
+date: 2026-12-06
 # billed minutes per case (skipped jobs excluded: GitHub bills no runner for them)
 # case                                              before  after (est.)
-docs-only PR (#tidy-2026-11-29, run 46234322343)    1       1
-vm1 + db-move PR (#544, run 46428698806)            8       8
-booth PR, everything selected (#541, run 45929710540)  56   56
-booth-steps-only PR (synthetic)                     ~52     ~54  (backend test now runs: it owns the booth-steps check)
-default-branch push (master, run 46566287974)       58      58
-# delta audited: #500 #515 #518 #526 added db-move (fast-checks, pg), booth-steps (test, backend),
-# db-move syntax checks + hermetic-data-host (deploy-vm1, vm1). Only gap: backend rule lacked
-# physician-ui/public/booth-steps/. No new fold, build-once or draft-skip opportunity.
+docs-only PR (#561, run 47545942928)                1       1
+citation PR (#573, run 47528511429)                 17      17
+portal PR, conventions selected (#571, run 47532960679)  50  50
+protected-text.json-only PR (synthetic)             ~7      ~36  (conventions now runs: it reads that file)
+empty-diff PR (synthetic, rare)                     1       ~78  (every job: an empty list proves nothing)
+default-branch push (master, run 47545631233)       78      78
+# delta audited: #554 #555 #556 #560 added conventions (manuals-portal-browser, served dashboard) and
+# message-ratings (fast-checks, pg). Gap: conventions rule lacked physician-ui/protected-text.json
+# (portal-language.mjs:24, portal-shell.mjs:17, start-screen.mjs:58, protected-text.mjs:33).
+# Selector ran nothing on an empty pull_request list; now runs every job. No new fold, build-once or
+# draft-skip opportunity (no drafts in the last 50 PRs; no new sub-minute job).

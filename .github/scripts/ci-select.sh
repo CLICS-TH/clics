@@ -30,7 +30,7 @@ pg                ^(scripts/db/|db/|deploy/vm1/db-move/)
 calibration       ^(scripts/calibration/|scripts/probe/(lib|agreement-stats)\.mjs$|rimpl/src/|backend/src/(services|lib)/)
 manuals           ^(scripts/manuals/|docs/manuals/|physician-ui/public/|audit-dashboard/|rimpl/src/|backend/src/lib/pii-spans\.js$)
 portal_browser    ^(scripts/auth/|physician-ui/public/|audit-dashboard/)
-conventions       ^(scripts/conventions/|docs/convention-checklist\.md$|physician-ui/public/|audit-dashboard/|backend/src/)
+conventions       ^(scripts/conventions/|docs/convention-checklist\.md$|physician-ui/protected-text\.json$|physician-ui/public/|audit-dashboard/|backend/src/)
 responsive        ^(scripts/(responsive|chat)/|scripts/lib/api-origin\.cjs$|physician-ui/public/)
 booth_kiosk       ^(scripts/booth/|physician-ui/public/(booth|css/(booth|fonts\.css$)|js/(booth-|ui\.js$|icons\.js$|config\.js$|vendor/)|fonts/|img/booth|favicon\.svg$)|backend/src/booth-cases/|backend/tests/fixtures/booth-|backend/src/services/booth-dialogue\.js$)
 booth_scripts     ^(scripts/booth/|rimpl/src/lib/booth-cache(\.js|-calibration\.json)$|backend/src/services/(ple-gate|booth-dialogue)\.js$|backend/src/booth-cases/|backend/src/lib/schemas\.js$|backend/tests/fixtures/booth-|physician-ui/public/booth-sw\.js$|rimpl/src/services/pii-(filter|names\.th|clinical-words\.th)\.js$|rimpl/src/lib/provider-policy\.js$|backend/src/lib/(pricing|pii-spans)\.js$|scripts/manuals/lib/pii-gate\.mjs$)
@@ -40,7 +40,8 @@ jobs=$(printf '%s\n' "$RULES" | awk 'NF == 2 && $1 != "ALL" { print $1 }')
 changed=$(cat)
 
 all=false
-if [ "$event" != pull_request ]; then
+if [ "$event" != pull_request ] || [ -z "$changed" ]; then
+  # An empty list (a diff that lists nothing) runs every job: no list is never proof that nothing changed.
   all=true
 else
   all_re=$(printf '%s\n' "$RULES" | awk '$1 == "ALL" { print $2 }')
